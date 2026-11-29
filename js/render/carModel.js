@@ -9,10 +9,11 @@ import { DecalGeometry } from '../vendor/three/addons/geometries/DecalGeometry.j
 import * as TX from './textures.js';
 import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 import { BRAND_DNA } from '../data/dna.js';
-import { buildDesordemKit, buildCacadorKit, drawDesordemLivery, drawCacadorLivery } from './kits/desordem.js';
+import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemLivery, drawCacadorLivery, drawDesintegracaoLivery } from './kits/desordem.js';
+import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
-const KITS = { desordem: buildDesordemKit, cacador: buildCacadorKit };
+const KITS = { desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -246,6 +247,8 @@ function drawBrandLivery(g, car, paint, U, V) {
   const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
   if (m.livery === 'desordem') return drawDesordemLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'cacador') return drawCacadorLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'desintegracao') return drawDesintegracaoLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'minotauro' || m.livery === 'dragao' || m.livery === 'brasa') return drawMinogonLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   for (const side of [1, -1]) {
     if (m.livery === 'atlas') {
       // ATLAS: duas lâminas trapezoidais azul-petróleo (pernas do A) + filete grafite na soleira
@@ -534,6 +537,15 @@ function rimShape(style, r) {
       const pts = clawWindow(i, 7, r);
       const h = new THREE.Path(); pts.forEach(([x, y], q) => (q ? h.lineTo(x, y) : h.moveTo(x, y))); h.closePath(); holes.push(h);
     }
+  } else if (style === 'swirl' || style === 'blade') {
+    // MINOGON: Minotauro com 6 raios em redemoinho (robustos); Dragão com 9 lâminas curvas finas
+    const n = style === 'swirl' ? 6 : 9;
+    for (let i = 0; i < n; i++) {
+      const pts = clawWindow(i, n, r);
+      const h = new THREE.Path(); pts.forEach(([x, y], q) => (q ? h.lineTo(x, y) : h.moveTo(x, y))); h.closePath(); holes.push(h);
+    }
+  } else if (style === 'disc') {
+    // MINOGON Brasa: disco liso (sem janelas), anel colorido via rim.glow
   } else if (style === 'wolf') {
     // DESORDEM: 10 raios duplos (janela grande + fenda estreita entre os pares)
     const st = Math.PI * 2 / 10;

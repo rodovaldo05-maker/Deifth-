@@ -57,7 +57,7 @@ class App {
     const steps = [
       ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
-      ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])), ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].filter((b) => b !== 'tempest' && BRAND_BY_ID[b]?.decal).map((b) => ['decal_' + b, BRAND_BY_ID[b].decal])) })],
+      ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])), ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].filter((b) => b !== 'tempest' && BRAND_BY_ID[b]?.decal).map((b) => ['decal_' + b, BRAND_BY_ID[b].decal])), flames_desordem: 'assets/brands/desordem/flames_purple.webp', ...Object.fromEntries(Object.entries(BRAND_BY_ID.minogon?.decals || {}).map(([k, v]) => ['decal_minogon_' + k, v])) })],
       ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'showroom'); }],
       ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
       ['Construindo o cenário', () => { this.initRaceScene(); this.loadWorld(this.track.def.id); }],

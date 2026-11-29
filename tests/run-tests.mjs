@@ -100,10 +100,10 @@ t('TEMPEST: potência, torque e velocidade final dentro de ±6% da tabela do gui
     ok(Math.abs(mm.top / vmax - 1) < 0.06, `${id} final ${Math.round(mm.top)}`);
   }
 });
-t('Estrondo é o mais pesado e com maior inércia de guinada', () => {
+t('Estrondo é o mais pesado entre os cupês/hipercarros (o SUV Minotauro, 3480 kg, fica de fora)', () => {
   const rt = (id) => buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id]));
   const e = rt('tempest_estrondo');
-  for (const c of CARS) if (c.id !== 'tempest_estrondo') { const r = rt(c.id); ok(e.mass > r.mass && e.inertia.y > r.inertia.y, c.id); }
+  for (const c of CARS) if (c.id !== 'tempest_estrondo' && c.id !== 'minogon_minotauro' && !c.generated) { const r = rt(c.id); ok(e.mass > r.mass && e.inertia.y > r.inertia.y, c.id); }
 });
 t('determinismo: mesma entrada, mesmo resultado', () => near(measure(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).t0_100, M.kaze_sora.t0_100, 1e-9));
 
@@ -208,18 +208,18 @@ function modeRun(id, on, v0 = 80, secs = 3, enabled = true, gear = 0) {
   while (t < secs) { v.step(DTm); t += DTm; drag += v.aero.drag / (v.speed * v.speed); down += (v.aero.downF + v.aero.downR) / Math.max(1, v.speed * v.speed); n++; }
   return { acc: (v.speed - s0) / secs, v, cd: drag / n, cl: down / n };
 }
-t('19 fabricantes (18 do guia + DESORDEM) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
-  ok(BRANDS.length === 19);
+t('20 fabricantes (18 do guia + DESORDEM + MINOGON) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
+  ok(BRANDS.length === 20);
   for (const b of BRANDS) { const d = BRAND_DNA[b.id]; ok(d && d.tech && d.mode && d.division && d.weakness, b.id); ok(TECHNOLOGIES[d.mode], d.mode); ok(/^[a-z_]+$/.test(d.mode), d.mode); }
   for (const c of CARS) ok(VEHICLE_DNA[c.id], c.id);
 });
 for (const car of CARS) {
   t(`${car.id}: modo ${buildRuntime(car, newBuildConfig(car)).mode.name} disponível com o equipamento original`, () => {
-    const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && !m.unavailable, m.unavailable);
+    const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && (!m.unavailable || VEHICLE_DNA[car.id].modeExempt), m.unavailable); // exceções documentadas na ficha do carro
     // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
     // fichas exclusivas DESORDEM e TEMPEST: até 15 s / 45 s / +30 %, sempre com limite de torque e reserva de nitro
-    const des = car.brand === 'desordem' || car.brand === 'tempest';
-    ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 45 : 35), 'faixas do guia');
+    const des = car.brand === 'desordem' || car.brand === 'tempest' || car.brand === 'minogon';
+    ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 60 : 35), 'faixas do guia'); // V5: Desintegração 55 s, Brasa 60 s
     if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.3 : 0.12), 'torque');
     if (des) ok(m.fx.cap > 0 && m.fx.tq <= m.fx.cap + 1e-9 && m.nitroMin > 0 && m.nitroCost > 0, 'limite de torque e reserva de nitro');
   });

@@ -7,7 +7,7 @@ import { buildRuntime, newBuildConfig } from '../js/data/parts.js';
 import { buildCarModel } from '../js/render/carModel.js';
 import { buildEnvMap } from '../js/render/env.js';
 import { preloadImages } from '../js/render/textures.js';
-await preloadImages({ kirin: '../assets/brands/tempest/kirin_decal.webp', decal_desordem: '../assets/brands/desordem/wolf_side.webp', ...Object.fromEntries(['atlas','grandal','kaze','corvara','aurex','tempest','desordem'].map((b) => ['sym_' + b, `../assets/brands/${b}/symbol.webp`])) });
+await preloadImages({ kirin: '../assets/brands/tempest/kirin_decal.webp', decal_desordem: '../assets/brands/desordem/wolf_side.webp', flames_desordem: '../assets/brands/desordem/flames_purple.webp', decal_minogon_minotauro: '../assets/brands/minogon/minotaur_side.webp', decal_minogon_dragao: '../assets/brands/minogon/dragon_side.webp', decal_minogon: '../assets/brands/minogon/flames_side.webp', ...Object.fromEntries(['atlas','grandal','kaze','corvara','aurex','tempest','desordem','minogon'].map((b) => ['sym_' + b, `../assets/brands/${b}/symbol.webp`])) });
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || 1280, H = +q.get('h') || 720;
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;

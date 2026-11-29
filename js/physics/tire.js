@@ -20,6 +20,8 @@ export const COMPOUNDS = {
   slick:    { name: 'Slick',      mu: 1.32, C: 1.42, sxPeak: 0.08, saPeak: 6.0, optTemp: 95,  tempWindow: 35, wear: 1.4 },
   drift:    { name: 'Drift',      mu: 1.02, C: 1.25, sxPeak: 0.12, saPeak: 8.5, optTemp: 85,  tempWindow: 70, wear: 1.0 },
   drag:     { name: 'Arrancada',  mu: 1.10, C: 1.32, sxPeak: 0.12, saPeak: 7.0, optTemp: 80,  tempWindow: 50, wear: 1.2, longBias: 1.25, latBias: 0.85 },
+  rally:    { name: 'Rally',      mu: 1.0, C: 1.28, sxPeak: 0.12, saPeak: 8.0, optTemp: 70,  tempWindow: 70, wear: 0.9, loose: 1.25 },
+  offroad:  { name: 'Off-road',   mu: 0.9, C: 1.26, sxPeak: 0.13, saPeak: 8.5, optTemp: 55,  tempWindow: 90, wear: 0.6, loose: 1.4 },
   rain:     { name: 'Chuva',      mu: 1.00, C: 1.32, sxPeak: 0.10, saPeak: 7.5, optTemp: 60,  tempWindow: 70, wear: 0.9, wetBonus: 0.12 },
 };
 
@@ -77,6 +79,7 @@ export function buildTire(compoundId, opts = {}) {
     tempWindow: c.tempWindow,
     wear: c.wear,
     longBias: c.longBias ?? 1,
+    loose: c.loose ?? 1, // aderência extra em piso solto (grama, cascalho, areia): cravos/borracha de terra
     latBias: c.latBias ?? 1,
     wetBonus: c.wetBonus ?? 0,
     relaxLen: opts.relaxLen ?? 0.35,

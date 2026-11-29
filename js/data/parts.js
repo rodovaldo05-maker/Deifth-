@@ -95,7 +95,7 @@ export const DIFFS = {
   welded: { name: 'Soldado (blocado)', type: 'locked', preload: 0, lock: 1, price: 1500 },
 };
 
-export const TIRE_PRICES = { street: 0, sport: 3000, semislick: 7000, slick: 12000, drift: 5000, drag: 6000, rain: 4000 };
+export const TIRE_PRICES = { street: 0, sport: 3000, semislick: 7000, slick: 12000, drift: 5000, drag: 6000, rain: 4000, rally: 5000, offroad: 4500 };
 
 export function tierOf(car) { return car.price >= 1e6 ? 6 : car.price >= 2e5 ? 3 : car.price >= 5e4 ? 1.5 : 1; }
 export function partPrice(car, cat, level) {
@@ -182,6 +182,7 @@ export function resolveDiff(car, cfg) {
 }
 
 function turboParams(car, cfg) {
+  if (car.engine.electric) return null; // elétrico: sem sobrealimentação
   const lv = cfg.upgrades.turbo | 0;
   const L = UPGRADES.turbo.levels[lv];
   if (car.engine.turbo) {

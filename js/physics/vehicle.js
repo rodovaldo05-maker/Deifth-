@@ -41,7 +41,7 @@ export class Vehicle {
     }));
     this.engine = { omega: rt.engine.idle * Math.PI / 30, rpm: rt.engine.idle, boost: 0, limiterT: 0, torque: 0, load: 0, throttle: 0, blowoff: 0, backfire: 0 };
     this.gear = 1; this.shiftT = 0; this.clutchEngage = 0; this.revTimer = 0;
-    this.nitro = 1; this.nitroActive = false; this.nitroHeat = 0;
+    this.nitro = 1; this.nitroActive = false; this.nitroHeat = 0; this.soc = 1; // soc: carga da bateria (elétricos)
     this.tcsFactor = 1; this.driftFactor = 0; this.rearGripMul = 1; this.escCut = 1; this.driftIntent = 0;
     this.airTime = 0; this.flipTime = 0;
     this.events = []; // eventos para áudio/efeitos: {type, ...}
@@ -369,9 +369,10 @@ export class Vehicle {
       const camberDeg = w.camber * 57.3;
       // cambagem negativa moderada ajuda a lateral; excesso ou positiva prejudica (aproximação)
       const camberLat = 1 + 0.022 * clamp(-camberDeg, 0, 3.5) - 0.03 * Math.max(0, -camberDeg - 3.5) - 0.04 * Math.max(0, camberDeg);
-      w.gripLat = surf.grip * tempGrip(w.def.tire, w.tTemp) * camberLat * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
+      const looseK = w.surf >= 2 ? (w.def.tire.loose ?? 1) : 1;
+      w.gripLat = looseK * surf.grip * tempGrip(w.def.tire, w.tTemp) * camberLat * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
       if (!w.def.front) w.gripLat *= this.rearGripMul ?? 1;
-      w.gripLong = surf.grip * tempGrip(w.def.tire, w.tTemp) * (1 - 0.012 * Math.abs(camberDeg)) * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
+      w.gripLong = looseK * surf.grip * tempGrip(w.def.tire, w.tTemp) * (1 - 0.012 * Math.abs(camberDeg)) * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
       w.fxAcc = 0; w.fyAcc = 0;
     }
 
@@ -402,7 +403,9 @@ export class Vehicle {
     if (eng.limiterT > 0) { eng.limiterT -= dt; thrEff = 0; }
     // marcha lenta
     const idleW = e.idle * Math.PI / 30;
-    if (eng.omega < idleW * 1.05) thrEff = Math.max(thrEff, clamp((idleW * 1.05 - eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
+    if (!e.electric && eng.omega < idleW * 1.05) thrEff = Math.max(thrEff, clamp((idleW * 1.05 - eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
+    // elétrico: bateria limita a potência quando quase vazia (sem bônus escondido)
+    const batK = e.electric ? clamp(this.soc / 0.08, 0.25, 1) : 1;
 
     // turbo (lag físico simplificado)
     if (e.turbo) {
@@ -416,7 +419,13 @@ export class Vehicle {
     this.prevThr = this.thr;
 
     // embreagem automática / pedal (clutch kick)
-    let engage = ratio === 0 ? 0 : smoothstep(e.idle * 0.95, e.idle + 1300, eng.rpm);
+    let engage = ratio === 0 ? 0 : e.electric ? 1 : smoothstep(e.idle * 0.95, e.idle + 1300, eng.rpm); // motor elétrico: acoplamento direto
+    // largada: com acelerador cheio e carro quase parado, a embreagem patina segurando o motor na rotação de largada
+    // (como um piloto ou um controle de largada fariam); fecha quando o carro ganha velocidade
+    if (!e.electric && ratio > 0 && this.thr > 0.7 && Math.abs(this.speedFwd) < 6) {
+      const launch = Math.min(e.redline * 0.55, e.idle + 3600);
+      engage = Math.min(engage, Math.max(smoothstep(launch * 0.6, launch, eng.rpm), smoothstep(3, 6, this.speedFwd)));
+    }
     if (this.speedFwd * Math.sign(ratio) > 8) engage = 1;
     if (shifting) engage *= clamp(1 - this.shiftT / rt.gearbox.shiftTime, 0, 1) * 0.9;
     engage *= 1 - clamp(this.input.clutch, 0, 1);
@@ -451,11 +460,11 @@ export class Vehicle {
     let engTorqueAcc = 0;
     for (let s = 0; s < SUBSTEPS; s++) {
       // motor livre
-      let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost);
+      let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK;
       if (nitroOn) Te += rt.nitro.power / Math.max(eng.omega, 250) * this.tcsFactor;
       engTorqueAcc += Te;
       eng.omega += Te * h / e.inertia;
-      eng.omega = Math.max(eng.omega, idleW * 0.6);
+      eng.omega = Math.max(eng.omega, e.electric ? 0 : idleW * 0.6);
       // rodas: passo implícito. Ieff = Iw + h*dT/dω (rigidez secante do pneu) — o pneu atua como
       // amortecedor rígido contra o solo dentro do subpasso; isso faz o motor "sentir" a carga da pista.
       for (const w of wheels) {
@@ -532,7 +541,13 @@ export class Vehicle {
     eng.torque = engTorqueAcc / SUBSTEPS;
     eng.load = clamp(thrEff, 0, 1);
     eng.throttle = thrEff;
-    if (this.thr < 0.1 && eng.rpm > e.redline * 0.6 && Math.random() < dt * 6) this.events.push({ type: 'backfire' });
+    if (!e.electric && this.thr < 0.1 && eng.rpm > e.redline * 0.6 && Math.random() < dt * 6) this.events.push({ type: 'backfire' });
+    // bateria: consumo pela potência do motor, regeneração na frenagem (limitada)
+    if (e.electric) {
+      const Pm = Math.max(0, (engTorqueAcc / SUBSTEPS) * eng.omega);
+      const regen = this.brk > 0.05 && this.speed > 3 ? Math.min(this.brk * (e.regenKW || 150) * 1000, this.speed * rt.mass * 3) : 0;
+      this.soc = clamp(this.soc - (Pm / 0.92 - regen * 0.7) * dt / ((e.batteryKWh || 80) * 3.6e6), 0, 1);
+    }
 
     // ---- aplica forças dos pneus ----
     let slipAudio = 0, maxSlipVis = 0;

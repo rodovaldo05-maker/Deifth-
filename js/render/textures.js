@@ -177,6 +177,20 @@ export function headlightCanvases(kind) {
     brow(g, '#e4a6ff', 10); brow(ge, '#ffffff', 12);
     ge.save(); eye(ge); ge.clip(); const ge2 = ge.createRadialGradient(300, 128, 4, 300, 128, 110); ge2.addColorStop(0, '#fff'); ge2.addColorStop(0.5, '#aaa'); ge2.addColorStop(1, '#000'); ge.fillStyle = ge2; ge.fillRect(0, 0, W, H); ge.fillStyle = '#000'; ge.beginPath(); ge.ellipse(300, 128, 9, 44, 0.25, 0, 7); ge.fill(); ge.restore();
     lensShine(g, W, H);
+  } else if (kind === 'forgeEye') {
+    // MINOGON: olho em lâmina facetada, contorno de LED âmbar-laranja e três projetores em cristal
+    const eye = [[8, 170], [120, 96], [W - 10, 38], [W - 70, 150], [300, 200], [100, 210]];
+    poly(g, eye); g.fillStyle = '#070505'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#3a2418'; g.stroke();
+    const contour = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'miter';
+      ctx.beginPath(); ctx.moveTo(24, 166); ctx.lineTo(128, 104); ctx.lineTo(W - 30, 48); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(60, 200); ctx.lineTo(300, 190); ctx.lineTo(W - 80, 146); ctx.stroke(); };
+    contour(g, '#ffb347', 12); contour(ge, '#ffffff', 14);
+    for (const [cx, cy, r] of [[200, 150, 30], [290, 128, 30], [380, 100, 28]]) {
+      const pts = []; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+      poly(g, pts); const lg = g.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, r); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#ffe2b0'); lg.addColorStop(1, '#5a2a08'); g.fillStyle = lg; g.fill();
+      poly(ge, pts); ge.fillStyle = '#ccc'; ge.fill();
+    }
+    lensShine(g, W, H);
   } else if (kind === 'wolfEye') {
     // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
     const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
@@ -256,6 +270,14 @@ export function taillightCanvases(kind) {
     const led = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'miter'; ctx.beginPath(); ctx.moveTo(24, 118); ctx.quadraticCurveTo(200, 46, W - 26, 76); ctx.lineTo(W - 52, 136); ctx.stroke(); ctx.beginPath(); ctx.moveTo(120, 140); ctx.lineTo(260, 150); ctx.lineTo(330, 118); ctx.stroke(); };
     led(g, '#ff2a36', 18); led(ge, '#ffffff', 20);
     g.fillStyle = '#ff5a64'; g.beginPath(); g.ellipse(360, 104, 34, 14, -0.2, 0, 7); g.fill(); ge.fillStyle = '#fff'; ge.beginPath(); ge.ellipse(360, 104, 34, 14, -0.2, 0, 7); ge.fill();
+  } else if (kind === 'forgeBar') {
+    // MINOGON: barra vermelha contínua em lâmina com brasas laranja nas pontas
+    poly(g, [[0, 96], [W, 70], [W - 10, 170], [12, 178]]); g.fillStyle = '#120406'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#3a2418'; g.stroke();
+    const bar = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(20, 140); ctx.lineTo(W - 20, 112); ctx.stroke(); };
+    bar(g, '#ff1a24', 26); bar(ge, '#ffffff', 28);
+    for (let x = 60; x < W - 40; x += 46) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 96, 4, 60); }
+    g.fillStyle = '#ff8a1a'; g.beginPath(); g.moveTo(W - 60, 84); g.lineTo(W - 18, 78); g.lineTo(W - 24, 104); g.closePath(); g.fill();
+    ge.fillStyle = '#fff'; ge.beginPath(); ge.moveTo(W - 60, 84); ge.lineTo(W - 18, 78); ge.lineTo(W - 24, 104); ge.closePath(); ge.fill();
   } else if (kind === 'wolfTail') {
     // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
     poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();

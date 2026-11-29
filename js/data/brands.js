@@ -51,6 +51,13 @@ export const BRANDS = [
     colors: { primary: '#A000FF', secondary: '#A8A8B2', dark: '#090909', graphite: '#35343B', energy: '#E000FF' },
     concept: 'Cabeça de lobo angular com olhos roxos (arte do autor)', decal: 'assets/brands/desordem/wolf_side.webp',
   },
+  {
+    proposed: ['Minotauro', 'Dragão', 'Brasa'],
+    id: 'minogon', image: 'assets/brands/minogon/symbol.webp', displayName: 'MINOGON', segment: 'Forja mitológica — SUV, hipercarro e arrancada', personality: 'Fogo, força e forja',
+    colors: { primary: '#FF6A10', secondary: '#D4A23A', dark: '#0B0B0D', fire: '#E23A14', gold: '#F2C14E' },
+    concept: 'Cristal facetado laranja em forma de chama (emblema único da marca)', decal: 'assets/brands/minogon/flames_side.webp',
+    decals: { minotauro: 'assets/brands/minogon/minotaur_side.webp', dragao: 'assets/brands/minogon/dragon_side.webp', brasa: 'assets/brands/minogon/flames_side.webp' },
+  },
   // ---- fabricantes do guia ainda sem modelos no catálogo (símbolos oficiais enviados pelo autor) ----
   { id: 'navor', image: 'assets/brands/navor/symbol.webp', displayName: 'Navor', segment: 'Sedãs esportivos japoneses', personality: 'Tração e precisão', colors: { primary: '#1E5BFF', secondary: '#9AA3AD' }, concept: 'Três chevrons interligados assimetricamente', proposed: ['Raiden 6T', 'Riku AWD', 'Nami RS'] },
   { id: 'rotek', image: 'assets/brands/rotek/symbol.webp', displayName: 'Rotek', segment: 'Esportivos de motor rotativo', personality: 'Alta rotação', colors: { primary: '#7B3FD1', secondary: '#C9D0D8' }, concept: 'Triângulo vazado de lados côncavos com corte lateral', proposed: ['Vortex R2', 'Vortex R3'] },

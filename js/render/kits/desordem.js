@@ -211,7 +211,7 @@ function frontFascia(K, o = {}) {
   const Wf = body.prof(L - 0.1).W;
   const sp = new THREE.Mesh(new THREE.BoxGeometry(Wf * 1.92, 0.02, 0.26), Mt.black); sp.position.set(0, 0.135, L - 0.05); sp.castShadow = true; grp.add(sp);
   const fang = new THREE.ConeGeometry(FR, FL, 3); fang.rotateX(Math.PI / 2 + 0.6);
-  for (let q = -NF; q <= NF; q++) { const f = new THREE.Mesh(fang, q % 2 ? Mt.steel : Mt.black); f.position.set(q * Wf * 0.85 / NF, 0.115, L + 0.1); grp.add(f); }
+  if (NF > 0) for (let q = -NF; q <= NF; q++) { const f = new THREE.Mesh(fang, q % 2 ? Mt.steel : Mt.black); f.position.set(q * Wf * 0.85 / NF, 0.115, L + 0.1); grp.add(f); }
   const lip = new THREE.Mesh(new THREE.BoxGeometry(Wf * 1.8, 0.006, 0.01), Mt.led); lip.position.set(0, 0.147, L + 0.075); grp.add(lip);
   // aletas verticais de LED na entrada inferior
   for (const x of [-0.6, -0.42, -0.2, 0.2, 0.42, 0.6]) {
@@ -525,6 +525,18 @@ export const CACADOR_COMPONENTS = [
   ['Interior roxo', cabinTrim],
 ];
 
+// DESINTEGRAÇÃO (3ª geração): carroceria preta LISA — sem placas rebitadas nem espinhos; olhos e sobrancelhas
+// violetas, capô com vincos, laterais com lâminas iluminadas, asa ativa elevada (Void Aero), difusor segmentado
+export const DESINTEGRACAO_COMPONENTS = [
+  ['Capô liso com vincos', (K) => hood(K, { creases: true })],
+  ['Frente: boca de lobo e splitter', (K) => frontFascia(K, { fangs: 0 })],
+  ['Sobrancelhas de lobo', wolfBrows],
+  ['Laterais: saias e lâminas violetas', (K) => sides(K, { blades: 4, slats: 4, litBlades: true, intake: true })],
+  ['Void Aero (asa ativa elevada)', predatorWing],
+  ['Traseira: difusor segmentado e 4 escapes', (K) => rearFascia(K, {})],
+  ['Interior preto e violeta', cabinTrim],
+];
+export function buildDesintegracaoKit(ctx) { return assembleKit(ctx, DESINTEGRACAO_COMPONENTS, 'desintegracao', '#9b30ff'); }
 export function buildCacadorKit(ctx) { return assembleKit(ctx, CACADOR_COMPONENTS, 'cacador', '#b000ff'); }
 export function buildDesordemKit(ctx) { return assembleKit(ctx, DESORDEM_COMPONENTS, 'desordem', '#a64dff'); }
 
@@ -662,4 +674,23 @@ export function drawCacadorLivery(g, car, paint, U, V, h) {
   const cy = Hc * 0.5;
   for (const o of [0.06, 0.1]) for (const sgn of [-1, 1]) blade([[U(m.hoodRear + 0.1), cy + sgn * Hc * o], [U(L - 0.6), cy + sgn * Hc * 0.02], [U(L - 0.3), cy]], 6, VIO);
   g.fillStyle = 'rgba(53,52,59,.85)'; g.fillRect(U(m.cabin.roofRear), cy - 18, U(m.cabin.wsTop) - U(m.cabin.roofRear), 36);
+}
+
+// ======================================================================= PINTURA ORIGINAL — DESINTEGRAÇÃO
+// preto liso, lobo lateral com chamas roxas, DESORDEM / DESINTEGRAÇÃO e "/// V16"
+export function drawDesintegracaoLivery(g, car, paint, U, V, h) {
+  const m = car.model, L = car.dims.length, Hc = g.canvas.height;
+  const { sideText, sideImage, zigzag, K3 } = h;
+  for (const side of [1, -1]) {
+    const fl = TX.IMAGES.flames_desordem;
+    if (fl) { g.save(); g.globalAlpha = 0.95; sideImage(g, side, fl, U(L * 0.33), (V(0.6, side) + V(K3 - 0.4, side)) / 2, U(L * 0.55), Math.abs(V(K3 - 0.4, side) - V(0.6, side))); g.restore(); }
+    const wolf = TX.IMAGES.decal_desordem;
+    if (wolf) { g.save(); g.filter = 'brightness(1.5) contrast(1.1)'; sideImage(g, side, wolf, U(L * 0.62), (V(1.2, side) + V(K3 - 0.2, side)) / 2, U(1.1), Math.abs(V(K3 - 0.2, side) - V(1.2, side))); g.restore(); }
+    zigzag(g, [[U(0.2), V(1.3, side)], [U(L - 0.3), V(1.3, side)]], VIOLET, 4);
+    sideText(g, side, 'DESORDEM', U(L * 0.83), V(5.6, side), 40, '#e9edf2');
+    sideText(g, side, 'DESINTEGRAÇÃO', U(L * 0.83), V(4.4, side), 24, LILAC);
+    sideText(g, side, '/// V16', U(L * 0.2), V(5.2, side), 40, VIOLET);
+  }
+  const cy = Hc * 0.5;
+  for (const o of [0.05, 0.09]) for (const sgn of [-1, 1]) zigzag(g, [[U(m.hoodRear + 0.15), cy + sgn * Hc * o], [U(L - 0.4), cy + sgn * Hc * 0.015]], VIOLET, 5);
 }

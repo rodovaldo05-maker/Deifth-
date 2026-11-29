@@ -2,8 +2,10 @@
 // Todos os nomes e marcas são FICTÍCIOS (inspirados em categorias reais, sem uso de marcas registradas).
 // Coordenadas do modelo: z' de 0 (traseira) a L (frente), y' a partir do solo, x = meia-largura.
 // Perfil: [z', topo, linha de cintura, soleira, meia-largura, meia-largura do teto]
+import { buildCatalog } from './catalog.js';
+import { buildV5 } from './cars_v5.js';
 
-export const CARS = [
+const BASE_CARS = [
   {
     id: 'atlas_mille', brand: 'atlas',
     name: 'Mille Turbo', maker: 'Atlas', year: 1994, origin: 'Brasil', category: 'Compacto BR',
@@ -574,4 +576,6 @@ export const CARS = [
   },
 ];
 
+// catálogo gerado a partir das fichas (js/data/catalog.js)
+export const CARS = [...BASE_CARS, ...buildV5(BASE_CARS), ...buildCatalog(BASE_CARS)];
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));
