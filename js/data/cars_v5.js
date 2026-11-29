@@ -29,7 +29,8 @@ export function buildV5(baseCars) {
     const turbo = { maxBoost: 1.0, gain: 0.5, spoolStart: 1000, spoolFull: 3600, lagRate: 4.5 }; // Abyss Devourer: turbos sequenciais
     const k = cal(id, 3.5, 0.32);
     out.push({
-      id, brand: 'desordem', v5: true, calibrate: true,
+      id, brand: 'desordem', v5: true, // Cd limitado a valores plausíveis (ver relatório): não entra na calibração automática
+     
       name: 'Desintegração', maker: 'Desordem', year: 2027, origin: 'Brasil (fictícia)', category: 'Hipercarro abissal', rarity: 'Mítica', generation: '3ª geração',
       project: 'Explosão/Velocidade', price: 9800000, classTarget: 'X', targets: { top: 450, t100: 2.8, t200: 5.6, t300: 10.8, cv: 2000, nm: 2400 },
       blurb: 'Terceira geração da DESORDEM: V16 16.0 quadriturbo (Abyss Devourer), 2000 cv e 2400 N·m, monocoque de carbono e titânio, Void Aero (asa ativa e canais de ar) e Abyss Torque Guard. Feito para retomadas em alta, não para drift.',
@@ -88,7 +89,8 @@ export function buildV5(baseCars) {
     const k = cal(id, 3.5, 0.46);
     const R = tireR(325, 45, 22);
     out.push({
-      id, brand: 'minogon', v5: true, calibrate: true,
+      id, brand: 'minogon', v5: true, // Cd limitado a valores plausíveis (ver relatório): não entra na calibração automática
+     
       name: 'Minotauro', maker: 'Minogon', year: 2027, origin: 'Fictícia', category: 'SUV hiperesportivo', rarity: 'Lendária', generation: '1ª geração',
       project: 'Resistência/Força', price: 2800000, classTarget: 'S', targets: { top: 335, t100: 3.4, cv: 1950, nm: 3100 },
       blurb: 'SUV de quatro portas da MINOGON: V16 8.0 biturbo de 1950 cv e 3100 N·m, Bull Frame (absorção de energia), Forge AWD e Heavy Duty Cooling. O mais resistente da marca e o melhor em terreno irregular; paga em inércia e frenagem.',
@@ -137,7 +139,8 @@ export function buildV5(baseCars) {
     const turbo = { maxBoost: 1.0, gain: 0.5, spoolStart: 1000, spoolFull: 3600, lagRate: 4 };
     const k = cal(id, 3.6, 0.38);
     out.push({
-      id, brand: 'minogon', v5: true, calibrate: true,
+      id, brand: 'minogon', v5: true, // Cd limitado a valores plausíveis (ver relatório): não entra na calibração automática
+     
       name: 'Dragão', maker: 'Minogon', year: 2027, origin: 'Fictícia', category: 'Hipercarro', rarity: 'Lendária', generation: '1ª geração',
       project: 'Controle/Velocidade', price: 3500000, classTarget: 'S+', targets: { top: 395, t100: 2.5, cv: 1920, nm: 2780 },
       blurb: 'Cupê baixo da MINOGON: V12 6.6 biturbo de 1920 cv e 2780 N·m, Dragon Vector (vetorização de torque), Wing Control (asa ativa) e Scale Frame. O melhor controle e agilidade da marca, com estrutura mais resistente que a do Brasa. Classe S+ provisória.',
@@ -187,7 +190,8 @@ export function buildV5(baseCars) {
     const turbo = { maxBoost: 1.0, gain: 0.5, spoolStart: 1000, spoolFull: 3400, lagRate: 4.5 };
     const k = cal(id, 3.5, 0.32);
     out.push({
-      id, brand: 'minogon', v5: true, calibrate: true,
+      id, brand: 'minogon', v5: true, // Cd limitado a valores plausíveis (ver relatório): não entra na calibração automática
+     
       name: 'Brasa', maker: 'Minogon', year: 2027, origin: 'Fictícia', category: 'Hipercarro de arrancada', rarity: 'Mítica', generation: '1ª geração',
       project: 'Explosão/Velocidade', price: 9800000, classTarget: 'X', targets: { top: 450, t100: 2.3, cv: 2150, nm: 3650 },
       blurb: 'Cupê de linhas retas da MINOGON: V10 6.8 biturbo de 2150 cv e 3650 N·m, Ember Launch (largada por aderência), Flame Flow (baixo arrasto) e Burst Cooling. Domina largada e explosão curta; é o menos resistente da marca e o que mais desgasta. Não confundir com o Grandal Brasa V8.',

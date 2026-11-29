@@ -34,16 +34,19 @@ ids.forEach((id, i) => {
   m.setLights(q.get('lights') === '1');
   m.update(null, 0, 0);
   if (q.get('explode') && m.kit) m.kit.explode(+q.get('explode')); // vista explodida dos componentes do kit
+  if (q.get('parts')) m.explodeParts(+q.get('parts')); // vista explodida de todas as peças (P01–P16)
+  if (q.get('only')) m.showParts(q.get('only').split('+'));
   scene.add(m.root); models.push(m);
 });
 const dist = 4 + n * 2.2;
 const views = { '34': [1, 0.35, 1], 'front': [0, 0.25, 1], 'rear': [0, 0.3, -1], 'side': [1, 0.12, 0], 'top': [0.01, 1, 0.01], 'r34': [1, 0.3, -1] };
 const v = views[view] || views['34'];
 if (q.get('az')) { const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 12) * Math.PI / 180, d = +(q.get('d') || 7);
-  cam.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d + 0.5, Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, 0.55, 0); r.render(scene, cam); window.__done = true; throw 0; }
+  cam.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d + 0.5, Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, 0.55, 0); r.render(scene, cam); window.__manifests = models.map((m) => m.partManifest()); window.__done = true; throw 0; }
 const yaw = +(q.get('yaw') || 0);
 cam.position.set(v[0] * dist, v[1] * dist + 0.6, v[2] * dist); cam.lookAt(0, 0.55, 0);
 if (q.get('close')) { cam.position.multiplyScalar(+q.get('close')); cam.position.y = Math.max(cam.position.y, 0.4); cam.lookAt(0, 0.45, 0); }
 r.render(scene, cam);
+window.__manifests = models.map((m) => m.partManifest());
 window.__done = true;
 </script></body></html>

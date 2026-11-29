@@ -9,6 +9,8 @@
 // Valores de desempenho da ficha são METAS; os medidos estão no relatório docs/CATALOGO_relatorio.md.
 import { CAL } from './catalog_cal.js';
 import { VEHICLE_DNA } from './dna.js';
+import { MANUAL } from './modelManual.js';
+import { featuresFromManual } from './manualFeatures.js';
 
 const CV = 735.49875;
 
@@ -177,7 +179,10 @@ export function tplFrom(car) {
 // ---------------------------------------------------------------- gerador
 export function buildCar(s, templates) {
   const c = CAT[s.cat];
-  const [L, W, H, wb, ohF, clr] = s.dims || c.d;
+  // gabarito do manual de modelagem modular (arte): comprimento, largura, altura, entre-eixos, altura livre e aro
+  const man = MANUAL[s.id], feat = featuresFromManual(man);
+  const ohShare = c.d[4] / (c.d[0] - c.d[3]);
+  const [L, W, H, wb, ohF, clr] = man ? [man.L, man.W, man.H, man.wb, +((man.L - man.wb) * ohShare).toFixed(3), man.clr] : s.dims || c.d;
   const dims = { length: L, width: W, height: H, wheelbase: wb, trackF: +(W * 0.86).toFixed(3), trackR: +(W * 0.865).toFixed(3), ohF, clearance: clr };
   const [RF, RR] = s.R || c.R;
   const [layout, arch, cyl, ind, red0] = s.e;
@@ -212,9 +217,16 @@ export function buildCar(s, templates) {
   const ky = sc.ky, kw = sc.kw;
   const tl = tplCar.lights || { head: { y: 0.66, x: 0.62, w: 0.4, h: 0.13 }, tail: { y: 0.82, x: 0.62, w: 0.36, h: 0.12 }, grille: { y: 0.55, w: 0.7, h: 0.14 } };
   const headY = +((tl.head?.y ?? 0.66) * ky).toFixed(3), tailY = +((tl.tail?.y ?? 0.82) * ky).toFixed(3);
-  const exN = s.exh ?? c.exh;
+  const exN = ev ? 0 : feat ? feat.exhaust : s.exh ?? c.exh;
   const exY = +(clr + 0.16).toFixed(3), exX = +(W * 0.32).toFixed(3);
-  const exhaust = exN === 0 ? [] : exN === 1 ? [{ x: -exX, r: 0.045, y: exY, kind: 'round' }] : [{ x: -exX, r: 0.045, y: exY, kind: 'round' }, { x: exX, r: 0.045, y: exY, kind: 'round' }];
+  const pipe = (x) => ({ x: +x.toFixed(3), r: 0.045, y: exY, kind: 'round' });
+  const exhaust = exN === 0 ? [] : exN === 1 ? [pipe(-exX)] : exN === 4 ? [pipe(-exX - 0.07), pipe(-exX + 0.07), pipe(exX - 0.07), pipe(exX + 0.07)]
+    : exN === 6 ? [-1, 1].flatMap((sd) => [-0.12, 0, 0.12].map((d) => pipe(sd * exX + d))) : [pipe(-exX), pipe(exX)];
+  // portas conforme o manual (hatch 3 portas / sedã, perua e SUV 4 portas): divide ou junta as portas do molde
+  let doors = sc.doors;
+  if (feat?.doors === 4 && doors.length === 1) { const [a, b] = doors[0], mid = +((a + b) / 2).toFixed(3); doors = [[a - 0.35, mid], [mid + 0.03, b]]; }
+  if (feat?.doors === 2 && doors.length >= 2) doors = [[doors[0][0] + 0.1, doors.at(-1)[1]]];
+  const rimSize = man?.rimIn ? Math.min(0.82, Math.max(0.55, (man.rimIn * 0.0254 / 2) / RR)) : null;
   const car = {
     id: s.id, brand: s.brand, generated: true,
     name: s.name, maker: s.brand.charAt(0).toUpperCase() + s.brand.slice(1), year: s.year || 2020, origin: 'Fictícia', category: CAT_LABEL[s.cat],
@@ -247,7 +259,7 @@ export function buildCar(s, templates) {
       style: s.cat, livery: 'brand', liveryStyle: look.style,
       profile: sc.profile, cabin: sc.cabin,
       shoulder: tplCar.shoulder ?? 0.04, tumble: 1, flare: s.cat === 'super' || s.cat === 'track' || s.cat === 'muscle' ? 0.03 : 0.012, archGap: s.cat === 'offroad' ? 0.07 : 0.045, boxy: s.cat === 'offroad' || s.cat === 'muscle' ? 0.9 : tplCar.boxy ?? 0.7,
-      doors: sc.doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront,
+      doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront, template: c.tpl, kit: 'pecas', accessories: feat?.accessories || [], manual: man ? man.n : undefined,
       paint: s.paint || pal[0], finish: s.finish || (s.cv > 600 ? 'metallic' : 'pearl'), accent: '#14161a', stripeHex: pal[1],
       lights: {
         head: { kind: look.head, y: headY, x: +((tl.head?.x ?? 0.6) * kw).toFixed(3), w: +((tl.head?.w ?? 0.4) * kw).toFixed(3), h: tl.head?.h ?? 0.13 },
@@ -257,8 +269,8 @@ export function buildCar(s, templates) {
       },
       plateFront: s.cat === 'track' || s.cat === 'hyper' ? 0 : +(clr + 0.3).toFixed(3), plateRear: +(clr + 0.38).toFixed(3),
       mirrors: sc.mirrors,
-      rim: { style: look.rim, color: s.cat === 'offroad' ? '#2b2f35' : '#b9c1c9', size: s.cat === 'offroad' ? 0.62 : 0.7 }, caliper: pal[1], disc: s.cat === 'offroad' ? 0.6 : 0.68, carbonDisc: s.cv > 700,
-      exhaust, spoiler: s.spoiler || c.spoiler, bumpers: 'body', sideSkirt: s.cat !== 'offroad', stripe: 'livery', diffuser: s.cat === 'super' || s.cat === 'track' || s.cat === 'hyper',
+      rim: { style: look.rim, color: s.cat === 'offroad' ? '#2b2f35' : '#b9c1c9', size: rimSize ?? (s.cat === 'offroad' ? 0.62 : 0.7), inches: man?.rimIn }, caliper: pal[1], disc: s.cat === 'offroad' ? 0.6 : 0.68, carbonDisc: s.cv > 700,
+      exhaust, spoiler: s.spoiler || feat?.spoiler || c.spoiler, bumpers: 'body', sideSkirt: s.cat !== 'offroad', stripe: 'livery', diffuser: s.cat === 'super' || s.cat === 'track' || s.cat === 'hyper',
     },
   };
   if (ev) car.engine.sound.shiftPop = false;

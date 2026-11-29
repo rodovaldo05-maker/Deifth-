@@ -1,0 +1,511 @@
+{
+ "id": "minogon_minotauro",
+ "brand": "minogon",
+ "name": "Minotauro",
+ "dimensionsM": {
+  "length": 5.15,
+  "width": 2.18,
+  "height": 1.86,
+  "clearance": 0.22
+ },
+ "wheelbaseM": 3.1,
+ "trackM": {
+  "front": 1.84,
+  "rear": 1.86
+ },
+ "wheelRadiusM": {
+  "front": 0.426,
+  "rear": 0.426
+ },
+ "template": null,
+ "kit": "minotauro",
+ "rim": "swirl",
+ "lights": {
+  "head": "forgeEye",
+  "tail": "forgeBar",
+  "grille": "hex"
+ },
+ "hierarchy": "root > modelo > peça:* (carroceria, chassi, …, kit > componente:*) ; root > peça:roda_* > esterço > cambagem > giro > roda (pinça no esterço) ; root > peça:suspensao",
+ "parts": [
+  {
+   "id": "carroceria",
+   "step": "P02–P05",
+   "label": "Carroceria (loft por seções: soleiras, pilares, teto, capô, portas e para-lamas recortados)",
+   "meshes": 3,
+   "triangles": 13202,
+   "materials": [
+    "MeshPhysicalMaterial",
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.122,
+     0.35,
+     -2.775
+    ],
+    "max": [
+     1.122,
+     1.86,
+     2.375
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "chassi",
+   "step": "P01",
+   "label": "Chassi / assoalho",
+   "meshes": 1,
+   "triangles": 2,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.988,
+     0.24,
+     -2.625
+    ],
+    "max": [
+     0.988,
+     0.24,
+     2.225
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "caixas_de_roda",
+   "step": "P05",
+   "label": "Caixas de roda (forro interno)",
+   "meshes": 8,
+   "triangles": 336,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.068,
+     0.356,
+     -2.201
+    ],
+    "max": [
+     1.068,
+     0.94,
+     1.891
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "farois",
+   "step": "P09",
+   "label": "Faróis (carcaça, lente e emissor)",
+   "meshes": 2,
+   "triangles": 319,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.91,
+     0.984,
+     2.037
+    ],
+    "max": [
+     0.91,
+     1.176,
+     2.353
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "lanternas",
+   "step": "P09",
+   "label": "Lanternas (freio, ré)",
+   "meshes": 2,
+   "triangles": 81,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.91,
+     1.018,
+     -2.775
+    ],
+    "max": [
+     0.91,
+     1.222,
+     -2.775
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "para_choque_dianteiro",
+   "step": "P06",
+   "label": "Para-choque dianteiro: grade, tomadas, ganchos",
+   "meshes": 1,
+   "triangles": 57,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.65,
+     0.564,
+     2.375
+    ],
+    "max": [
+     0.65,
+     0.957,
+     2.375
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "acabamento",
+   "step": "P15",
+   "label": "Emblemas, placas, letreiros e frisos",
+   "meshes": 3,
+   "triangles": 121,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.36,
+     0.516,
+     -2.775
+    ],
+    "max": [
+     0.36,
+     1.274,
+     -2.775
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "retrovisores",
+   "step": "P08",
+   "label": "Retrovisores",
+   "meshes": 6,
+   "triangles": 1104,
+   "materials": [
+    "MeshPhysicalMaterial",
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.228,
+     1.27,
+     0.848
+    ],
+    "max": [
+     1.228,
+     1.38,
+     0.939
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "vidros",
+   "step": "P08",
+   "label": "Vidros e limpadores",
+   "meshes": 2,
+   "triangles": 24,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.52,
+     1.277,
+     1.059
+    ],
+    "max": [
+     0.42,
+     1.329,
+     1.071
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "para_choques_cromados",
+   "step": "P06/P07",
+   "label": "Para-choques cromados",
+   "meshes": 0,
+   "triangles": 0,
+   "materials": [],
+   "box": null,
+   "components": []
+  },
+  {
+   "id": "escapamentos",
+   "step": "P07/P12",
+   "label": "Escapamentos",
+   "meshes": 8,
+   "triangles": 72,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.751,
+     0.385,
+     -2.815
+    ],
+    "max": [
+     0.751,
+     0.495,
+     -2.675
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "difusor",
+   "step": "P07/P14",
+   "label": "Difusor",
+   "meshes": 0,
+   "triangles": 0,
+   "materials": [],
+   "box": null,
+   "components": []
+  },
+  {
+   "id": "aero",
+   "step": "P14",
+   "label": "Aerofólio, spoiler e suportes",
+   "meshes": 0,
+   "triangles": 0,
+   "materials": [],
+   "box": null,
+   "components": []
+  },
+  {
+   "id": "iluminacao_ambiente",
+   "step": "P09",
+   "label": "LED das soleiras",
+   "meshes": 2,
+   "triangles": 384,
+   "materials": [
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.063,
+     0.378,
+     -1.099
+    ],
+    "max": [
+     1.063,
+     0.415,
+     0.789
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "cockpit",
+   "step": "P13",
+   "label": "Cockpit: painel, volante, bancos, console",
+   "meshes": 15,
+   "triangles": 606,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.948,
+     0.29,
+     -0.361
+    ],
+    "max": [
+     0.948,
+     1.389,
+     1.105
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "kit",
+   "step": "P14/P15",
+   "label": "Kit de componentes da fabricante (cada componente é um grupo próprio)",
+   "meshes": 65,
+   "triangles": 9432,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial",
+    "MeshPhysicalMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.163,
+     -0.009,
+     -2.813
+    ],
+    "max": [
+     1.163,
+     2.01,
+     2.505
+    ]
+   },
+   "components": [
+    "Para-lamas reforçados com rebites dourados",
+    "Para-choque de impacto, ganchos vermelhos e proteção dourada",
+    "Bagageiro e barra luminosa do teto",
+    "Asa traseira de teto",
+    "Cristais MINOGON",
+    "Traseira: difusor e escapes poligonais"
+   ]
+  },
+  {
+   "id": "efeitos_luz",
+   "step": "P09",
+   "label": "Brilhos e chamas (efeitos)",
+   "meshes": 4,
+   "triangles": 48,
+   "materials": [
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.749,
+     0.391,
+     -3.245
+    ],
+    "max": [
+     0.749,
+     0.489,
+     -2.745
+    ]
+   },
+   "components": []
+  },
+  {
+   "id": "suspensao",
+   "step": "P11",
+   "label": "Suspensão: molas, amortecedores, braços",
+   "meshes": 12,
+   "triangles": 8272,
+   "materials": [
+    "MeshStandardMaterial"
+   ],
+   "box": {
+    "min": [
+     -0.87,
+     0.334,
+     -1.781
+    ],
+    "max": [
+     0.87,
+     0.749,
+     1.471
+    ]
+   }
+  },
+  {
+   "id": "roda_DE",
+   "step": "P10",
+   "label": "Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)",
+   "meshes": 14,
+   "triangles": 8172,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     0.744,
+     -0.005,
+     0.967
+    ],
+    "max": [
+     1.096,
+     0.857,
+     1.823
+    ]
+   }
+  },
+  {
+   "id": "roda_DD",
+   "step": "P10",
+   "label": "Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)",
+   "meshes": 14,
+   "triangles": 8172,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.096,
+     -0.005,
+     0.967
+    ],
+    "max": [
+     -0.744,
+     0.857,
+     1.823
+    ]
+   }
+  },
+  {
+   "id": "roda_TE",
+   "step": "P10",
+   "label": "Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)",
+   "meshes": 14,
+   "triangles": 8172,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     0.756,
+     -0.004,
+     -2.133
+    ],
+    "max": [
+     1.104,
+     0.856,
+     -1.277
+    ]
+   }
+  },
+  {
+   "id": "roda_TD",
+   "step": "P10",
+   "label": "Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)",
+   "meshes": 14,
+   "triangles": 8172,
+   "materials": [
+    "MeshStandardMaterial",
+    "MeshBasicMaterial"
+   ],
+   "box": {
+    "min": [
+     -1.104,
+     -0.004,
+     -2.133
+    ],
+    "max": [
+     -0.756,
+     0.856,
+     -1.277
+    ]
+   }
+  }
+ ],
+ "triangles": 66748
+}

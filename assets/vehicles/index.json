@@ -1,0 +1,373 @@
+[
+ {
+  "id": "atlas_mille",
+  "brand": "atlas",
+  "name": "Mille Turbo",
+  "parts": 22,
+  "triangles": 46712
+ },
+ {
+  "id": "grandal_ss6",
+  "brand": "grandal",
+  "name": "SS6 4.1",
+  "parts": 22,
+  "triangles": 62445
+ },
+ {
+  "id": "kaze_sora",
+  "brand": "kaze",
+  "name": "Sora RS",
+  "parts": 22,
+  "triangles": 54772
+ },
+ {
+  "id": "corvara_taurion",
+  "brand": "corvara",
+  "name": "Taurion V10",
+  "parts": 22,
+  "triangles": 53472
+ },
+ {
+  "id": "aurex_tempesta",
+  "brand": "aurex",
+  "name": "Tempesta W16",
+  "parts": 22,
+  "triangles": 54452
+ },
+ {
+  "id": "tempest_trovoada",
+  "brand": "tempest",
+  "name": "Trovoada",
+  "parts": 22,
+  "triangles": 56041
+ },
+ {
+  "id": "tempest_estrondo",
+  "brand": "tempest",
+  "name": "Estrondo",
+  "parts": 22,
+  "triangles": 55924
+ },
+ {
+  "id": "tempest_exorcista",
+  "brand": "tempest",
+  "name": "Exorcista",
+  "parts": 22,
+  "triangles": 52126
+ },
+ {
+  "id": "desordem_apocalipse",
+  "brand": "desordem",
+  "name": "Apocalipse",
+  "parts": 22,
+  "triangles": 86332
+ },
+ {
+  "id": "desordem_cacador",
+  "brand": "desordem",
+  "name": "Caçador",
+  "parts": 22,
+  "triangles": 79845
+ },
+ {
+  "id": "desordem_desintegracao",
+  "brand": "desordem",
+  "name": "Desintegração",
+  "parts": 22,
+  "triangles": 65799
+ },
+ {
+  "id": "minogon_minotauro",
+  "brand": "minogon",
+  "name": "Minotauro",
+  "parts": 22,
+  "triangles": 66748
+ },
+ {
+  "id": "minogon_dragao",
+  "brand": "minogon",
+  "name": "Dragão",
+  "parts": 22,
+  "triangles": 72411
+ },
+ {
+  "id": "minogon_brasa",
+  "brand": "minogon",
+  "name": "Brasa",
+  "parts": 22,
+  "triangles": 49552
+ },
+ {
+  "id": "atlas_vertice",
+  "brand": "atlas",
+  "name": "Vértice 1.6",
+  "parts": 22,
+  "triangles": 46753
+ },
+ {
+  "id": "atlas_rastro",
+  "brand": "atlas",
+  "name": "Rastro GT",
+  "parts": 22,
+  "triangles": 46765
+ },
+ {
+  "id": "grandal_ss6_47",
+  "brand": "grandal",
+  "name": "SS6 4.7",
+  "parts": 22,
+  "triangles": 60858
+ },
+ {
+  "id": "grandal_brasa",
+  "brand": "grandal",
+  "name": "Brasa V8",
+  "parts": 22,
+  "triangles": 60990
+ },
+ {
+  "id": "kaze_sora_r",
+  "brand": "kaze",
+  "name": "Sora R",
+  "parts": 22,
+  "triangles": 54871
+ },
+ {
+  "id": "kaze_hayate",
+  "brand": "kaze",
+  "name": "Hayate GT",
+  "parts": 22,
+  "triangles": 55081
+ },
+ {
+  "id": "corvara_taurion_v12",
+  "brand": "corvara",
+  "name": "Taurion V12",
+  "parts": 22,
+  "triangles": 53616
+ },
+ {
+  "id": "corvara_scatto",
+  "brand": "corvara",
+  "name": "Scatto R",
+  "parts": 22,
+  "triangles": 53597
+ },
+ {
+  "id": "aurex_zenith",
+  "brand": "aurex",
+  "name": "Zenith R",
+  "parts": 22,
+  "triangles": 52846
+ },
+ {
+  "id": "aurex_stratum",
+  "brand": "aurex",
+  "name": "Stratum X",
+  "parts": 22,
+  "triangles": 52775
+ },
+ {
+  "id": "navor_raiden",
+  "brand": "navor",
+  "name": "Raiden 6T",
+  "parts": 22,
+  "triangles": 52614
+ },
+ {
+  "id": "navor_riku",
+  "brand": "navor",
+  "name": "Riku AWD",
+  "parts": 22,
+  "triangles": 52873
+ },
+ {
+  "id": "navor_nami",
+  "brand": "navor",
+  "name": "Nami RS",
+  "parts": 22,
+  "triangles": 52113
+ },
+ {
+  "id": "rotek_vortex_r2",
+  "brand": "rotek",
+  "name": "Vortex R2",
+  "parts": 22,
+  "triangles": 48506
+ },
+ {
+  "id": "rotek_vortex_r3",
+  "brand": "rotek",
+  "name": "Vortex R3",
+  "parts": 22,
+  "triangles": 48821
+ },
+ {
+  "id": "borevan_frost",
+  "brand": "borevan",
+  "name": "Frost AWD",
+  "parts": 22,
+  "triangles": 46799
+ },
+ {
+  "id": "borevan_frost_rally",
+  "brand": "borevan",
+  "name": "Frost Rally",
+  "parts": 22,
+  "triangles": 47541
+ },
+ {
+  "id": "mordrak_hammer_v8",
+  "brand": "mordrak",
+  "name": "Hammer V8",
+  "parts": 22,
+  "triangles": 60800
+ },
+ {
+  "id": "mordrak_hammer_sc",
+  "brand": "mordrak",
+  "name": "Hammer SC",
+  "parts": 22,
+  "triangles": 60869
+ },
+ {
+  "id": "mordrak_titan",
+  "brand": "mordrak",
+  "name": "Titan 7",
+  "parts": 22,
+  "triangles": 61033
+ },
+ {
+  "id": "westforge_falconer",
+  "brand": "westforge",
+  "name": "Falconer GT",
+  "parts": 22,
+  "triangles": 46872
+ },
+ {
+  "id": "westforge_iron_gt",
+  "brand": "westforge",
+  "name": "Iron GT",
+  "parts": 22,
+  "triangles": 47263
+ },
+ {
+  "id": "westforge_iron_xr",
+  "brand": "westforge",
+  "name": "Iron XR",
+  "parts": 22,
+  "triangles": 46921
+ },
+ {
+  "id": "veltrix_axis_rs",
+  "brand": "veltrix",
+  "name": "Axis RS",
+  "parts": 22,
+  "triangles": 72323
+ },
+ {
+  "id": "veltrix_axis_gt",
+  "brand": "veltrix",
+  "name": "Axis GT",
+  "parts": 22,
+  "triangles": 72941
+ },
+ {
+  "id": "veltrix_axis_touring",
+  "brand": "veltrix",
+  "name": "Axis Touring",
+  "parts": 22,
+  "triangles": 72482
+ },
+ {
+  "id": "rhevon_crest_gt6",
+  "brand": "rhevon",
+  "name": "Crest GT6",
+  "parts": 22,
+  "triangles": 52890
+ },
+ {
+  "id": "rhevon_crest_track",
+  "brand": "rhevon",
+  "name": "Crest Track",
+  "parts": 22,
+  "triangles": 53530
+ },
+ {
+  "id": "solvane_solaris",
+  "brand": "solvane",
+  "name": "Solaris V12",
+  "parts": 22,
+  "triangles": 52693
+ },
+ {
+  "id": "solvane_ember",
+  "brand": "solvane",
+  "name": "Ember GT",
+  "parts": 22,
+  "triangles": 52651
+ },
+ {
+  "id": "nordvex_glacier",
+  "brand": "nordvex",
+  "name": "Glacier V8T",
+  "parts": 22,
+  "triangles": 53335
+ },
+ {
+  "id": "nordvex_axiom",
+  "brand": "nordvex",
+  "name": "Axiom X",
+  "parts": 22,
+  "triangles": 53000
+ },
+ {
+  "id": "elytron_pulse",
+  "brand": "elytron",
+  "name": "Pulse E4",
+  "parts": 22,
+  "triangles": 72722
+ },
+ {
+  "id": "elytron_ion",
+  "brand": "elytron",
+  "name": "Ion X",
+  "parts": 22,
+  "triangles": 72935
+ },
+ {
+  "id": "elytron_voltaris",
+  "brand": "elytron",
+  "name": "Voltaris GT",
+  "parts": 22,
+  "triangles": 72789
+ },
+ {
+  "id": "terravox_ridge",
+  "brand": "terravox",
+  "name": "Ridge 4x4",
+  "parts": 22,
+  "triangles": 47915
+ },
+ {
+  "id": "terravox_canyon",
+  "brand": "terravox",
+  "name": "Canyon Raid",
+  "parts": 22,
+  "triangles": 49154
+ },
+ {
+  "id": "luminor_spark",
+  "brand": "luminor",
+  "name": "Spark GT",
+  "parts": 22,
+  "triangles": 46763
+ },
+ {
+  "id": "luminor_metro",
+  "brand": "luminor",
+  "name": "Metro RS",
+  "parts": 22,
+  "triangles": 46768
+ }
+]

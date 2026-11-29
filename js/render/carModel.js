@@ -10,10 +10,11 @@ import * as TX from './textures.js';
 import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 import { BRAND_DNA } from '../data/dna.js';
 import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemLivery, drawCacadorLivery, drawDesintegracaoLivery } from './kits/desordem.js';
+import { buildCommonKit } from './kits/common.js';
 import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
-const KITS = { desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
+const KITS = { pecas: buildCommonKit, desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -249,6 +250,7 @@ function drawBrandLivery(g, car, paint, U, V) {
   if (m.livery === 'cacador') return drawCacadorLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'desintegracao') return drawDesintegracaoLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'minotauro' || m.livery === 'dragao' || m.livery === 'brasa') return drawMinogonLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'brand') return drawCatalogLivery(g, car, paint, U, V, poly);
   for (const side of [1, -1]) {
     if (m.livery === 'atlas') {
       // ATLAS: duas lâminas trapezoidais azul-petróleo (pernas do A) + filete grafite na soleira
@@ -270,6 +272,38 @@ function drawBrandLivery(g, car, paint, U, V) {
       sideText(g, side, 'KAZE', U(L * 0.9), V(2.6, side), 44, '#1b2026');
     }
   }
+}
+
+// pintura de fábrica dos carros do catálogo: estilo por marca (liveryStyle) na cor secundária da paleta,
+// nome da fabricante e do modelo nas laterais (texto legível nos dois lados)
+function drawCatalogLivery(g, car, paint, U, V, poly) {
+  const m = car.model, L = car.dims.length, H = g.canvas.height, col = paint.stripeColor && paint.stripeColor !== '#111318' ? paint.stripeColor : m.stripeHex || '#c9d0d8';
+  const brand = BRAND_BY_ID[car.brand], st = m.liveryStyle || 'stripe';
+  const dark = (() => { const c = new THREE.Color(paint.color); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 < 0.45; })();
+  const txt = dark ? '#e9edf2' : '#15181d';
+  for (const side of [1, -1]) {
+    g.fillStyle = col;
+    if (st === 'stripe') {
+      g.fillRect(U(0.25), V(K3 - 0.9, side) - 6, U(L - 0.5) - U(0.25), 12);
+      g.fillRect(U(0.25), V(K3 - 1.35, side) - 2, U(L - 0.5) - U(0.25), 4);
+    } else if (st === 'racing') {
+      g.fillRect(U(0.2), V(1.6, side) - 10, U(L - 0.4) - U(0.2), 20);
+    } else if (st === 'chevron') {
+      for (let q = 0; q < 3; q++) { const z = L * 0.62 - q * 0.22; poly([[U(z), V(2.0, side)], [U(z + 0.12), V(2.0, side)], [U(z + 0.32), V(4.6, side)], [U(z + 0.12), V(7.2, side)], [U(z), V(7.2, side)], [U(z + 0.2), V(4.6, side)]]); g.fill(); }
+    } else if (st === 'rally') {
+      poly([[U(L * 0.15), V(1.2, side)], [U(L * 0.62), V(1.2, side)], [U(L * 0.48), V(K3 - 0.6, side)], [U(L * 0.08), V(K3 - 0.6, side)]]); g.fill();
+      g.fillStyle = '#f4f5f6'; g.beginPath(); g.arc(U(L * 0.42), V(4.4, side), 52, 0, 7); g.fill();
+      sideText(g, side, String(Math.abs(hashStr(car.id)) % 90 + 10), U(L * 0.42), V(4.4, side) + 3, 64, '#111');
+    } else if (st === 'flow') {
+      g.lineCap = 'round'; g.strokeStyle = col;
+      for (const [k0, k1, lw] of [[2.2, 5.8, 14], [1.7, 4.8, 6]]) { g.lineWidth = lw; g.beginPath(); g.moveTo(U(L * 0.8), V(k0, side)); g.bezierCurveTo(U(L * 0.55), V(k0 + 0.3, side), U(L * 0.35), V(k1 - 0.8, side), U(L * 0.07), V(k1, side)); g.stroke(); }
+    }
+    if (brand) sideText(g, side, brand.displayName.toUpperCase(), U(L * 0.2), V(2.3, side), 34, txt);
+    sideText(g, side, car.name.toUpperCase(), U(L * (st === 'rally' ? 0.72 : 0.6)), V(2.3, side), 26, st === 'rally' ? txt : col);
+  }
+  // capô: faixa dupla no estilo 'racing', filete central nos demais
+  if (st === 'racing') { g.fillStyle = col; for (const o of [-0.035, 0.035]) g.fillRect(0, (0.5 - o) * H - 16, g.canvas.width, 32); }
+  else if (st === 'stripe') { g.fillStyle = col; g.fillRect(U(m.hoodRear + 0.1), 0.5 * H - 4, U(L - 0.25) - U(m.hoodRear + 0.1), 8); }
 }
 
 function drawLivery(g, car, paint, U, V) {
@@ -662,11 +696,24 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const model = new THREE.Group();
   model.position.set(0, -rt.cgHeight, rt.bodyRearZ);
   root.add(model);
+  // ---------- montagem por peças ----------
+  // Tudo o que é adicionado ao modelo entra num grupo de peça nomeado (peça:<id>), na ordem do manual P01–P16.
+  // Cada peça pode ser escondida, explodida, inspecionada ou refeita sem mexer nas demais (ver partManifest()).
+  const parts = {};
+  const addRaw = model.add.bind(model);
+  let curPart = 'carroceria';
+  const partGroup = (id) => {
+    if (!parts[id]) { const g = new THREE.Group(); g.name = 'peça:' + id; g.userData.part = { id, ...(PART_INFO[id] || {}) }; parts[id] = g; addRaw(g); }
+    return parts[id];
+  };
+  const setPart = (id) => { curPart = id; return partGroup(id); };
+  model.add = (...objs) => { partGroup(curPart).add(...objs); return model; };
 
   const paintTex = TX.tex(paintCanvas(car, paint), { aniso: 8 });
   const paintMat = paintMaterial(paint.finish, paintTex);
   const glass = glassMaterial(paint.tint ?? 0.55);
   const pillarMat = m.cabin.pillar === 'black' ? S.trim : paintMat;
+  setPart('carroceria');
   const bodyMesh = new THREE.Mesh(body.geo, [paintMat, glass, S.trim, pillarMat]);
   bodyMesh.castShadow = true; bodyMesh.receiveShadow = false;
   model.add(bodyMesh);
@@ -675,11 +722,13 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   bodyMesh.updateMatrixWorld(true); capF.updateMatrixWorld(true); capR.updateMatrixWorld(true);
 
   // assoalho
+  setPart('chassi');
   const pW = body.prof(L / 2).W - 0.08;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(pW * 2, L - 0.3), S.under);
   floor.rotation.x = Math.PI / 2; floor.position.set(0, car.dims.clearance + 0.02, L / 2); model.add(floor);
 
   // caixas de roda (forro)
+  setPart('caixas_de_roda');
   for (const a of body.arches) {
     const Wb = body.prof(a.z).W;
     for (const side of [1, -1]) {
@@ -713,6 +762,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const FWD = new THREE.Vector3(0, 0, -1), BACK = new THREE.Vector3(0, 0, 1);
   const lights = m.lights;
   // faróis
+  setPart('farois');
   const head = TX.headlightCanvases(lights.head.kind);
   const headMap = TX.tex(head.c), headMapM = TX.tex(head.c, { mirror: true });
   const headE = TX.tex(head.e), headEM = TX.tex(head.e, { mirror: true });
@@ -723,6 +773,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     if (dm) headMats.push(dm.material);
   }
   // lanternas
+  setPart('lanternas');
   const tail = TX.taillightCanvases(lights.tail.kind);
   const tailMats = [];
   if (lights.tail.kind === 'bar') {
@@ -736,6 +787,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     }
   }
   // grade e tomadas
+  setPart('para_choque_dianteiro');
   addDecal(TX.grilleCanvas(lights.grille.kind), 0, lights.grille.y, L + 1, FWD, lights.grille.w, lights.grille.h * 1.8, lights.grille.mat || { metalness: 0.5, roughness: 0.4 });
   const intake = TX.intakeCanvas();
   if (lights.lowerIntake) {
@@ -750,6 +802,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     }
   }
   // difusor traseiro escuro / placas / emblemas
+  setPart('acabamento');
   if (m.diffuser) addDecal(intake, 0, car.dims.clearance + 0.12, -1, BACK, body.prof(0.05).W * 1.7, 0.3, { metalness: 0.2, roughness: 0.7 });
   const plateText = 'OVR' + String(Math.abs(hashStr(car.id)) % 9000 + 1000).slice(0, 1) + 'A' + String(Math.abs(hashStr(car.id)) % 100).padStart(2, '0');
   if (m.plateFront) addDecal(TX.plateCanvas(plateText, false, m.plateText), 0, m.plateFront, L + 1, FWD, 0.40, 0.13 * 1.6, { metalness: 0.1, roughness: 0.5 });
@@ -766,6 +819,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   } else addDecal(TX.badgeCanvas(car.maker.toUpperCase()), 0.35, (m.plateRear || 0.5) + 0.17, -1, BACK, 0.28, 0.07 * 1.6, { metalness: 1, roughness: 0.1 });
 
   // ---------- retrovisores ----------
+  setPart('retrovisores');
   const mirrorParts = new THREE.Group();
   for (const side of [1, -1]) {
     const sx = body.sideX(m.mirrors.z, m.mirrors.y);
@@ -780,6 +834,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   model.add(mirrorParts);
 
   // ---------- limpadores ----------
+  setPart('vidros');
   const wsY = body.prof(m.cabin.wsBase - 0.06).top + 0.012;
   for (const side of [1, -1]) {
     const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.012), S.trim);
@@ -788,6 +843,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- para-choques cromados ----------
+  setPart('para_choques_cromados');
   if (m.bumpers === 'chrome') {
     for (const [zEnd, dirz] of [[L, 1], [0, -1]]) {
       const yB = 0.42, pts = [];
@@ -805,6 +861,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- escapamentos ----------
+  setPart('escapamentos');
   for (const ex of m.exhaust) {
  const seg = ex.kind === 'hex' ? 6 : ex.kind === 'rect' ? 4 : 20;
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(ex.r * (ex.kind === 'rect' ? 1.35 : 1), ex.r * (ex.kind === 'rect' ? 1.35 : 1), 0.14, seg, 1, true, ex.kind === 'rect' ? Math.PI / 4 : 0), new THREE.MeshStandardMaterial({ color: 0xd7d9dc, metalness: 1, roughness: 0.15, side: THREE.DoubleSide }));
@@ -814,6 +871,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- difusor (aletas) ----------
+  setPart('difusor');
   if (m.diffuser) {
     const Wd = body.prof(0.2).W;
     for (let q = -3; q <= 3; q++) {
@@ -823,6 +881,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- aerofólios ----------
+  setPart('aero');
   const aeroParts = new THREE.Group(); model.add(aeroParts);
   let activeWing = null;
   const deckY = (z) => body.prof(z).top;
@@ -878,6 +937,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   buildSpoiler(m.spoiler === 'kit' ? 'kit' : m.spoiler === 'active' && aeroLevel < 3 ? 'active' : spoilerKind); // 'kit': a asa vem do kit do modelo
 
   // ---------- linha em C cromada (hipercarro) ----------
+  setPart('acabamento');
   if (m.cLine) {
     for (const side of [1, -1]) {
       const pts = [];
@@ -891,6 +951,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- LED nas soleiras ----------
+  setPart('iluminacao_ambiente');
   if (m.led) {
     const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(m.led).multiplyScalar(2.2) });
     const zA = body.ohR + car.wheelR.R + 0.18, zB = body.ohR + car.dims.wheelbase - car.wheelF.R - 0.18;
@@ -901,6 +962,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     }
   }
   // ---------- ornamento do capô (removível na pintura) ----------
+  setPart('acabamento');
   if (m.ornament && paint.ornament !== false) {
     const sh = new THREE.Shape();
     const P = [[0, 0], [14, 0], [18, 12], [24, 26], [34, 32], [40, 34], [32, 37], [42, 42], [36, 48], [28, 50], [24, 56], [14, 72], [20, 54], [16, 52], [6, 66], [12, 48], [2, 44], [6, 36], [-2, 30], [4, 22], [-4, 14], [2, 8]];
@@ -913,6 +975,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     model.add(om, base);
   }
   // ---------- ganchos de reboque dianteiros ----------
+  setPart('para_choque_dianteiro');
   if (m.towHooks) {
     for (const sx of [-0.34, 0.34]) {
       const hk = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 20), S.chrome);
@@ -921,6 +984,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- interior ----------
+  setPart('cockpit');
   const interior = new THREE.Group(); model.add(interior);
   {
     const c = m.cabin, zDash = c.wsBase - 0.22, beltY = body.prof(zDash).belt;
@@ -950,12 +1014,13 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
 
   // ---------- kit de componentes do modelo (montado sobre a carroceria-base) ----------
+  setPart('kit');
   const kit = m.kit && KITS[m.kit] ? KITS[m.kit]({ car, rt, paint, body, model, paintMat, S, addDecal, hit, interior, opts }) : null;
 
   // ---------- rodas + suspensão ----------
   const wheels = [];
   const wheelProtos = { true: buildWheel(car, true, paint, S), false: buildWheel(car, false, paint, S) };
-  const susVis = new THREE.Group(); root.add(susVis);
+  const susVis = new THREE.Group(); susVis.name = 'peça:suspensao'; susVis.userData.part = { id: 'suspensao', ...PART_INFO.suspensao }; root.add(susVis);
   for (let i = 0; i < 4; i++) {
     const wd = rt.wheels[i];
     const proto = wheelProtos[wd.front];
@@ -980,6 +1045,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     susVis.add(coil);
     // braço inferior
     const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.025, 0.05), S.metal); susVis.add(arm);
+    wroot.name = 'peça:roda_' + (wd.front ? 'D' : 'T') + (wd.left ? 'E' : 'D'); wroot.userData.part = { id: wroot.name.slice(5), ...PART_INFO.roda };
     root.add(wroot);
     wheels.push({ root: wroot, steer, camber, spin, discMat, caliper: cal, coil, spring, damper, arm, side, def: wd, coilLen });
   }
@@ -988,6 +1054,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   if (car.susp.solidRear) { axleBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 12), S.metal); root.add(axleBeam); }
 
   // ---------- brilhos (sprites aditivos) e chamas ----------
+  setPart('efeitos_luz');
   const glowMatHead = new THREE.SpriteMaterial({ map: S.glow, color: m.headGlow ?? 0xdfeeff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.0 });
   const glowMatTail = new THREE.SpriteMaterial({ map: S.glow, color: 0xff2030, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 });
   const glows = { head: [], tail: [] };
@@ -1011,7 +1078,12 @@ export function buildCarModel(car, rt, paint, opts = {}) {
 
   root.traverse((o) => { if (o.isMesh && o !== bodyMesh) { o.castShadow = o.castShadow || false; } });
 
+  model.add = addRaw; // fim da montagem
   const api = {
+    parts, partManifest: () => partManifest(car, root, parts),
+    // vista explodida e isolamento de peças (para refazer/inspecionar uma peça sem tocar nas outras)
+    explodeParts(k) { for (const [id, g] of Object.entries(parts)) { const d = PART_INFO[id]?.dir || [0, 0, 0]; g.position.set(d[0] * k, d[1] * k, d[2] * k); } kit?.explode?.(k * 0.6); },
+    showParts(ids) { const set = ids ? new Set(ids) : null; for (const [id, g] of Object.entries(parts)) g.visible = !set || set.has(id); for (const w of wheels) w.root.visible = !set || set.has('rodas'); susVis.visible = !set || set.has('suspensao'); },
     root, model, bodyMesh, paintMat, glass, wheels, headMats, tailMats, glows, flames, interior, mirrorParts, susVis, decalMeshes, kit,
     car, rt,
     lightsOn: true,
@@ -1082,4 +1154,54 @@ export function buildCarModel(car, rt, paint, opts = {}) {
 }
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
+// catálogo de peças (manual de modelagem modular P01–P16): etapa, descrição e direção da vista explodida
+export const PART_INFO = {
+  chassi: { step: 'P01', label: 'Chassi / assoalho', dir: [0, -0.6, 0] },
+  carroceria: { step: 'P02–P05', label: 'Carroceria (loft por seções: soleiras, pilares, teto, capô, portas e para-lamas recortados)', dir: [0, 0, 0] },
+  caixas_de_roda: { step: 'P05', label: 'Caixas de roda (forro interno)', dir: [0, -0.3, 0] },
+  para_choque_dianteiro: { step: 'P06', label: 'Para-choque dianteiro: grade, tomadas, ganchos', dir: [0, 0, 0.8] },
+  farois: { step: 'P09', label: 'Faróis (carcaça, lente e emissor)', dir: [0, 0.1, 0.9] },
+  lanternas: { step: 'P09', label: 'Lanternas (freio, ré)', dir: [0, 0.1, -0.9] },
+  acabamento: { step: 'P15', label: 'Emblemas, placas, letreiros e frisos', dir: [0, 0.3, -0.5] },
+  retrovisores: { step: 'P08', label: 'Retrovisores', dir: [0, 0.4, 0] },
+  vidros: { step: 'P08', label: 'Vidros e limpadores', dir: [0, 0.5, 0.2] },
+  para_choques_cromados: { step: 'P06/P07', label: 'Para-choques cromados', dir: [0, -0.2, 0] },
+  escapamentos: { step: 'P07/P12', label: 'Escapamentos', dir: [0, -0.2, -0.8] },
+  difusor: { step: 'P07/P14', label: 'Difusor', dir: [0, -0.4, -0.6] },
+  aero: { step: 'P14', label: 'Aerofólio, spoiler e suportes', dir: [0, 0.9, -0.5] },
+  iluminacao_ambiente: { step: 'P09', label: 'LED das soleiras', dir: [0, -0.3, 0] },
+  cockpit: { step: 'P13', label: 'Cockpit: painel, volante, bancos, console', dir: [0, 1.4, 0] },
+  kit: { step: 'P14/P15', label: 'Kit de componentes da fabricante (cada componente é um grupo próprio)', dir: [0, 0.2, 0] },
+  efeitos_luz: { step: 'P09', label: 'Brilhos e chamas (efeitos)', dir: [0, 0, 0] },
+  roda: { step: 'P10', label: 'Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)' },
+  suspensao: { step: 'P11', label: 'Suspensão: molas, amortecedores, braços' },
+};
+// manifesto da montagem: peças, malhas, triângulos, materiais e caixa de cada peça (para refazer peça a peça)
+export function partManifest(car, root, parts) {
+  root.updateMatrixWorld(true);
+  const info = (obj) => {
+    let meshes = 0, tris = 0; const mats = new Set(); const box = new THREE.Box3();
+    obj.traverse((o) => {
+      if (!o.isMesh && !o.isInstancedMesh) return;
+      meshes++; const g = o.geometry; const n = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+      tris += Math.round(n * (o.isInstancedMesh ? o.count : 1));
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m && mats.add(m.type));
+      if (g.attributes.position?.count) { g.computeBoundingBox(); box.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld)); }
+    });
+    const r = (v) => +v.toFixed(3);
+    return { meshes, triangles: tris, materials: [...mats], box: box.isEmpty() ? null : { min: [r(box.min.x), r(box.min.y), r(box.min.z)], max: [r(box.max.x), r(box.max.y), r(box.max.z)] } };
+  };
+  const list = Object.entries(parts).map(([id, g]) => ({ id, ...(PART_INFO[id] ? { step: PART_INFO[id].step, label: PART_INFO[id].label } : {}), ...info(g),
+    components: g.children.filter((c) => c.name?.startsWith('kit:')).flatMap((k) => k.children.map((c) => c.name.replace('componente:', ''))) }));
+  root.traverse((o) => { if (o.name?.startsWith('peça:roda_') || o.name === 'peça:suspensao') list.push({ id: o.name.slice(5), step: o.userData.part?.step, label: o.userData.part?.label, ...info(o) }); });
+  const total = list.reduce((a, p) => a + p.triangles, 0);
+  return {
+    id: car.id, brand: car.brand, name: car.name,
+    dimensionsM: { length: car.dims.length, width: car.dims.width, height: car.dims.height, clearance: car.dims.clearance },
+    wheelbaseM: car.dims.wheelbase, trackM: { front: car.dims.trackF, rear: car.dims.trackR }, wheelRadiusM: { front: car.wheelF.R, rear: car.wheelR.R },
+    template: car.model.template || null, kit: car.model.kit || null, rim: car.model.rim?.style, lights: { head: car.model.lights.head.kind, tail: car.model.lights.tail.kind, grille: car.model.lights.grille.kind },
+    hierarchy: 'root > modelo > peça:* (carroceria, chassi, …, kit > componente:*) ; root > peça:roda_* > esterço > cambagem > giro > roda (pinça no esterço) ; root > peça:suspensao',
+    parts: list, triangles: total,
+  };
+}
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
