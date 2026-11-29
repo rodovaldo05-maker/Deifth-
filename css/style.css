@@ -623,7 +623,7 @@ body.touch-ui.in-race .hud-mode img { width: 20px; height: 20px; }
 body.touch-ui.in-race .hud-mode .hm-tech { bottom: calc(100% + 18px); left: 0; }
 body.touch-ui.in-race .hud-alert, body.in-race .hud-alert { top: 24%; font-size: clamp(18px, 3.2vw, 34px); }
 body.touch-ui.in-race .tgroup.top { top: calc(6px + var(--safe-t)); gap: 6px; }
-body.touch-ui.in-race .tgroup.top .tbtn.mini { width: 42px; height: 34px; font-size: 12px; }
+body.touch-ui.in-race .tgroup.top .tbtn.mini { width: auto; min-width: 42px; padding: 0 9px; height: 34px; font-size: 12px; }
 /* avisos rápidos (música, instalação…) durante a corrida: canto superior esquerdo, abaixo de posição/volta */
 body.in-race #toasts { top: calc(124px + var(--safe-t)); bottom: auto; left: calc(14px + var(--safe-l)); right: auto; transform: none; align-items: flex-start; }
 body.in-race #toasts > * { font-size: 12px; padding: 4px 10px; opacity: .85; }
@@ -643,3 +643,34 @@ body.split .hud-mode { display: none; }
 .hud2 .h2-nitro u { display: block; height: 100%; background: var(--orange); transform-origin: left; }
 .hud2 .h2-tag { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); font-size: 12px; letter-spacing: .2em; color: #ffc64a; }
 #race-car .rc-p2 { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); grid-column: 1 / -1; }
+
+/* ===== v0.13: botões de toque reorganizados =====
+   direita: coluna FM / NITRO / MODO (mesma altura dos pedais) + FREIO + ACEL, sem sobreposição */
+.tgroup.right { grid-template-rows: repeat(3, auto); align-items: stretch; }
+.tgroup.right .tbtn.small { grid-column: 1; height: auto !important; min-height: 0; width: calc(64px * var(--touch-scale)) !important; display: flex; align-items: center; justify-content: center; }
+.tgroup.right .tbtn.small[data-act="handbrake"] { grid-row: 1; }
+.tgroup.right .tbtn.small[data-act="nitro"] { grid-row: 2; }
+.tgroup.right .tbtn.small[data-act="mode"] { grid-row: 3; }
+.tgroup.right .tbtn.small img { width: 60%; max-height: 70%; object-fit: contain; }
+.tgroup.right .tbtn.pedal { align-self: end; }
+.tgroup.right .tbtn.pedal.gas { height: calc(150px * var(--touch-scale)); }
+.tgroup.right .tbtn.pedal.brake { height: calc(150px * var(--touch-scale)); }
+@media (max-width: 900px), (max-height: 520px) {
+  .tgroup.right .tbtn.pedal.gas, .tgroup.right .tbtn.pedal.brake { height: calc(126px * var(--touch-scale)); }
+  .tgroup.right .tbtn.small { width: calc(56px * var(--touch-scale)) !important; font-size: 12px; }
+}
+/* painel do modo: acima do grupo da direita (ao lado do nitro), fora da frente do carro */
+body.touch-ui.in-race .hud-mode { left: auto !important; right: calc(16px + var(--safe-r)) !important; bottom: calc(26px + 150px * var(--touch-scale) + var(--safe-b)) !important; transform: scale(var(--hud-scale)) !important; transform-origin: bottom right !important; max-width: 200px; }
+@media (max-width: 900px), (max-height: 520px) { body.touch-ui.in-race .hud-mode { bottom: calc(20px + 126px * var(--touch-scale) + var(--safe-b)) !important; } }
+body.touch-ui.in-race .hud-mode .hm-tech { left: auto; right: 0; }
+/* barra superior: botões com largura para o texto */
+.tgroup.top .tbtn.mini { width: auto; min-width: 46px; padding: 0 10px; }
+.tgroup.right { grid-template-rows: repeat(3, calc((150px * var(--touch-scale) - 16px) / 3)); align-items: end; }
+.tgroup.right .tbtn.small { height: 100% !important; align-self: stretch; }
+.tgroup.right .tbtn.pedal { grid-row: 1 / span 3 !important; align-self: stretch; height: auto !important; }
+@media (max-width: 900px), (max-height: 520px) { .tgroup.right { grid-template-rows: repeat(3, calc((126px * var(--touch-scale) - 16px) / 3)); } }
+.tgroup.right .tbtn.small { overflow: hidden; min-height: 0 !important; padding: 0; box-sizing: border-box; }
+.tgroup.right .tbtn.small img { width: auto !important; height: 70% !important; max-width: 70%; }
+/* o botão de toque NITRO também tem a classe "nitro": não herda o posicionamento da barra de nitro do HUD */
+#touch .tbtn.nitro { position: relative; left: auto; right: auto; bottom: auto; gap: 0; }
+.tgroup.top .tbtn.mini { background: rgba(8,11,16,.6); border-color: rgba(255,255,255,.22); }
