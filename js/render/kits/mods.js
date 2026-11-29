@@ -28,62 +28,88 @@ const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
 const cyl = (r1, r2, h, m, seg = 16) => new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m);
 const frontZ = (ctx, x, y) => { const h = ctx.hit(new THREE.Vector3(x, y, ctx.car.dims.length + 2), new THREE.Vector3(0, 0, -1)); return h ? h.point.z : ctx.car.dims.length - 0.1; };
 
-// posição do motor: carros de capô longo têm motor dianteiro; os demais, central/traseiro (sob a tampa traseira)
-export function engineBayPlacement(car, body) {
+// posição do motor: carros de capô longo têm motor dianteiro; supercarros/hipercarros regulares, central (tampa traseira)
+function isFront(car) {
   const m = car.model, L = car.dims.length;
-  // motor central: supercarros, hipercarros e carros de pista regulares (os especiais têm motor dianteiro)
   const mid = car.midEngine ?? (['Supercarro', 'Hipercarro', 'Carro de pista'].includes(car.category) && !['tempest', 'desordem', 'minogon', 'celeste'].includes(car.brand));
-  const front = !mid && m.hoodRear > L * 0.55;
+  return !mid && m.hoodRear > L * 0.55;
+}
+// retângulo da abertura (centro z, meia-largura, meia-comprimento) — usado para recortar a malha e montar o cofre
+export function holeRect(car, prof, size) {
+  const m = car.model, L = car.dims.length, front = isFront(car);
+  const z = front ? m.hoodRear + (L - m.hoodRear) * 0.45 : Math.max(0.5, Math.min(m.cabin.roofRear - 0.3, m.cabin.roofRear * 0.55));
+  const room = front ? (L - m.hoodRear) : m.cabin.roofRear;
+  const hw = Math.min(prof(z).W * 0.42, 0.2 + size * 0.035), hl = Math.min(room * 0.3, 0.18 + size * 0.045);
+  return { front, z, hw, hl };
+}
+export function engineBayPlacement(car, body) {
+  const front = isFront(car), m = car.model, L = car.dims.length;
   const z = front ? m.hoodRear + (L - m.hoodRear) * 0.42 : Math.max(0.5, Math.min(m.cabin.roofRear - 0.25, m.cabin.roofRear * 0.55));
   return { front, z, y: body.topY(z, 0), W: body.prof(z).W };
 }
 
-// motor aparente: tampa(s) de válvulas e admissão sobre a abertura recortada
+// motor aparente: o motor fica DENTRO do cofre, sob a abertura recortada na chapa; só a admissão passa um pouco
+// pelo buraco (blower e bocal no compressor, pontas das cornetas no aspirado, plenum no turbo)
 function exposedEngine(ctx, sw) {
-  const { car, body } = ctx, Mt = mats(), m = car.model;
-  const pl = engineBayPlacement(car, body);
-  const g = new THREE.Group(); g.userData.dir = new THREE.Vector3(0, 1, 0);
-  const over = sw.size - sw.bay;                                   // quanto o motor "sobra" para o cofre
-  const hw = Math.min(pl.W * 0.62, 0.32 + sw.size * 0.06), hl = Math.min(0.46 + sw.size * 0.07, (pl.front ? car.dims.length - m.hoodRear : m.cabin.roofRear) * 0.45);
-  const slope = pl.front ? Math.atan2(body.topY(pl.z - hl, 0) - body.topY(pl.z + hl, 0), hl * 2) : Math.atan2(body.topY(pl.z - hl, 0) - body.topY(pl.z + hl, 0), hl * 2);
-  const holder = new THREE.Group(); holder.position.set(0, pl.y, pl.z); holder.rotation.x = slope; g.add(holder);
-  // abertura: moldura e fundo escuro rente ao capô (lê-se como recorte na chapa)
-  const hole = box(hw * 2, 0.012, hl * 2, Mt.hole); hole.position.y = 0.006; holder.add(hole);
-  for (const [x, z, w, d] of [[0, hl, hw * 2 + 0.06, 0.03], [0, -hl, hw * 2 + 0.06, 0.03], [hw, 0, 0.03, hl * 2], [-hw, 0, 0.03, hl * 2]]) { const f = box(w, 0.03, d, Mt.black2); f.position.set(x, 0.015, z); holder.add(f); }
-  // altura que o motor sobe acima do capô: cresce com a diferença de tamanho
-  const lift = 0.04 + over * 0.05;
-  const eng = new THREE.Group(); eng.position.y = lift; holder.add(eng);
-  const banks = sw.cyl >= 16 ? 4 : sw.cyl === 6 && sw.layout !== 'V' ? 1 : 2;
-  const lenE = hl * 1.7, perBank = Math.max(3, Math.round(sw.cyl / banks));
-  const coverMat = sw.ind === 'na' ? Mt.red : sw.ind === 'sc' ? Mt.black2 : Mt.alu;
-  for (let b = 0; b < banks; b++) {
-    const x = banks === 1 ? 0 : (b - (banks - 1) / 2) * hw * (banks === 4 ? 0.42 : 0.8);
-    const c = box(hw * (banks === 1 ? 0.7 : 0.32), 0.07, lenE, coverMat); c.position.set(x, 0, 0); c.rotation.z = banks === 2 ? (b ? -0.35 : 0.35) : 0; eng.add(c);
-    for (let k = 0; k < perBank; k++) { const z = -lenE / 2 + (k + 0.5) * lenE / perBank; const coil = cyl(0.016, 0.016, 0.05, Mt.black, 8); coil.position.set(x, 0.055, z); eng.add(coil); }
+  const { car, body } = ctx, Mt = mats();
+  const H = body.hole; if (!H) return new THREE.Group();
+  const g = new THREE.Group(); g.userData.dir = new THREE.Vector3(0, 0.8, 0);
+  const { hw, hl, z } = H;
+  const yTop = Math.max(body.topY(z - hl, 0), body.topY(z + hl, 0), body.topY(z, 0)); // chapa mais alta sobre a abertura
+  const yS = (zz, x = 0) => body.topY(zz, x);
+  const floorY = car.dims.clearance + 0.22;
+  const yLow = Math.min(yS(z - hl, hw), yS(z + hl, hw), yS(z - hl, 0), yS(z + hl, 0)) - 0.012; // borda mais baixa da chapa
+  const depth = Math.max(0.25, yLow - floorY);
+  // cofre: paredes e fundo escuros (sem isso, a abertura mostraria o vazio dentro da carroceria)
+  const bay = new THREE.Group(); g.add(bay);
+  const wall = (w, h, d, x, y, zz) => { const b = box(w, h, d, Mt.hole); b.position.set(x, y, zz); bay.add(b); };
+  wall(hw * 2 + 0.04, 0.02, hl * 2 + 0.04, 0, yLow - depth, z);
+  wall(0.02, depth, hl * 2 + 0.04, hw + 0.01, yLow - depth / 2, z); wall(0.02, depth, hl * 2 + 0.04, -hw - 0.01, yLow - depth / 2, z);
+  wall(hw * 2 + 0.04, depth, 0.02, 0, yLow - depth / 2, z + hl + 0.01); wall(hw * 2 + 0.04, depth, 0.02, 0, yLow - depth / 2, z - hl - 0.01);
+  // moldura da abertura acompanhando a chapa (esconde a borda serrilhada do recorte)
+  const N = 10, ring = [];
+  for (let q = 0; q <= N; q++) { const zz = z - hl + 2 * hl * q / N; ring.push([hw, zz], [-hw, zz]); }
+  for (const sx of [1, -1]) {
+    const pts = []; for (let q = 0; q <= N; q++) { const zz = z - hl + 2 * hl * q / N; pts.push(new THREE.Vector3(sx * hw, yS(zz, hw) + 0.004, zz)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.018, 6), Mt.black2));
   }
+  for (const sz of [1, -1]) {
+    const zz = z + sz * hl, pts = []; for (let q = 0; q <= 6; q++) { const x = -hw + 2 * hw * q / 6; pts.push(new THREE.Vector3(x, yS(zz, x) + 0.004, zz)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.018, 6), Mt.black2));
+  }
+  // motor: bloco e cabeçotes abaixo da chapa
+  const eng = new THREE.Group(); eng.position.set(0, 0, z); g.add(eng);
+  const banks = sw.cyl >= 16 ? 4 : sw.layout === 'V' ? 2 : 1;
+  const lenE = hl * 1.75, perBank = Math.max(3, Math.round(sw.cyl / banks));
+  const coverY = yLow - 0.05;                                         // tampas de válvulas logo abaixo da chapa
+  const coverMat = sw.ind === 'na' ? Mt.red : sw.ind === 'sc' ? Mt.black2 : Mt.alu;
+  const block = box(hw * 1.5, depth * 0.55, lenE, Mt.black2); block.position.y = coverY - depth * 0.33; eng.add(block);
+  for (let b = 0; b < banks; b++) {
+    const x = banks === 1 ? 0 : (b - (banks - 1) / 2) * hw * (banks === 4 ? 0.45 : 0.85);
+    const c = box(hw * (banks === 1 ? 0.6 : banks === 4 ? 0.36 : 0.5), 0.06, lenE * 0.95, coverMat); c.position.set(x, coverY, 0); c.rotation.z = banks === 2 ? (b ? -0.3 : 0.3) : 0; eng.add(c);
+    for (let k = 0; k < perBank; k++) { const zz = -lenE / 2 + (k + 0.5) * lenE / perBank; const coil = cyl(0.014, 0.014, 0.04, Mt.black, 8); coil.position.set(x, coverY + 0.045, zz); eng.add(coil); }
+  }
+  // parte que sai pela abertura (limitada)
+  const out = Math.min(0.16, 0.06 + (sw.size - sw.bay) * 0.025);   // altura acima da chapa
   if (sw.ind === 'sc') {
-    // compressor tipo blower com bocal e borboletas (sai bem acima do capô)
-    const bl = box(hw * 1.0, 0.16, lenE * 0.75, Mt.alu); bl.position.y = 0.12; eng.add(bl);
-    for (let k = 0; k < 6; k++) { const r = box(hw * 1.02, 0.012, 0.01, Mt.black); r.position.set(0, 0.2, -lenE * 0.33 + k * lenE * 0.13); eng.add(r); }
-    const sc = box(hw * 0.8, 0.12, 0.28, Mt.black2); sc.position.set(0, 0.28, 0.02); eng.add(sc);
-    const mouth = box(hw * 0.7, 0.08, 0.02, Mt.hole); mouth.position.set(0, 0.29, 0.17); eng.add(mouth);
-    for (let k = 0; k < 2; k++) { const fl = box(hw * 0.32, 0.006, 0.12, Mt.chrome); fl.position.set((k ? 1 : -1) * hw * 0.18, 0.36, 0.06); fl.rotation.x = -0.6; eng.add(fl); }
+    const bl = box(hw * 0.9, (yTop - coverY) + out * 0.6, lenE * 0.6, Mt.alu); bl.position.y = coverY + ((yTop - coverY) + out * 0.6) / 2; eng.add(bl);
+    for (let k = 0; k < 5; k++) { const r = box(hw * 0.92, 0.01, 0.01, Mt.black); r.position.set(0, yTop + out * 0.6 - 0.004, -lenE * 0.25 + k * lenE * 0.125); eng.add(r); }
+    const sc = box(hw * 0.7, out * 0.5, lenE * 0.3, Mt.black2); sc.position.set(0, yTop + out * 0.6 + out * 0.25, 0); eng.add(sc);
+    const mouth = box(hw * 0.6, out * 0.35, 0.012, Mt.hole); mouth.position.set(0, yTop + out * 0.85, (H.front ? 1 : -1) * lenE * 0.15 + 0.008); eng.add(mouth);
   } else if (sw.ind === 'na') {
-    // cornetas de admissão individuais (cromadas) entre as bancadas
-    const n = Math.min(sw.cyl, 12), rows = sw.cyl >= 10 ? 2 : 1;
-    const horn = new THREE.LatheGeometry([new THREE.Vector2(0.028, 0), new THREE.Vector2(0.026, 0.06), new THREE.Vector2(0.034, 0.1), new THREE.Vector2(0.046, 0.12)], 14);
-    for (let k = 0; k < n; k++) { const row = k % rows, i = Math.floor(k / rows), per = Math.ceil(n / rows); const h = new THREE.Mesh(horn, Mt.chrome); h.position.set(rows === 2 ? (row ? 0.07 : -0.07) : 0, 0.06, -lenE * 0.4 + i * lenE * 0.8 / Math.max(1, per - 1)); eng.add(h); }
+    const n = Math.min(sw.cyl, 12), rows = sw.cyl >= 10 ? 2 : 1, per = Math.ceil(n / rows);
+    const hgt = (yTop - coverY) + out * 0.5;
+    const horn = new THREE.LatheGeometry([new THREE.Vector2(0.024, 0), new THREE.Vector2(0.023, hgt * 0.7), new THREE.Vector2(0.03, hgt * 0.92), new THREE.Vector2(0.04, hgt)], 14);
+    for (let k = 0; k < n; k++) { const row = k % rows, i = Math.floor(k / rows); const h = new THREE.Mesh(horn, Mt.chrome); h.position.set(rows === 2 ? (row ? 0.06 : -0.06) : 0, coverY + 0.02, -lenE * 0.38 + i * lenE * 0.76 / Math.max(1, per - 1)); eng.add(h); }
   } else {
-    // turbo: plenum, tubulação e turbinas aparentes
-    const plen = box(hw * 0.7, 0.1, lenE * 0.7, Mt.alu); plen.position.y = 0.08; eng.add(plen);
+    const plen = box(hw * 0.7, (yTop - coverY) + out * 0.35, lenE * 0.55, Mt.alu); plen.position.y = coverY + ((yTop - coverY) + out * 0.35) / 2; eng.add(plen);
+    const lid = box(hw * 0.55, 0.012, lenE * 0.45, Mt.black2); lid.position.y = yTop + out * 0.35 + 0.006; eng.add(lid);
     const nT = sw.cyl >= 16 ? 4 : 2;
     for (let k = 0; k < nT; k++) {
-      const x = (k % 2 ? 1 : -1) * hw * 0.72, z = nT === 4 ? (k < 2 ? -0.15 : 0.15) * lenE : lenE * 0.25;
-      const sn = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.045, 10, 18), Mt.titanium); sn.position.set(x, 0.06, z); sn.rotation.y = Math.PI / 2; eng.add(sn);
-      const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.08, z), new THREE.Vector3(x * 0.6, 0.16, z + 0.05), new THREE.Vector3(0, 0.12, z * 0.3)]), 12, 0.03, 8), Mt.alu); eng.add(pipe);
+      const x = (k % 2 ? 1 : -1) * hw * 0.62, zz = nT === 4 ? (k < 2 ? -0.22 : 0.22) * lenE : lenE * 0.3;
+      const sn = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.032, 10, 18), Mt.titanium); sn.position.set(x, coverY - 0.02, zz); sn.rotation.y = Math.PI / 2; eng.add(sn);
     }
   }
-  g.userData.info = { front: pl.front, z: pl.z, hw, hl, lift };
   return g;
 }
 

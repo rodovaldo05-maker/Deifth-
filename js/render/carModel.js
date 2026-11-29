@@ -11,7 +11,7 @@ import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 import { BRAND_DNA } from '../data/dna.js';
 import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemLivery, drawCacadorLivery, drawDesintegracaoLivery } from './kits/desordem.js';
 import { buildCommonKit } from './kits/common.js';
-import { buildMods } from './kits/mods.js';
+import { buildMods, holeRect } from './kits/mods.js';
 import { buildCelesteKit, drawCelesteLivery } from './kits/celeste.js';
 import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
@@ -381,9 +381,11 @@ function sideText(g, side, text, x, y, size, color) {
 }
 
 // ---------- carroceria ----------
-function buildBody(car) {
+function buildBody(car, holeSize = 0) {
   const m = car.model, L = car.dims.length;
   const prof = makeProfile(m);
+  // recorte real no capô/tampa do motor para a troca de motor maior que o cofre (os quads da chapa saem da malha)
+  const hole = holeSize ? holeRect(car, prof, holeSize) : null;
   const ohR = L - car.dims.wheelbase - car.dims.ohF;
   const arches = [
     { z: ohR + car.dims.wheelbase, R: car.wheelF.R },
@@ -462,6 +464,10 @@ function buildBody(car) {
         }
       }
       const a = i * NJ + j, b = (i + 1) * NJ + j, cI = (i + 1) * NJ + j + 1, d = i * NJ + j + 1;
+      if (hole && zc > hole.z - hole.hl && zc < hole.z + hole.hl) {
+        const xq = (pos[a * 3] + pos[cI * 3]) / 2, yq = (pos[a * 3 + 1] + pos[cI * 3 + 1]) / 2;
+        if (Math.abs(xq) < hole.hw && yq > prof(zc).belt - 0.02) continue; // chapa removida: vira a abertura
+      }
       groups[r].push(a, d, b, b, d, cI);
     }
   }
@@ -515,7 +521,7 @@ function buildBody(car) {
     }
     return p.belt;
   };
-  return { geo, capF, capR, prof, sideX, topY, arches, ohR };
+  return { geo, capF, capR, prof, sideX, topY, arches, ohR, hole };
 }
 
 // ---------- rodas ----------
@@ -711,7 +717,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
   const S = sharedMats();
   const m = car.model, L = car.dims.length;
-  const body = buildBody(car);
+  const body = buildBody(car, rt?.swap?.exposed ? rt.swap.size : 0);
   const root = new THREE.Group(); root.name = car.id;
   // container de modelo: (x, y', z') -> corpo
   const model = new THREE.Group();

@@ -120,7 +120,7 @@ Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, ace
 
 - **Troca de motor** (garagem → Desempenho): I6 3.0 biturbo, V8 6.2 com compressor, V10 5.2, V12 6.5 e W16 8.0 quadriturbo.
   - Muda curva, potência, massa, indução e o som.
-  - Motor maior que o cofre original: **o capô ganha uma abertura e o motor fica aparente**. Nos carros de motor central, sai pela tampa traseira.
+  - Motor maior que o cofre original: **a chapa do capô é recortada** (ou a tampa traseira, nos carros de motor central). O motor fica **dentro** do cofre, que é escuro e tem paredes, e só a admissão passa um pouco pela abertura.
   - Peças à mostra por motor: tampas de válvulas por arquitetura; cornetas cromadas no aspirado; blower com borboletas no compressor; turbinas e tubulação no turbo.
   - Na garagem, ⬆ indica "aparente".
 - **Preparação do motor**: saídas de ar no capô (Sport+), pinos de capô (Extreme) e ponteiras maiores (Racing+).
