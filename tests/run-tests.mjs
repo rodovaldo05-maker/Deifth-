@@ -429,5 +429,15 @@ t('largada com motor desligado perde tempo em relação a quem ligou no grid', (
   const a = run(true), b = run(false); ok(b - a > 0.6, `${a.toFixed(2)} s vs ${b.toFixed(2)} s`);
 });
 
+t('troca de motor: potência do motor novo, massa maior e motor aparente só quando não cabe no cofre', () => {
+  const run = (id, sw) => { const c = CAR_BY_ID[id], cfg = newBuildConfig(c); cfg.upgrades.swap = sw; return buildRuntime(c, cfg); };
+  const m0 = run('atlas_mille', 0), m2 = run('atlas_mille', 2);
+  near(m2.stats.peakPower / 735.49875, 820, 820 * 0.02, 'V8 SC'); ok(m2.mass > m0.mass + 80 && m2.swap.exposed && m2.engine.supercharger);
+  ok(!run('tempest_trovoada', 4).swap.exposed && run('tempest_trovoada', 5).swap.exposed, 'V12 cabe na Trovoada; W16 não');
+  ok(!run('grandal_ss6', 1).swap.exposed && run('grandal_ss6', 2).swap.exposed, 'I6 cabe no SS6; V8 não');
+  ok(audioProfileFor(CAR_BY_ID.atlas_mille, m2).arch === 'V8x', 'o som segue o motor instalado');
+  ok(run('elytron_pulse', 3).swap === null, 'elétrico não recebe troca');
+});
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail ? 1 : 0);

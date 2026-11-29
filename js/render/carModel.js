@@ -11,6 +11,7 @@ import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 import { BRAND_DNA } from '../data/dna.js';
 import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemLivery, drawCacadorLivery, drawDesintegracaoLivery } from './kits/desordem.js';
 import { buildCommonKit } from './kits/common.js';
+import { buildMods } from './kits/mods.js';
 import { buildCelesteKit, drawCelesteLivery } from './kits/celeste.js';
 import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
@@ -690,6 +691,24 @@ function helixGeometry(r, len, turns, tube) {
 
 // ---------- montagem do carro ----------
 export function buildCarModel(car, rt, paint, opts = {}) {
+  // peças instaladas que mudam o visual direto no modelo: modelo/tamanho de roda (pintura), largura do pneu,
+  // freios (disco maior, furado, carbono-cerâmica) e ponteiras maiores na preparação forte do motor
+  const up = opts.upgrades || {};
+  if (paint.rimStyle || paint.rimInch || up.tireWidth || up.brakes || (up.engine | 0) >= 3 || rt?.swap) {
+    const m0 = car.model, inch = paint.rimInch | 0, tw = 1 + (up.tireWidth | 0) * 0.08, bl = up.brakes | 0;
+    const rimSize = (R) => Math.min(0.86, m0.rim.size + inch * 0.0127 / R);
+    car = {
+      ...car,
+      wheelF: { ...car.wheelF, width: car.wheelF.width * tw }, wheelR: { ...car.wheelR, width: car.wheelR.width * tw },
+      model: {
+        ...m0,
+        rim: { ...m0.rim, style: paint.rimStyle || m0.rim.style, size: rimSize(car.wheelF.R) },
+        disc: Math.min(0.84, m0.disc * (1 + bl * 0.05) + inch * 0.01), carbonDisc: m0.carbonDisc || bl >= 3, drilledDisc: bl === 2,
+        exhaust: (up.engine | 0) >= 3 || rt?.swap ? m0.exhaust.map((e) => ({ ...e, r: e.r * 1.28 })) : m0.exhaust,
+        ornament: rt?.swap?.exposed ? false : m0.ornament,
+      },
+    };
+  }
   const S = sharedMats();
   const m = car.model, L = car.dims.length;
   const body = buildBody(car);
@@ -1019,6 +1038,10 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   setPart('kit');
   const kit = m.kit && KITS[m.kit] ? KITS[m.kit]({ car, rt, paint, body, model, paintMat, S, addDecal, hit, interior, opts }) : null;
 
+  // ---------- preparação instalada na garagem (motor aparente, saídas de ar, intercooler, nitro, carbono) ----------
+  setPart('preparacao');
+  buildMods({ car, rt, body, model, hit, addDecal, interior }, up);
+
   // ---------- rodas + suspensão ----------
   const wheels = [];
   const wheelProtos = { true: buildWheel(car, true, paint, S), false: buildWheel(car, false, paint, S) };
@@ -1173,6 +1196,7 @@ export const PART_INFO = {
   aero: { step: 'P14', label: 'Aerofólio, spoiler e suportes', dir: [0, 0.9, -0.5] },
   iluminacao_ambiente: { step: 'P09', label: 'LED das soleiras', dir: [0, -0.3, 0] },
   cockpit: { step: 'P13', label: 'Cockpit: painel, volante, bancos, console', dir: [0, 1.4, 0] },
+  preparacao: { step: 'P12/P15', label: 'Peças instaladas na garagem: motor aparente da troca, saídas de ar, intercooler, nitro, carbono', dir: [0, 0.8, 0] },
   kit: { step: 'P14/P15', label: 'Kit de componentes da fabricante (cada componente é um grupo próprio)', dir: [0, 0.2, 0] },
   efeitos_luz: { step: 'P09', label: 'Brilhos e chamas (efeitos)', dir: [0, 0, 0] },
   roda: { step: 'P10', label: 'Roda: pneu, aro, raios, cubo, porcas, disco (gira) e pinça (não gira)' },

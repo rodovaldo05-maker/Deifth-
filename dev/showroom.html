@@ -28,8 +28,10 @@ const models = [];
 ids.forEach((id, i) => {
   const car = CARS.find(c => c.id === id);
   const cfg = newBuildConfig(car); if (q.get('aero')) cfg.upgrades.aero = +q.get('aero');
+  for (const k of ['swap', 'engine', 'turbo', 'brakes', 'weight', 'nitro', 'tireWidth']) if (q.get(k)) cfg.upgrades[k] = +q.get(k);
+  if (q.get('rim')) cfg.paint.rimStyle = q.get('rim'); if (q.get('inch')) cfg.paint.rimInch = +q.get('inch');
   const rt = buildRuntime(car, cfg);
-  const m = buildCarModel(car, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero });
+  const m = buildCarModel(car, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero, upgrades: cfg.upgrades });
   m.root.position.set((i - (n - 1) / 2) * 2.6, rt.cgHeight, 0);
   m.setLights(q.get('lights') === '1');
   m.update(null, 0, 0);

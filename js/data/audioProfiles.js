@@ -73,7 +73,7 @@ function archOf(e) {
 // perfil completo para um carro + runtime (indução real do runtime: turbo só soa se instalado)
 export function audioProfileFor(car, rt) {
   const e = (rt && rt.engine) || car.engine, b = BASE[car.id] || {};
-  const arch = b.arch || archOf(e), cyl = e.cyl || car.engine.cyl;
+  const arch = (rt?.swap ? null : b.arch) || archOf(e), cyl = e.cyl || car.engine.cyl; // troca de motor: a arquitetura sonora segue o motor instalado
   const br = b.bright || [0.55, 0.95, 1.3];
   const induction = e.turbo ? (car.engine.supercharger ? 'sc' : 'turbo') : 'na';
   const snd = car.engine.sound || {};

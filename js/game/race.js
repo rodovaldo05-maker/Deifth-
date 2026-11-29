@@ -49,7 +49,7 @@ export class RaceSession {
       v.modesEnabled = this.settings.brandModes !== false; v.overdriveArmor = this.settings.overdriveArmor !== false; v.initMode(); // mesmas regras para jogador e IA
       if (isPlayer) Object.assign(v.assists, this.settings.assists);
       else v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 0, stability: 1 };
-      const model = buildCarModel(carDef, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero | 0 });
+      const model = buildCarModel(carDef, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero | 0, upgrades: cfg.upgrades });
       this.scene.add(model.root);
       const c = {
         v, model, car: carDef, cfg, isPlayer, name, idx: k,

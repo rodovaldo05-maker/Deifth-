@@ -102,6 +102,23 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Peças que aparecem no carro (v0.12.4)
+
+- **Troca de motor** (garagem → Desempenho): I6 3.0 biturbo, V8 6.2 com compressor, V10 5.2, V12 6.5 e W16 8.0 quadriturbo.
+  - Muda curva, potência, massa, indução e o som.
+  - Motor maior que o cofre original: **o capô ganha uma abertura e o motor fica aparente**. Nos carros de motor central, sai pela tampa traseira.
+  - Peças à mostra por motor: tampas de válvulas por arquitetura; cornetas cromadas no aspirado; blower com borboletas no compressor; turbinas e tubulação no turbo.
+  - Na garagem, ⬆ indica "aparente".
+- **Preparação do motor**: saídas de ar no capô (Sport+), pinos de capô (Extreme) e ponteiras maiores (Racing+).
+- **Turbo médio ou maior**: intercooler aparente na grade.
+- **Freios**: disco maior a cada nível; carbono-cerâmica no último.
+- **Pneus**: a largura extra aparece nas rodas.
+- **Redução de peso**: capô de carbono (Racing) e teto de carbono (Extreme).
+- **Nitro**: dois cilindros azuis atrás dos bancos.
+- **Pintura → Rodas**: 12 modelos de roda e aro original, +1" ou +2".
+- Tudo aparece na prévia da garagem antes de comprar e na corrida (peça `preparacao` no manifesto).
+- Para ver no showroom de desenvolvimento: `dev/showroom.html?cars=atlas_mille&swap=2`.
+
 ## Grid de largada (v0.12.3)
 
 Nas corridas, os carros ficam **10 segundos parados no grid com o motor desligado**.

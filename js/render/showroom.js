@@ -211,9 +211,9 @@ export class Showroom {
     this.dust.visible = hi;
   }
 
-  setCar(car, rt, paint, aeroLevel) {
+  setCar(car, rt, paint, aeroLevel, upgrades) {
     if (this.model) { this.turntable.remove(this.model.root); disposeTree(this.model.root); }
-    this.model = buildCarModel(car, rt, paint, { aeroLevel });
+    this.model = buildCarModel(car, rt, paint, { aeroLevel, upgrades });
     this.model.root.position.y = rt.cgHeight;
     this.model.setLights(true, 0); // faróis acesos, sem o halo de estrada
     this.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });

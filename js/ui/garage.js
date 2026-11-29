@@ -2,7 +2,7 @@
 // ajustes (suspensão/geometria/freios/diferencial/transmissão/pneus/aero com unidades e efeitos calculados),
 // pintura, dinamômetro + testes medidos, presets. Concessionária.
 import { CARS, CAR_BY_ID } from '../data/cars.js';
-import { UPGRADES, DIFFS, TIRE_PRICES, COMPOUNDS, partPrice, tuneSchema, defaultTune, sanitizeTune, buildRuntime, buildWarnings, newBuildConfig } from '../data/parts.js';
+import { UPGRADES, DIFFS, TIRE_PRICES, COMPOUNDS, partPrice, tuneSchema, defaultTune, sanitizeTune, buildRuntime, buildWarnings, newBuildConfig, bayOf } from '../data/parts.js';
 import { measureCached, dynoCurve, measureMode } from '../game/measure.js';
 import { BRAND_DNA, VEHICLE_DNA } from '../data/dna.js';
 import { $, $$, esc, money, toast, confirmModal, slider, lineChart } from './ui.js';
@@ -32,7 +32,7 @@ export class Garage {
 
   refreshModel(cfg = this.cfg) {
     const rt = buildRuntime(this.car, clone(cfg));
-    this.app.showroom.setCar(this.car, rt, cfg.paint, cfg.upgrades.aero | 0);
+    this.app.showroom.setCar(this.car, rt, cfg.paint, cfg.upgrades.aero | 0, cfg.upgrades);
   }
 
   render() {
@@ -65,7 +65,7 @@ export class Garage {
       <div class="row" style="margin:8px 0"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b class="num">PI ${r.PI}</b>${pv ? `<span class="badge warn">PRÉVIA</span>` : ''}</div>
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>
       <div class="kv">
-        <span>Motor</span><b>${esc(car.engine.layout)}</b>
+        <span>Motor</span><b>${esc(rt.engine.layout)}</b>
         <span>Potência</span><b class="num">${Math.round(rt.stats.peakPower / 735.5)} cv @ ${Math.round(rt.stats.peakPowerRpm)}</b>
         <span>Torque</span><b class="num">${Math.round(rt.stats.peakTorque)} N·m</b>
         <span>Massa</span><b class="num">${Math.round(rt.mass)} kg</b>
@@ -88,13 +88,15 @@ export class Garage {
     const up = cfg.upgrades;
     let html = '';
     for (const [cat, U] of Object.entries(UPGRADES)) {
+      if (cat === 'swap' && car.engine.electric) continue; // elétrico: sem troca de motor a combustão
       const inst = up[cat] | 0, pvl = pv ? pv.upgrades[cat] | 0 : inst;
-      const ico = { engine: 'engine', turbo: 'turbo', transmission: 'gearbox', brakes: 'brakes', weight: 'weight', suspension: 'suspension', aero: 'aero', nitro: 'nitro' }[cat];
+      const ico = { swap: 'engine', engine: 'engine', turbo: 'turbo', transmission: 'gearbox', brakes: 'brakes', weight: 'weight', suspension: 'suspension', aero: 'aero', nitro: 'nitro' }[cat];
       html += `<div class="part"><h3><img class="pi" src="assets/icons/${ico}.png" alt=""><span class="pn">${esc(U.name)}</span><small class="muted">${esc(U.levels[inst].name)}</small></h3><div class="desc">${esc(U.desc)}</div><div class="lv">`;
       U.levels.forEach((L, i) => {
         const cls = i === inst ? 'inst' : i === pvl ? 'prev' : '';
         const price = partPrice(car, cat, i);
-        html += `<button data-cat="${cat}" data-lv="${i}" class="${cls}" title="${esc(L.note || L.name)}">${esc(L.name)}<small>${i === inst ? 'instalado' : money(price)}</small></button>`;
+        const big = cat === 'swap' && L.size > bayOf(car.engine);
+        html += `<button data-cat="${cat}" data-lv="${i}" class="${cls}" title="${esc((L.note || L.name) + (big ? ' — maior que o cofre: abre o capô e o motor fica aparente' : ''))}">${esc(L.name)}${big ? ' ⬆' : ''}<small>${i === inst ? 'instalado' : money(price)}${cat === 'swap' && L.cv ? ` · ${L.cv} cv${big ? ' · aparente' : ''}` : ''}</small></button>`;
       });
       html += '</div></div>';
     }
@@ -136,7 +138,8 @@ export class Garage {
     const P = $('#garage-panel');
     P.style.opacity = 0.6;
     setTimeout(() => { // medição física assíncrona (não bloqueia a interface no clique)
-      if ((pv.upgrades.aero | 0) !== (this.cfg.upgrades.aero | 0) || this._lastAero !== (pv.upgrades.aero | 0)) { this._lastAero = pv.upgrades.aero | 0; this.refreshModel(pv); }
+      // toda peça com efeito visual remonta o modelo na prévia (motor aparente, rodas, freios, carbono…)
+      const vis = JSON.stringify(pv.upgrades); if (this._lastVis !== vis) { this._lastVis = vis; this.refreshModel(pv); }
       this.render(); P.style.opacity = 1;
     }, 16);
   }
@@ -248,7 +251,10 @@ export class Garage {
       <div class="opt"><label>Faixas / pintura</label><div class="seg" id="str">${[...(this.car.model.livery ? [['livery', 'Original ' + this.car.maker]] : []), ['none', 'Nenhuma'], ['racing', 'Corrida'], ['turbo', 'Turbo'], ['ss', 'SS']].map(([k, n]) => `<button data-s="${k}" class="${p.stripe === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <div class="row" style="margin-top:6px"><input type="color" id="stc" value="${p.stripeColor}"><span class="muted">Cor das faixas</span></div></div>
       <div class="opt"><label>Número de corrida</label><input type="number" id="num" min="0" max="999" value="${p.number || 0}"></div>
-      <div class="opt"><label>Rodas</label><div class="row"><input type="color" id="rc" value="${p.rim}"><span class="muted">Cor das rodas</span><input type="color" id="cc" value="${p.caliper}"><span class="muted">Pinças</span></div></div>
+      <div class="opt"><label>Rodas</label><div class="row"><input type="color" id="rc" value="${p.rim}"><span class="muted">Cor das rodas</span><input type="color" id="cc" value="${p.caliper}"><span class="muted">Pinças</span></div>
+        <div class="seg" id="rst" style="margin-top:6px">${[['', 'Original'], ['five', '5 raios'], ['yspoke', 'Y'], ['ten', '10 raios'], ['twelve', 'Fina'], ['six', 'Robusta'], ['slot', 'Fendas'], ['turbine', 'Turbina'], ['swirl', 'Redemoinho'], ['blade', 'Lâminas'], ['claw', 'Garra'], ['disc', 'Disco']].map(([k, n]) => `<button data-r="${k}" class="${(p.rimStyle || '') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <div class="seg" id="rin" style="margin-top:6px">${[0, 1, 2].map((k) => `<button data-i="${k}" class="${(p.rimInch | 0) === k ? 'on' : ''}">Aro ${k ? '+' + k + '"' : 'original'}</button>`).join('')}</div>
+        <span class="muted" style="font-size:12px">Aro maior = pneu de perfil mais baixo (estético).</span></div>
       <div class="opt"><label>Neon inferior</label><div class="seg" id="ug">${[['none', 'Desligado'], ['#00d9ff', 'Ciano'], ['#a878ff', 'Violeta'], ['#ff3db8', 'Rosa'], ['#48e39b', 'Verde']].map(([k, n]) => `<button data-u="${k}" class="${p.underglow === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <div class="opt"><label>Película dos vidros</label><input type="range" id="tint" min="0" max="1" step="0.05" value="${p.tint ?? 0.55}" style="width:100%"></div>
       <p class="muted" style="font-size:12px">Pintura é estética: não altera física. Editor de envelopamento com camadas/importação de imagens: pendente (ver README).</p>`;
@@ -262,6 +268,8 @@ export class Garage {
     $('#stc', P).addEventListener('input', (e) => { p.stripeColor = e.target.value; apply(); });
     $('#rc', P).addEventListener('input', (e) => { p.rim = e.target.value; apply(); });
     $('#cc', P).addEventListener('input', (e) => { p.caliper = e.target.value; apply(); });
+    $$('#rst button', P).forEach((b) => b.addEventListener('click', () => { p.rimStyle = b.dataset.r || undefined; $$('#rst button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
+    $$('#rin button', P).forEach((b) => b.addEventListener('click', () => { p.rimInch = +b.dataset.i; $$('#rin button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
     $('#num', P).addEventListener('change', (e) => { p.number = Math.max(0, Math.min(999, e.target.value | 0)); apply(); });
     $('#tint', P).addEventListener('input', (e) => { p.tint = +e.target.value; apply(); });
   }

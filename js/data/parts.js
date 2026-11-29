@@ -3,10 +3,24 @@
 import { springRateFromFreq, criticalDamping, interpTable, G, DEG, clamp } from '../physics/math.js';
 import { buildTire, COMPOUNDS } from '../physics/tire.js';
 import { resolveMode } from './dna.js';
+import { torqueCurve, baseTorque } from './catalog.js';
 
 export const LEVELS = ['Original', 'Street', 'Sport', 'Racing', 'Extreme'];
 
 export const UPGRADES = {
+  // troca de motor: substitui o motor inteiro (curva, corte, cilindros, indução, massa). Se o motor for maior que o
+  // cofre original (size > bay), o capô ganha uma abertura e o motor fica exposto (js/render/kits/mods.js).
+  swap: {
+    name: 'Troca de motor', icon: 'engine', desc: 'Substitui o motor. Motores maiores que o cofre saem pelo capô (abertura com o motor aparente), pesam mais e mudam o som.',
+    levels: [
+      { name: 'Original', price: 0 },
+      { name: 'I6 3.0 biturbo', size: 2, cv: 520, nm: 650, redline: 7400, cyl: 6, layout: 'I6 3.0 biturbo (troca)', ind: 'turbo', kg: 175, price: 25000 },
+      { name: 'V8 6.2 compressor', size: 3, cv: 820, nm: 950, redline: 6800, cyl: 8, layout: 'V8 6.2 com compressor (troca)', ind: 'sc', kg: 240, price: 60000 },
+      { name: 'V10 5.2 aspirado', size: 3, cv: 640, nm: 600, redline: 8700, cyl: 10, layout: 'V10 5.2 aspirado (troca)', ind: 'na', kg: 230, price: 70000 },
+      { name: 'V12 6.5 aspirado', size: 4, cv: 800, nm: 720, redline: 9000, cyl: 12, layout: 'V12 6.5 aspirado (troca)', ind: 'na', kg: 265, price: 120000 },
+      { name: 'W16 8.0 quadriturbo', size: 5, cv: 1500, nm: 1600, redline: 7000, cyl: 16, layout: 'W16 8.0 quadriturbo (troca)', ind: 'turbo', kg: 420, price: 400000 },
+    ],
+  },
   engine: {
     name: 'Motor', icon: 'engine', desc: 'Comando, pistões forjados, cabeçote, admissão, escape e ECU.',
     levels: [
@@ -181,6 +195,10 @@ export function resolveDiff(car, cfg) {
   return { type: d.type, preload: d.preload, lock: d.lock };
 }
 
+// tamanho do cofre pelo motor original (1 = 3–4 cilindros … 5 = V16/W16); elétrico = 2 (sem motor a combustão)
+export function bayOf(e) { if (e.electric) return 2; const c = e.cyl || 4; return c <= 4 ? 1 : c <= 6 ? 2 : c <= 10 ? 3 : c <= 12 ? 4 : 5; }
+const ENGINE_KG = [0, 130, 175, 230, 265, 400];
+
 function turboParams(car, cfg) {
   if (car.engine.electric) return null; // elétrico: sem sobrealimentação
   const lv = cfg.upgrades.turbo | 0;
@@ -197,7 +215,7 @@ function turboParams(car, cfg) {
 export function newBuildConfig(car) {
   const cfg = {
     carId: car.id, version: 1,
-    upgrades: { engine: 0, turbo: 0, transmission: 0, brakes: 0, weight: 0, suspension: 0, aero: 0, nitro: 0, diff: 'stock', tires: car.tire, tireWidth: 0 },
+    upgrades: { swap: 0, engine: 0, turbo: 0, transmission: 0, brakes: 0, weight: 0, suspension: 0, aero: 0, nitro: 0, diff: 'stock', tires: car.tire, tireWidth: 0 },
     tune: {},
     paint: { color: car.model.paint, finish: car.model.finish, rim: car.model.rim.color, caliper: car.model.caliper, stripe: car.model.stripe, stripeColor: '#111318', number: 0, underglow: 'none', tint: 0.55 },
   };
@@ -220,7 +238,8 @@ export function buildRuntime(car, cfg) {
   const dims = car.dims;
 
   // massa por componentes
-  let mass = car.mass * (1 - wL.mass) + eL.mass + (tL.mass || 0) + bL.mass + (aL.wing ? 9 : aL.price ? 4 : 0) + (up.tireWidth | 0) * 4;
+  const swapKg = (up.swap | 0) > 0 && !car.engine.electric ? UPGRADES.swap.levels[up.swap | 0].kg - ENGINE_KG[bayOf(car.engine)] : 0;
+  let mass = car.mass * (1 - wL.mass) + swapKg + eL.mass + (tL.mass || 0) + bL.mass + (aL.wing ? 9 : aL.price ? 4 : 0) + (up.tireWidth | 0) * 4;
   const cg = car.cgHeight - wL.cg;
   const wf = car.weightFront;
   const wb = dims.wheelbase;
@@ -232,15 +251,27 @@ export function buildRuntime(car, cfg) {
     z: mass * (W * W + H * H) / 12 * 0.72,
   };
 
-  // motor
-  const turbo = turboParams(car, cfg);
-  if (turbo && typeof tune.boost === 'number') turbo.maxBoost = tune.boost;
+  // motor (troca de motor primeiro: o restante da preparação age sobre o motor instalado)
+  const swL = UPGRADES.swap.levels[up.swap | 0];
+  let srcEngine = car.engine, swap = null;
+  const bay = bayOf(car.engine);
+  if ((up.swap | 0) > 0 && !car.engine.electric) {
+    const idle = 850, kind = swL.ind === 'na' ? 'na' : 'turbo';
+    const c = torqueCurve(swL.nm, swL.cv, swL.redline, kind, idle);
+    const t = swL.ind === 'turbo' ? { maxBoost: 1.0, gain: 0.5, spoolStart: Math.round(c.redline * 0.24), spoolFull: Math.round(c.redline * 0.45), lagRate: 3.5 }
+      : swL.ind === 'sc' ? { maxBoost: 1.0, gain: 0.5, spoolStart: idle, spoolFull: Math.round(c.redline * 0.32), lagRate: 13 } : null;
+    srcEngine = { ...car.engine, layout: swL.layout, cyl: swL.cyl, arch: undefined, idle, redline: c.redline, limiter: Math.round(c.redline * 1.03 / 50) * 50,
+      torque: baseTorque(c.table, t), turbo: t, supercharger: swL.ind === 'sc' || undefined, inertia: +(0.1 + swL.cv / 7000).toFixed(3), friction: Math.round(20 + swL.cv / 18) };
+    swap = { name: swL.name, size: swL.size, bay, exposed: swL.size > bay, ind: swL.ind, cyl: swL.cyl };
+  }
+  const turbo = turboParams({ ...car, engine: srcEngine }, cfg);
+  if (turbo && typeof tune.boost === 'number' && !swap) turbo.maxBoost = tune.boost; // ajuste de pressão vale para o motor original
   const rpmAdd = eL.rpm;
-  const tq = car.engine.torque.map(([r, t]) => [r + rpmAdd * (r / car.engine.redline), t * eL.torque]);
+  const tq = srcEngine.torque.map(([r, t]) => [r + rpmAdd * (r / srcEngine.redline), t * eL.torque]);
   const engine = {
-    ...car.engine, torque: tq, turbo,
-    redline: car.engine.redline + rpmAdd, limiter: car.engine.limiter + rpmAdd,
-    inertia: car.engine.inertia * eL.inertia,
+    ...srcEngine, torque: tq, turbo,
+    redline: srcEngine.redline + rpmAdd, limiter: srcEngine.limiter + rpmAdd,
+    inertia: srcEngine.inertia * eL.inertia,
   };
   engine.shiftUp = engine.redline * 0.985;
   let peakT = 0, peakP = 0, peakPrpm = 0;
@@ -338,6 +369,7 @@ export function buildRuntime(car, cfg) {
     tcs: car.electronics?.tcs || null,
     celeste: car.celeste || null,
     vector: car.electronics?.vector || 1, driftControl: car.electronics?.driftControl || 0,
+    swap,
     armor: car.armor ?? 1, // blindagem: fator de acúmulo de dano (1 = normal)
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },
   };

@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.12.3';
+const VERSION = '0.12.4';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -266,7 +266,7 @@ class App {
     if (!car || !cfg) return;
     if (this._shownKey === id + JSON.stringify(cfg.paint) + (cfg.upgrades.aero | 0)) return;
     this._shownKey = id + JSON.stringify(cfg.paint) + (cfg.upgrades.aero | 0);
-    this.showroom.setCar(car, buildRuntime(car, JSON.parse(JSON.stringify(cfg))), cfg.paint, cfg.upgrades.aero | 0);
+    this.showroom.setCar(car, buildRuntime(car, JSON.parse(JSON.stringify(cfg))), cfg.paint, cfg.upgrades.aero | 0, cfg.upgrades);
   }
 
   updateWallet() {
