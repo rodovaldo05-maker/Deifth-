@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -148,6 +148,7 @@ class App {
   initUI() {
     this.input = new Input(this.settings);
     this.input.bindTouch($('#touch'));
+    this.input.bindWheel($('#t-wheel'));
     this.audio = new AudioEngine(this.settings);
     this.audio.onTrack = (t) => { if (this.settings.musicOn !== false) toast('♪ ' + t.title, '', 2400); };
     this.chase = new ChaseCamera(this.camera, this.settings);
@@ -170,6 +171,12 @@ class App {
     $('#p-resume').addEventListener('click', () => this.setPaused(false));
     $('#p-restart').addEventListener('click', () => { this.setPaused(false); this.restartRace(); });
     $('#p-settings').addEventListener('click', () => this.go('settings'));
+    $('#p-photo').addEventListener('click', () => this.setPhoto(true));
+    $('#ph-exit').addEventListener('click', () => this.setPhoto(false));
+    $('#ph-shot').addEventListener('click', () => this.savePhoto());
+    $('#ph-fov').addEventListener('click', () => { if (!this.photo) return; const L = [24, 32, 40, 55, 70]; this.photo.fov = L[(L.indexOf(this.photo.fov) + 1) % L.length]; $('#ph-fov').textContent = `Lente: ${this.photo.fov}°`; });
+    $('#ph-low').addEventListener('click', () => { if (!this.photo) return; this.photo.pitch = this.photo.pitch > 0.1 ? 0.03 : 0.25; });
+    this.bindPhotoControls();
     $('#p-quit').addEventListener('click', async () => { if (await confirmModal('Abandonar prova', 'O progresso desta prova será perdido.', 'Abandonar', true)) this.endRace(); });
     $('#t-cam').addEventListener('click', () => this.cycleCamera());
     $('#t-pause').addEventListener('click', () => this.setPaused(true));
@@ -199,7 +206,7 @@ class App {
     this.post?.apply();
     this.audio?.applyVolumes();
     const b = document.body.classList;
-    b.toggle('reduce-motion', !!s.reduceMotion); b.toggle('left-handed', !!s.leftHanded); b.toggle('hud-min', !!s.hudMinimal); b.toggle('tilt', s.touchMode === 'tilt');
+    b.toggle('reduce-motion', !!s.reduceMotion); b.toggle('left-handed', !!s.leftHanded); b.toggle('hud-min', !!s.hudMinimal); b.toggle('tilt', s.touchMode === 'tilt'); b.toggle('wheel', s.touchMode !== 'tilt' && (s.touchSteer || 'wheel') === 'wheel');
     const r = document.documentElement.style;
     r.setProperty('--hud-scale', s.hudScale || 1); r.setProperty('--touch-scale', s.touchScale || 1); r.setProperty('--touch-opacity', s.touchOpacity ?? 0.6);
     this.input?.enableTilt(s.touchMode === 'tilt');
@@ -453,6 +460,7 @@ class App {
   }
 
   endRace(toScreen) {
+    if (this.photo) { this.photo = null; document.body.classList.remove('photo'); $('#photo-ui').classList.add('hidden'); }
     const ret = toScreen || this.raceOpts?.returnTo || 'menu';
     if (this.session) this.disposeSession();
     this.renderer.toneMappingExposure = 1;
@@ -469,11 +477,70 @@ class App {
 
   setPaused(p) {
     if (!this.session) return;
+    if (!p && this.photo) this.setPhoto(false);
     this.paused = p;
     $('#scr-pause').classList.toggle('active', p);
     if (p) { this.screen = 'race'; setTimeout(() => $('#p-resume').focus(), 50); }
     if (this.audio.ready) this.audio.bus.engine.gain.value = p ? 0 : (this.settings.volume.engine ?? 0.8);
     if (this.audio.ready) this.audio.bus.fx.gain.value = p ? 0 : (this.settings.volume.fx ?? 0.8);
+  }
+
+  // ================= modo foto (prova pausada; câmera orbital livre, sem HUD) =================
+  setPhoto(on) {
+    if (on && !this.session) return;
+    if (on) {
+      const pv = this.session.player.v, h = Math.atan2(pv.fwd.x, pv.fwd.z);
+      this.photo = { yaw: h + 2.3, pitch: 0.12, dist: 6.5, fov: 40, gy: h + 2.3, gp: 0.12, gd: 6.5 };
+      $('#scr-pause').classList.remove('active');
+    } else { this.photo = null; if (this.session) $('#scr-pause').classList.add('active'); }
+    document.body.classList.toggle('photo', !!on);
+    $('#photo-ui').classList.toggle('hidden', !on);
+    $('#ph-fov').textContent = 'Lente: 40°';
+  }
+
+  bindPhotoControls() {
+    const el = this.renderer.domElement, pts = new Map();
+    let pinch = 0;
+    el.addEventListener('pointerdown', (e) => { if (!this.photo) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', (e) => {
+      if (!this.photo || !pts.has(e.pointerId)) return;
+      const p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (pts.size === 1) { this.photo.gy -= dx * 0.008; this.photo.gp = THREE.MathUtils.clamp(this.photo.gp + dy * 0.005, 0.01, 1.3); }
+      else if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) this.photo.gd = THREE.MathUtils.clamp(this.photo.gd * pinch / d, 2.2, 25);
+        pinch = d;
+      }
+    });
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => { if (this.photo) this.photo.gd = THREE.MathUtils.clamp(this.photo.gd * (1 + e.deltaY * 0.001), 2.2, 25); }, { passive: true });
+  }
+
+  updatePhotoCam(dt, model) {
+    const P = this.photo, k = 1 - Math.exp(-dt * 8);
+    P.yaw += (P.gy - P.yaw) * k; P.pitch += (P.gp - P.pitch) * k; P.dist += (P.gd - P.dist) * k;
+    const t = model.root.position, c = this.camera;
+    c.position.set(t.x + Math.sin(P.yaw) * Math.cos(P.pitch) * P.dist, t.y + 0.25 + Math.sin(P.pitch) * P.dist, t.z + Math.cos(P.yaw) * Math.cos(P.pitch) * P.dist);
+    c.lookAt(t.x, t.y + 0.45, t.z);
+    const hf = P.fov; // FOV horizontal da lente -> vertical
+    c.fov = 2 * Math.atan(Math.tan(hf * Math.PI / 360) / Math.max(c.aspect, 1)) * 180 / Math.PI; c.updateProjectionMatrix();
+  }
+
+  savePhoto() {
+    if (!this.photo || !this.session) return;
+    this.post.draw(0, false); // desenha e captura no mesmo instante (buffer ainda válido)
+    this.renderer.domElement.toBlob(async (b) => {
+      if (!b) { toast('Não foi possível salvar a foto', 'bad'); return; }
+      const name = `overdrive-${this.session.player.car.id}-${Date.now()}.png`;
+      const file = typeof File !== 'undefined' ? new File([b], name, { type: 'image/png' }) : null;
+      try {
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'OVERDRIVE' }); return; }
+      } catch (e) { /* compartilhamento cancelado: cai no download */ }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Foto salva: ' + name);
+    }, 'image/png');
   }
 
   cycleCamera() { const n = this.chase.cycle(); this.hud.alert(n, '', 1.0); }
@@ -505,7 +572,7 @@ class App {
           break;
         }
         case 'respawn': hud.alert('REPOSICIONADO', 'warn', 1.2); break;
-        case 'mode': if (e.on) { hud.alert(S.player.v.rt.mode.name.toUpperCase(), 'good', 1.2); A.ui?.('ok'); } else if (e.reason === 'temperatura') hud.alert('MODO BLOQUEADO: TEMPERATURA', 'warn', 1.6); else if (e.reason === 'curva') hud.alert('MODO DESLIGADO', '', 0.9); break;
+        case 'mode': hud.modeFlash(e.on); if (e.on) A.ui?.('ok'); break; // aviso fica no painel do modo (embaixo, ao lado do nitro), não na frente do carro
       }
     }
   }
@@ -602,7 +669,7 @@ class App {
       if (S.player.wrongWay) { this.wrongT += dt; if (this.wrongT > 1.2) { this.hud.alert('CONTRAMÃO', 'bad', 0.5); } } else this.wrongT = 0;
       if (this.finishTimer !== null) { this.finishTimer -= dt; if (this.finishTimer <= 0) { this.finishTimer = null; this.showResults(); } }
     }
-    this.chase.update(dt, S.player.model, pv, S.track, inp.held('lookBack'));
+    if (this.photo) this.updatePhotoCam(dt, S.player.model); else this.chase.update(dt, S.player.model, pv, S.track, inp.held('lookBack'));
     this.speedLines.update(dt, this.camera, pv.speed, pv.nitroActive, this.settings.reduceMotion);
     this.rain.update(dt, this.camera, pv.vel, S.track.wet);
     // sombra acompanha o jogador
@@ -709,6 +776,8 @@ class App {
       B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">RT acelera · LT freia · A freio de mão · X nitro · B embreagem · LB/RB marchas · Y câmera · Start pausa · Select reposiciona.</p>');
       h('Toque (celular/tablet em paisagem)');
       sel('Controles na tela', [['auto', 'Automático'], ['buttons', 'Botões'], ['tilt', 'Giroscópio'], ['off', 'Desligados']], () => s.touchMode, (v) => (s.touchMode = v));
+      sel('Direção na tela', [['wheel', 'Volante (girar com o dedo)'], ['arrows', 'Setas']], () => s.touchSteer || 'wheel', (v) => (s.touchSteer = v));
+      rng('Giro do volante (até o batente)', 70, 180, 5, () => s.wheelRange || 120, (v) => (s.wheelRange = v), '°');
       rng('Tamanho dos botões', 0.7, 1.4, 0.05, () => s.touchScale, (v) => (s.touchScale = v), '×');
       rng('Opacidade', 0.25, 1, 0.05, () => s.touchOpacity, (v) => (s.touchOpacity = v));
       tog('Canhoto (inverte lados)', () => s.leftHanded, (v) => (s.leftHanded = v));

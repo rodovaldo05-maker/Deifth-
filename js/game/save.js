@@ -14,7 +14,7 @@ export function defaultSettings() {
     assists: { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 1, stability: 2 },
     nitroMode: 'toggle', brandModes: true,
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), deadzone: 0.12, steerCurve: 1.4, padSens: 1, kbSteerRate: 6,
-    touchMode: 'buttons', touchScale: 1, touchOpacity: 0.6, leftHanded: false, vibration: true,
+    touchMode: 'buttons', touchSteer: 'wheel', wheelRange: 120, touchScale: 1, touchOpacity: 0.6, leftHanded: false, vibration: true,
     hudScale: 1, hudMinimal: false, sandbox: false, showFps: false, lang: 'pt-BR',
   };
 }

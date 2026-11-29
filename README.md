@@ -42,7 +42,9 @@ Fundos (menu, carregamento, garagem), artes dos cartões de modo e os 10 ícones
 | Câmera / olhar para trás | V / B | Y |
 | Reposicionar / Pausa | R / Esc | Select / Start |
 
-Teclas remapeáveis em Configurações → Controles. No celular: botões multitoque (pointerId) ou giroscópio.
+Teclas remapeáveis em Configurações → Controles. No celular: **volante na tela** (gire com o dedo; volta ao centro ao soltar; giro ajustável), **pedais analógicos** (a força depende da altura do dedo no pedal), setas ou giroscópio. Pausa → **Modo foto** (câmera livre, lentes, salvar imagem).
+
+Dirigibilidade testada em todos os carros até a velocidade máxima: [`docs/DIRIGIBILIDADE_relatorio.md`](docs/DIRIGIBILIDADE_relatorio.md).
 
 ## O que está implementado
 

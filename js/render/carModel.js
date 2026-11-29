@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { DecalGeometry } from '../vendor/three/addons/geometries/DecalGeometry.js';
 import * as TX from './textures.js';
 import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
+import { BRAND_DNA } from '../data/dna.js';
 import { buildDesordemKit, buildCacadorKit, drawDesordemLivery, drawCacadorLivery } from './kits/desordem.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
@@ -982,7 +983,8 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     const h = new THREE.Sprite(glowMatHead); h.position.set(side * lights.head.x, lights.head.y, L + 0.02); h.scale.set(0.7, 0.45, 1); model.add(h); glows.head.push(h);
     const t = new THREE.Sprite(glowMatTail); t.position.set(lights.tail.kind === 'bar' ? side * 0.5 : side * lights.tail.x, lights.tail.y, -0.03); t.scale.set(0.45, 0.3, 1); model.add(t); glows.tail.push(t);
   }
-  const flameMat = new THREE.MeshBasicMaterial({ color: m.flameColor ?? 0x7fb6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  // chama do nitro na cor da assinatura da fabricante (DNA); TEMPEST mantém a chama original
+  const flameMat = new THREE.MeshBasicMaterial({ color: m.flameColor ?? ((car.brand !== 'tempest' && BRAND_DNA[car.brand]?.nitro?.color) || 0x7fb6ff), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const flames = [];
   for (const ex of m.exhaust) {
     const f = new THREE.Mesh(new THREE.ConeGeometry(ex.r * 0.9, 0.5, 12, 1, true), flameMat);

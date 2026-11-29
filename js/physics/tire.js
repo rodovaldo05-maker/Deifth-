@@ -14,13 +14,13 @@ export function makeCurve(C) {
 }
 
 export const COMPOUNDS = {
-  street:   { name: 'Rua',        mu: 0.98, C: 1.40, sxPeak: 0.10, saPeak: 7.5, optTemp: 70,  tempWindow: 60, wear: 0.6 },
-  sport:    { name: 'Esportivo',  mu: 1.08, C: 1.38, sxPeak: 0.10, saPeak: 7.0, optTemp: 80,  tempWindow: 55, wear: 0.8 },
-  semislick:{ name: 'Semislick',  mu: 1.20, C: 1.45, sxPeak: 0.09, saPeak: 6.5, optTemp: 90,  tempWindow: 45, wear: 1.1 },
-  slick:    { name: 'Slick',      mu: 1.32, C: 1.55, sxPeak: 0.08, saPeak: 6.0, optTemp: 95,  tempWindow: 35, wear: 1.4 },
+  street:   { name: 'Rua',        mu: 0.98, C: 1.32, sxPeak: 0.10, saPeak: 7.5, optTemp: 70,  tempWindow: 60, wear: 0.6 },
+  sport:    { name: 'Esportivo',  mu: 1.08, C: 1.30, sxPeak: 0.10, saPeak: 7.0, optTemp: 80,  tempWindow: 55, wear: 0.8 },
+  semislick:{ name: 'Semislick',  mu: 1.20, C: 1.34, sxPeak: 0.09, saPeak: 6.5, optTemp: 90,  tempWindow: 45, wear: 1.1 },
+  slick:    { name: 'Slick',      mu: 1.32, C: 1.42, sxPeak: 0.08, saPeak: 6.0, optTemp: 95,  tempWindow: 35, wear: 1.4 },
   drift:    { name: 'Drift',      mu: 1.02, C: 1.25, sxPeak: 0.12, saPeak: 8.5, optTemp: 85,  tempWindow: 70, wear: 1.0 },
-  drag:     { name: 'Arrancada',  mu: 1.10, C: 1.40, sxPeak: 0.12, saPeak: 7.0, optTemp: 80,  tempWindow: 50, wear: 1.2, longBias: 1.25, latBias: 0.85 },
-  rain:     { name: 'Chuva',      mu: 1.00, C: 1.40, sxPeak: 0.10, saPeak: 7.5, optTemp: 60,  tempWindow: 70, wear: 0.9, wetBonus: 0.12 },
+  drag:     { name: 'Arrancada',  mu: 1.10, C: 1.32, sxPeak: 0.12, saPeak: 7.0, optTemp: 80,  tempWindow: 50, wear: 1.2, longBias: 1.25, latBias: 0.85 },
+  rain:     { name: 'Chuva',      mu: 1.00, C: 1.32, sxPeak: 0.10, saPeak: 7.5, optTemp: 60,  tempWindow: 70, wear: 0.9, wetBonus: 0.12 },
 };
 
 // Superfícies: fator de atrito, resistência ao rolamento, partícula

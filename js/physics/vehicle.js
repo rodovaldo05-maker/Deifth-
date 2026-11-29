@@ -42,7 +42,7 @@ export class Vehicle {
     this.engine = { omega: rt.engine.idle * Math.PI / 30, rpm: rt.engine.idle, boost: 0, limiterT: 0, torque: 0, load: 0, throttle: 0, blowoff: 0, backfire: 0 };
     this.gear = 1; this.shiftT = 0; this.clutchEngage = 0; this.revTimer = 0;
     this.nitro = 1; this.nitroActive = false; this.nitroHeat = 0;
-    this.tcsFactor = 1; this.driftFactor = 0; this.rearGripMul = 1;
+    this.tcsFactor = 1; this.driftFactor = 0; this.rearGripMul = 1; this.escCut = 1; this.driftIntent = 0;
     this.airTime = 0; this.flipTime = 0;
     this.events = []; // eventos para áudio/efeitos: {type, ...}
     this.speed = 0; this.speedFwd = 0; this.beta = 0; this.yawRate = 0; this.latAcc = 0; this.lonAcc = 0;
@@ -198,7 +198,14 @@ export class Vehicle {
     } else {
       if (inp.shiftUp) { this.shift(this.gear + 1); inp.shiftUp = false; }
       if (inp.shiftDown) { this.shift(this.gear - 1); inp.shiftDown = false; }
+      // mesmo no manual: parado, segurar o freio engata a ré; acelerar parado em ré volta para a 1ª
+      if (this.gear >= 0 && vLocalZ < 0.8 && brake > 0.5 && throttle < 0.1) { this.revTimer += dt; if (this.revTimer > 0.5) { this.gear = -1; this.revTimer = 0; this.events.push({ type: 'shift', gear: -1 }); } }
+      else if (this.gear === -1 && vLocalZ > -0.8 && throttle > 0.5 && brake < 0.1) { this.revTimer += dt; if (this.revTimer > 0.3) { this.gear = 1; this.revTimer = 0; } }
+      else this.revTimer = 0;
+      if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; } // em ré o pedal de freio acelera para trás
     }
+    // ré limitada a ~36 km/h
+    if (this.gear === -1 && vLocalZ < -10) throttle = 0;
     // limitador de velocidade eletrônico
     if (rt.speedLimit && this.speedFwd > rt.speedLimit) throttle = 0;
     this.thr = throttle; this.brk = brake;
@@ -390,7 +397,7 @@ export class Vehicle {
 
     if (this.shiftT > 0) this.shiftT -= dt;
     const shifting = this.shiftT > 0;
-    let thrEff = this.thr * this.tcsFactor;
+    let thrEff = this.thr * this.tcsFactor * (this.escCut ?? 1);
     if (shifting && this.shiftT > rt.gearbox.shiftTime * 0.35) thrEff = 0;
     if (eng.limiterT > 0) { eng.limiterT -= dt; thrEff = 0; }
     // marcha lenta
@@ -620,19 +627,41 @@ export class Vehicle {
         }
       }
     }
-    this.prevBeta = this.beta;
-    if (stab > 0 && this.speedFwd > 5 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
-      const b = this.beta;
-      // limites de ângulo de deriva por nível (rad): 1=profissional 2=arcade 3=iniciante
-      const limit = [0, 0.95, 0.75, 0.55][stab] ?? 0.75;
-      if (Math.abs(b) > limit) {
-        // torque corretivo limitado que alinha a carroceria ao vetor velocidade (+guinada = nariz p/ direita)
-        const over = Math.abs(b) - limit;
-        const tq = Math.sign(b) * Math.min(over * rt.inertia.y * 14, rt.inertia.y * 4);
-        torque.addScaled(up, tq);
-      }
-      if (stab >= 2 && Math.abs(this.yawRate) > 2.4) torque.addScaled(up, -(this.yawRate - Math.sign(this.yawRate) * 2.4) * rt.inertia.y * 3);
+    // Profissional: tração integral/dianteira ganha um pequeno giro no freio de mão (o eixo dianteiro tracionado resiste à rotação)
+    if (da === 1 && rt.drive !== 'RWD' && hbOn && Math.abs(this.input.steer) > 0.3 && Math.abs(this.beta) < 0.35 && this.speedFwd > 8 && contacts >= 2) {
+      torque.addScaled(up, -Math.sign(this.input.steer) * Iy * 1.6);
     }
+    this.prevBeta = this.beta;
+    // ---- ESC: controle de estabilidade por guinada (age como frenagem seletiva + corte de acelerador) ----
+    // Intenção de drift: freio de mão recente, ou contraesterço com acelerador abaixo de ~160 km/h.
+    // Sem intenção de drift, o ângulo de deriva permitido cai com a velocidade e a guinada acompanha o volante.
+    this.driftIntent = Math.max(0, (this.driftIntent || 0) - dt);
+    if (hbOn && this.speedFwd > 8) this.driftIntent = 1.8;
+    const saNow = this.steerAngle || 0;
+    if (this.driftIntent > 0 && Math.abs(this.beta) > 0.12 && Math.sign(saNow) === Math.sign(this.beta) && this.thr > 0.25 && this.speedFwd < 45) this.driftIntent = Math.max(this.driftIntent, 0.6);
+    let escCut = 1;
+    if (stab > 0 && this.speedFwd > 4 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
+      const b = this.beta, vf = this.speedFwd;
+      const drifting = this.driftIntent > 0 && vf < 45;
+      const cap = drifting ? [0, 1.05, 0.85, 0.7][stab] : lerp([0, 0.42, 0.3, 0.2][stab], [0, 0.16, 0.11, 0.08][stab], smoothstep(15, 55, vf));
+      if (Math.abs(b) > cap) {
+        const over = Math.abs(b) - cap;
+        torque.addScaled(up, Math.sign(b) * Math.min(over * Iy * 16, Iy * 6));
+        escCut = Math.min(escCut, clamp(1 - over * 3, 0.3, 1));
+      }
+      if (!drifting) {
+        // guinada pretendida pelo volante (cinemática), limitada pela aderência disponível
+        const rMax = 11 / Math.max(vf, 5);
+        const rDes = clamp(vf * Math.tan(saNow) / rt.wheelbase, -rMax, rMax);
+        const r = this.yawRate, err = r - rDes;
+        if (Math.abs(r) > Math.abs(rDes) + 0.08 && Math.sign(err) === Math.sign(r)) {
+          const e = Math.abs(err) - 0.08;
+          torque.addScaled(up, -Math.sign(err) * Math.min(e * Iy * [0, 2, 3.5, 5][stab], Iy * 5));
+          escCut = Math.min(escCut, clamp(1 - e * [0, 1, 2, 3][stab], 0.35, 1));
+        }
+      }
+    }
+    this.escCut += (escCut - (this.escCut ?? 1)) * Math.min(1, dt * (escCut < (this.escCut ?? 1) ? 20 : 4));
     // anti-capotamento (assistência): torque de endireitamento limitado quando a carroceria inclina demais
     if (stab > 0 || da >= 2) {
       const roll = Math.asin(clamp(right.y, -1, 1)), pitch = Math.asin(clamp(fwd.y, -1, 1));

@@ -184,13 +184,24 @@
   <div class="tgroup left">
     <button class="tbtn steer" data-act="left" aria-label="Esquerda">◀</button>
     <button class="tbtn steer" data-act="right" aria-label="Direita">▶</button>
+    <div class="twheel" id="t-wheel" role="slider" aria-label="Volante" aria-valuemin="-1" aria-valuemax="1">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="84" fill="none" stroke="rgba(10,14,20,.75)" stroke-width="26"/>
+        <circle cx="100" cy="100" r="84" fill="none" stroke="rgba(226,232,242,.9)" stroke-width="16"/>
+        <circle cx="100" cy="100" r="84" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="16" stroke-dasharray="6 10"/>
+        <path d="M86 17 h28 v10 h-28 z" fill="#00d9ff"/>
+        <path d="M30 108 L80 96 L86 118 L36 128 Z M170 108 L120 96 L114 118 L164 128 Z M90 124 L110 124 L106 176 L94 176 Z" fill="rgba(226,232,242,.85)"/>
+        <circle cx="100" cy="106" r="26" fill="rgba(14,19,27,.95)" stroke="rgba(226,232,242,.8)" stroke-width="4"/>
+        <text x="100" y="113" text-anchor="middle" font-size="18" font-style="italic" font-weight="800" fill="#00d9ff">OD</text>
+      </svg>
+    </div>
   </div>
   <div class="tgroup right">
     <button class="tbtn small" data-act="handbrake" aria-label="Freio de mão">FM</button>
     <button class="tbtn small nitro" data-act="nitro" aria-label="Nitro"><img src="assets/icons/nitro.png" alt=""></button>
     <button class="tbtn small mode" data-act="mode" aria-label="Modo da fabricante">MODO</button>
-    <button class="tbtn brake" data-act="brake" aria-label="Freio">FREIO</button>
-    <button class="tbtn gas" data-act="throttle" aria-label="Acelerador">ACEL</button>
+    <button class="tbtn pedal brake" data-act="brake" data-analog="1" aria-label="Freio (deslize para cima = mais força)"><span class="pfill"></span><span class="pgrip"></span><span class="plabel">FREIO</span></button>
+    <button class="tbtn pedal gas" data-act="throttle" data-analog="1" aria-label="Acelerador (deslize para cima = mais força)"><span class="pfill"></span><span class="pgrip"></span><span class="plabel">ACEL</span></button>
   </div>
   <div class="tgroup top">
     <button class="tbtn mini" data-act="shiftDown" aria-label="Marcha menos">−</button>
@@ -207,6 +218,7 @@
     <p class="muted">Offline: a física está parada.</p>
     <button class="btn primary wide" id="p-resume">Continuar</button>
     <button class="btn wide" id="p-restart">Reiniciar</button>
+    <button class="btn wide" id="p-photo">Modo foto</button>
     <button class="btn wide" id="p-settings">Configurações</button>
     <button class="btn wide danger" id="p-quit">Abandonar</button>
   </div>
@@ -215,6 +227,17 @@
 <!-- ================= RESULTADOS ================= -->
 <section id="scr-results" class="screen modal-screen">
   <div class="panel results" id="results-body"></div>
+</section>
+
+<!-- ================= MODO FOTO ================= -->
+<section id="photo-ui" class="photo-ui hidden" aria-label="Modo foto">
+  <div class="ph-top"><b>MODO FOTO</b><span class="muted">Arraste para girar · roda do mouse ou pinça para aproximar</span></div>
+  <div class="ph-bar">
+    <button class="btn" id="ph-fov" title="Lente">Lente: 40°</button>
+    <button class="btn" id="ph-low" title="Altura da câmera">Câmera baixa</button>
+    <button class="btn action" id="ph-shot">Salvar foto</button>
+    <button class="btn primary" id="ph-exit">Voltar</button>
+  </div>
 </section>
 
 <div id="toasts" aria-live="polite"></div>

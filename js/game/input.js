@@ -66,11 +66,15 @@ export class Input {
     this.touchEdges = new Set();
     btns.forEach((b) => {
       const act = b.dataset.act;
+      // pedal analógico: a força depende da altura do dedo (parte de cima = 100 %, base ≈ 30 %); deslizar ajusta
+      const analog = b.dataset.analog === '1';
+      const level = (e) => { const r = b.getBoundingClientRect(); const rel = clamp((e.clientY - r.top) / r.height, 0, 1); const v = clamp((1 - rel) * 1.55 + 0.12, 0.3, 1); b.style.setProperty('--p', v.toFixed(2)); return v; };
+      if (analog) b.addEventListener('pointermove', (e) => { if (this.touchPointers.get(e.pointerId) === act) this.touch[act] = level(e); });
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         b.setPointerCapture(e.pointerId);
         this.touchPointers.set(e.pointerId, act);
-        this.touch[act] = 1; this.touchEdges.add(act);
+        this.touch[act] = analog ? level(e) : 1; this.touchEdges.add(act);
         b.classList.add('on'); this.lastDevice = 'touch';
         if (this.settings.vibration && navigator.vibrate) navigator.vibrate(8);
       });
@@ -78,10 +82,33 @@ export class Input {
         if (this.touchPointers.get(e.pointerId) !== act) return;
         this.touchPointers.delete(e.pointerId);
         let still = false; for (const a of this.touchPointers.values()) if (a === act) still = true;
-        if (!still) { this.touch[act] = 0; b.classList.remove('on'); }
+        if (!still) { this.touch[act] = 0; b.classList.remove('on'); b.style.setProperty('--p', 0); }
       };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     });
+  }
+
+  // ---- volante na tela: gira com o dedo em volta do centro; solta = volta ao centro ----
+  bindWheel(el) {
+    if (!el) return;
+    this.wheelEl = el; this.wheelSvg = el.querySelector('svg');
+    this.wheelRot = 0; this.wheelHeld = false; this.wheelId = null;
+    const ang = (e) => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+    let last = 0;
+    el.addEventListener('pointerdown', (e) => {
+      if (this.wheelId !== null) return;
+      e.preventDefault(); el.setPointerCapture(e.pointerId);
+      this.wheelId = e.pointerId; this.wheelHeld = true; last = ang(e); this.lastDevice = 'touch';
+      if (this.settings.vibration && navigator.vibrate) navigator.vibrate(6);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.wheelId) return;
+      const a = ang(e); let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360; last = a;
+      const R = this.settings.wheelRange || 120;
+      this.wheelRot = clamp(this.wheelRot + d, -R, R);
+    });
+    const up = (e) => { if (e.pointerId !== this.wheelId) return; this.wheelId = null; this.wheelHeld = false; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   }
 
   enableTilt(on) {
@@ -131,6 +158,14 @@ export class Input {
     else this.kbSteer += clamp(kbTarget - this.kbSteer, -rate * dt, rate * dt);
     let steer = this.kbSteer;
     if (Math.abs(padS) > Math.abs(steer)) steer = padS;
+    // volante na tela: volta ao centro sozinho ao soltar; curva leve para precisão perto do centro
+    if (this.wheelEl) {
+      if (!this.wheelHeld && this.wheelRot !== 0) { const back = 720 * dt; this.wheelRot = Math.abs(this.wheelRot) <= back ? 0 : this.wheelRot - Math.sign(this.wheelRot) * back; }
+      const R = s.wheelRange || 120, x = this.wheelRot / R;
+      this.wheelSteer = Math.sign(x) * Math.pow(Math.abs(x), 1.25);
+      if (this.wheelHeld || this.wheelRot !== 0) steer = this.wheelSteer;
+      if (this._wheelDrawn !== this.wheelRot) { this._wheelDrawn = this.wheelRot; this.wheelSvg.style.transform = `rotate(${this.wheelRot.toFixed(1)}deg)`; }
+    }
     if (this.tiltEnabled && this.lastDevice === 'touch' && kbTarget === 0) steer = this.tiltSteer;
     st.steer = clamp(steer, -1, 1);
     st.throttle = Math.max(this.held('throttle') ? 1 : 0, padT, this.touch.throttle);

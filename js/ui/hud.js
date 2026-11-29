@@ -158,6 +158,11 @@ export class HUD {
     g.restore();
   }
 
+  modeFlash(on) {
+    const el = $('h-mode'); if (!el) return;
+    el.classList.remove('flash', 'flash-off'); void el.offsetWidth; el.classList.add(on ? 'flash' : 'flash-off');
+  }
+
   updateMode(v) {
     const m = v.rt.mode, st = v.mode, el = $('h-mode');
     if (!el) return;
