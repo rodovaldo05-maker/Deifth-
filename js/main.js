@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -437,7 +437,7 @@ class App {
     this.chase.inited = false;
     this.post.setScene(this.raceScene, this.camera);
     this.hud.setTrack(this.track); this.hud.show(true);
-    this.audio.startCar(o.car);
+    this.audio.startCar(o.car, this.session.player.v.rt); // perfil sonoro segue o runtime (turbo só soa se instalado)
     const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
     $('#touch').classList.toggle('hidden', !touch);
     document.body.classList.add('in-race');
@@ -561,7 +561,7 @@ class App {
         case 'finish': hud.alert(S.mode === 'race' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = 2.5; break;
         case 'wall': case 'carhit':
           this.fx.sparksAt(e.x, e.y, e.z, 0, 0, Math.min(40, (e.impulse / 400) | 0));
-          if (e.player) { this.chase.addShake(Math.min(1, e.impulse / 15000)); if (e.t === 'carhit') A.thump(Math.min(1, e.impulse / 15000)); if (this.settings.vibration && navigator.vibrate && e.impulse > 5000) navigator.vibrate(30); }
+          if (e.player) { this.chase.addShake(Math.min(1, e.impulse / 15000)); if (e.t === 'carhit') A.impact(e.impulse); if (this.settings.vibration && navigator.vibrate && e.impulse > 5000) navigator.vibrate(30); }
           break;
         case 'drift': {
           const d = e.e;
@@ -686,7 +686,7 @@ class App {
       const right = dx * -pv.right.x + dz * -pv.right.z;
       rival = { veh: near.v, dist: nd, closing, pan: right / d };
     }
-    if (running) this.audio.updateCar(pv, rival);
+    if (running) this.audio.updateCar(pv, rival, { view: this.chase.mode === 4 ? 'interior' : 'exterior', tunnel: S.player.proj.i >= 0 && !!S.track.inZone(S.player.proj.i, 'tunnel'), wet: S.track.wet });
     const ft = this.frameTimes;
     const fps = this.settings.showFps ? `${Math.round(1000 / (ft.reduce((a, b) => a + b, 0) / ft.length))} FPS · p95 ${p95(ft).toFixed(1)} ms · ${this.renderer.info.render.calls} draws` : '';
     this.hud.update(dt, S, fps);
@@ -728,12 +728,13 @@ class App {
       B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">A física roda em passo fixo independente do FPS; a mudança de frequência vale a partir da próxima prova.</p>');
     } else if (tab === 'audio') {
       h('Volumes');
-      for (const [k, n] of [['master', 'Geral'], ['engine', 'Motor'], ['fx', 'Efeitos (pneus, vento, impactos)'], ['music', 'Música'], ['ui', 'Interface']]) rng(n, 0, 1, 0.05, () => s.volume[k], (v) => (s.volume[k] = v));
+      for (const [k, n] of [['master', 'Geral'], ['engine', 'Motor'], ['fx', 'Efeitos (pneus, freios, impactos, nitro)'], ['ambient', 'Ambiente (vento, chuva)'], ['music', 'Música'], ['ui', 'Interface']]) rng(n, 0, 1, 0.05, () => s.volume[k] ?? 0.6, (v) => (s.volume[k] = v));
+      tog('Reduzir graves e estrondos', () => !!s.reduceBass, (v) => (s.reduceBass = v), 'Atenua trovões, rosnados e impactos graves (bom para fones e alto-falantes pequenos).');
       h('Trilha sonora');
       tog('Tocar música', () => s.musicOn !== false, (v) => (s.musicOn = v));
       const cur = this.audio.currentTrack;
       B.insertAdjacentHTML('beforeend', `<div class="toggle"><span>Tocando agora: <b>${cur ? esc(cur.title) : '—'}</b></span><button class="btn" id="s-next">Próxima faixa</button></div>
-        <p class="muted" style="font-size:12px">${PLAYLIST.length} faixas em ordem aleatória: ${PLAYLIST.map((p) => esc(p.title)).join(' · ')}. Efeitos do motor são sintetizados em tempo real (camadas por RPM e carga).</p>`);
+        <p class="muted" style="font-size:12px">${PLAYLIST.length} faixas em ordem aleatória: ${PLAYLIST.map((p) => esc(p.title)).join(' · ')}. Motores sintetizados em tempo real por perfil de cada carro (harmônicos de combustão, timbres por rotação, carga/desaceleração, sobrealimentação instalada); TEMPEST com trovões e relâmpagos, DESORDEM com rosnado e uivo. Não há gravações no projeto.</p>`);
       $('#s-next').addEventListener('click', () => { this.unlockAudio(); this.audio.nextTrack(); setTimeout(() => this.renderSettings('audio'), 400); });
     } else if (tab === 'cam') {
       rng('Ajuste de FOV', -10, 15, 1, () => s.fovOffset, (v) => (s.fovOffset = v), '°');
@@ -750,6 +751,7 @@ class App {
       B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">Profissional: o drift depende de você (freio de mão, acelerador e contraesterço); a assistência só ajuda um pouco no contraesterço. Arcade/Iniciante: o freio de mão inicia a rotação (também em AWD/FWD), o ângulo é mantido sozinho (~30°; direção para dentro da curva abre até ~40°, contraesterço fecha) e tirar o pé alinha o carro. Inclui proteção anti-capotamento.</p>');
       sel('Nitro', [['toggle', 'Tocar para ligar/desligar'], ['hold', 'Segurar o botão']], () => s.nitroMode || 'toggle', (v) => (s.nitroMode = v));
       tog('Modos das fabricantes', () => s.brandModes !== false, (v) => (s.brandModes = v), 'Tecla M / botão MODO / L3. Cada marca tem um modo próprio (ex.: Street Boost, Drift Master, Thunder Overdrive) com duração, recarga e limite térmico. Desligado vale para você e para a IA.');
+      tog('Proteção estrutural do Overdrive (Estrondo Imperial)', () => s.overdriveArmor !== false, (v) => (s.overdriveArmor = v), 'Regra de jogo: enquanto ativo, o dano acumula até 15 % mais devagar. Não altera o impulso das batidas.');
       sel('Controle de estabilidade', [[0, 'Desligado'], [1, 'Profissional'], [2, 'Arcade'], [3, 'Iniciante']], () => a.stability, (v) => (a.stability = +v));
       tog('Redução do esterço com a velocidade', () => a.steerAssist > 0, (v) => (a.steerAssist = v ? 1 : 0));
       h('Sandbox');

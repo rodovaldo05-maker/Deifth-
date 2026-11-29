@@ -13,6 +13,7 @@ import { migrate, SAVE_VERSION } from '../js/game/save.js';
 import { TECHNOLOGIES, BRAND_DNA, VEHICLE_DNA } from '../js/data/dna.js';
 import { BRANDS } from '../js/data/brands.js';
 import { createHash } from 'node:crypto';
+import { audioProfileFor } from '../js/data/audioProfiles.js';
 import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
@@ -216,10 +217,11 @@ for (const car of CARS) {
   t(`${car.id}: modo ${buildRuntime(car, newBuildConfig(car)).mode.name} disponível com o equipamento original`, () => {
     const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && !m.unavailable, m.unavailable);
     // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
-    const des = car.brand === 'desordem';
-    ok(m.duration >= 3 && m.duration <= (des ? 12 : 8) && m.recovery >= 15 && m.recovery <= (des ? 45 : 35), 'faixas do guia');
-    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.2 : 0.12), 'torque');
-    if (des) ok(m.fx.cap > 0 && m.nitroMin > 0 && m.nitroCost > 0, 'DESORDEM: limite de torque e reserva de nitro');
+    // fichas exclusivas DESORDEM e TEMPEST: até 15 s / 45 s / +30 %, sempre com limite de torque e reserva de nitro
+    const des = car.brand === 'desordem' || car.brand === 'tempest';
+    ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 45 : 35), 'faixas do guia');
+    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.3 : 0.12), 'torque');
+    if (des) ok(m.fx.cap > 0 && m.fx.tq <= m.fx.cap + 1e-9 && m.nitroMin > 0 && m.nitroCost > 0, 'limite de torque e reserva de nitro');
   });
 }
 t('requisitos físicos: Drift Master exige tração traseira; Street Boost exige turbo', () => {
@@ -236,8 +238,8 @@ t('modo não acionado = física idêntica a modos desligados (sem bônus escondi
 // cenários em que o equipamento pode render (o modo não cria aderência: limitado por tração dá ganho ≈ 0)
 for (const [id, v0, gear, lo, hi, why] of [
   ['atlas_mille', 60, 0, 0.02, 0.15, 'turbo +25 % de pressão'], ['grandal_ss6', 60, 4, 0.04, 0.15, 'retomada em 4ª'],
-  ['tempest_trovoada', 180, 0, 0.02, 0.15, 'alta rotação'], ['tempest_estrondo', 60, 0, 0.01, 0.12, 'mapa sustentado'],
-  ['tempest_exorcista', 140, 0, 0.0, 0.12, 'limitado por tração até ~140 km/h'],
+  ['tempest_trovoada', 220, 0, 0.05, 0.33, 'Ruptura Celestial ≤ 30 %'], ['tempest_estrondo', 120, 0, 0.03, 0.18, 'Estrondo Imperial ≤ 15 %'],
+  ['tempest_exorcista', 160, 0, 0.03, 0.23, 'Domínio da Tempestade ≤ 20 %'],
 ]) {
   t(`${id}: ganho com o modo ${(lo * 100).toFixed(0)}–${(hi * 100).toFixed(0)} % (${why}, ${v0} km/h)`, () => {
     const off = modeRun(id, false, v0, 3, true, gear), on = modeRun(id, true, v0, 3, true, gear);
@@ -270,16 +272,16 @@ t('máquina de estados: pronto → ativo (duração) → recuperação → pront
 });
 t('bloqueio por temperatura e por dano; reposicionar encerra o modo', () => {
   const { v } = modeRun('tempest_exorcista', true, 30, 0.01);
-  v.mode.heat = 0.99; for (let i = 0; i < 30; i++) v.step(DTm);
+  v.mode.heat = 1.0; for (let i = 0; i < 30; i++) v.step(DTm);
   ok(v.mode.state === 'blocked' && v.modeFx.tq === undefined, v.mode.state);
   v.mode.heat = 0.3; v.step(DTm); ok(v.mode.state === 'recovery');
   const r = modeRun('kaze_sora', true, 30, 0.01).v; r.damage = 0.7; r.step(DTm); ok(r.mode.state === 'blocked' && /dano/.test(r.mode.reason));
   const q = modeRun('grandal_ss6', true, 30, 0.01).v; q.reset(0, 1, 0, 0); ok(q.mode.state === 'recovery');
 });
-t('TEMPEST protegida: dados dos 3 modelos e arquivos da marca inalterados (hash)', () => {
+t('TEMPEST: arte protegida — modelos (bloco model) e arquivos da marca inalterados (hash); física segue a ficha', () => {
   const T = CARS.filter((c) => c.brand === 'tempest');
   ok(T.length === 3);
-  ok(createHash('sha256').update(JSON.stringify(T)).digest('hex') === '8f2a40f1faf3ebdff268038307d64cc1444760d19abc59593f1eca96201f9d94', 'cars.js (tempest) mudou');
+  ok(createHash('sha256').update(JSON.stringify(T.map((c) => c.model))).digest('hex') === 'ad3e8aaefe3b9b40b98fc2ff67039f26c5d6349675725ddbe66d21d6fae0b2ff', 'modelo visual TEMPEST mudou');
   const H = { 'assets/brands/tempest/symbol.webp': '6a0a90706c4093fdc52ea4e41ab71de9d1a69ce56e9bff930c461820829c497d', 'assets/brands/tempest/kirin_decal.webp': 'b28ff886e62724efc29f4b70a49f943716602e070e440c04fc7145dc0f0c15a9' };
   for (const [f, h] of Object.entries(H)) ok(createHash('sha256').update(readFileSync(new URL('../' + f, import.meta.url))).digest('hex') === h, f);
 });
@@ -323,6 +325,34 @@ t('DESORDEM: Apocalipse e Caçador com marca, símbolo, decalque e kits de compo
     ok(buildRuntime(CAR_BY_ID.desordem_apocalipse, newBuildConfig(CAR_BY_ID.desordem_apocalipse)).armor === 0.6 && buildRuntime(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).armor === 1);
   });
 }
+// ---- TEMPEST (ficha de identidade sonora) e perfis de áudio ----
+t('TEMPEST: Overdrives da ficha — Exorcista 12 s/+20 %/40 s, Estrondo 15 s/+15 %/45 s, Trovoada 8 s/+30 %/40 s', () => {
+  const m = (id) => buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id])).mode;
+  const e = m('tempest_exorcista'), s2 = m('tempest_estrondo'), tr = m('tempest_trovoada');
+  ok(e.id === 'storm_dominion' && e.duration === 12 && e.recovery === 40 && e.fx.cap === 0.2);
+  ok(s2.id === 'imperial_thunder' && s2.duration === 15 && s2.recovery === 45 && s2.fx.cap === 0.15 && s2.fx.tq <= 0.12 && s2.fx.armorMul === 0.85);
+  ok(tr.id === 'celestial_rupture' && tr.duration === 8 && tr.recovery === 40 && tr.fx.cap === 0.3 && tr.fx.cdMul === 0.88);
+});
+t('TEMPEST: vocações — Trovoada mais rápida em reta; Estrondo mais pesado e resistente; Exorcista com tração integral', () => {
+  const T = (id) => buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id]));
+  ok(M.tempest_trovoada.top > M.tempest_exorcista.top && M.tempest_trovoada.top > M.tempest_estrondo.top);
+  ok(T('tempest_estrondo').armor < T('tempest_exorcista').armor && T('tempest_exorcista').armor < T('tempest_trovoada').armor);
+  ok(T('tempest_exorcista').drive === 'AWD' && T('tempest_estrondo').drive === 'AWD' && T('tempest_trovoada').drive === 'RWD');
+});
+t('áudio: todo carro tem perfil; frequência de ignição física (pitch 1); turbo/compressor só soam se instalados', () => {
+  for (const c of CARS) { const p = audioProfileFor(c, buildRuntime(c, newBuildConfig(c))); ok(p.cyl > 0 && p.timbre.low.length > 32 && p.pitch === 1 && p.ref.high > p.ref.idle, c.id); }
+  ok(audioProfileFor(CAR_BY_ID.tempest_trovoada, buildRuntime(CAR_BY_ID.tempest_trovoada, newBuildConfig(CAR_BY_ID.tempest_trovoada))).induction === 'na', 'Trovoada aspirado sem assobio');
+  const g = CAR_BY_ID.grandal_ss6, cfg = newBuildConfig(g);
+  ok(audioProfileFor(g, buildRuntime(g, cfg)).induction === 'na');
+  cfg.upgrades.turbo = 2; ok(audioProfileFor(g, buildRuntime(g, cfg)).induction === 'turbo', 'turbo instalado passa a soar');
+  ok(audioProfileFor(CAR_BY_ID.desordem_apocalipse, null).induction === 'sc');
+});
+t('áudio: assinaturas — TEMPEST trovão (seco/longo/relâmpago), DESORDEM lobo (Apocalipse/Caçador); demais sem assinatura', () => {
+  const sig = (id) => audioProfileFor(CAR_BY_ID[id], null).signature;
+  ok(sig('tempest_exorcista').timbre === 'dry' && sig('tempest_estrondo').timbre === 'long' && sig('tempest_trovoada').timbre === 'lightning');
+  ok(sig('desordem_apocalipse').type === 'wolf' && sig('desordem_cacador').timbre === 'cacador');
+  ok(!sig('atlas_mille') && !sig('kaze_sora'));
+});
 t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
   const s = migrate({ version: 4, settings: { keys: { throttle: ['KeyW'] } }, owned: { atlas_mille: {} }, selected: 'atlas_mille' });
   ok(s.version === SAVE_VERSION && s.settings.brandModes === true && s.settings.keys.mode[0] === 'KeyM');

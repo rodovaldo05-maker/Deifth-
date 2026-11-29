@@ -574,7 +574,8 @@ export class Vehicle {
       this.wingAngle += clamp(tgt - this.wingAngle, -aero.wingRate * dt, aero.wingRate * dt);
     }
     const wingDelta = aero.active ? (this.wingAngle - aero.wingBase) : 0;
-    const clMul = this.modeFx.clMul || 1, cdMul = this.modeFx.cdMul || 1;
+    const fxa = this.modeFx, safe = !fxa.cdSafe || (Math.abs(this.steerFiltered) < 0.12 && this.brk < 0.05 && Math.abs(this.beta) < 0.06);
+    const clMul = fxa.clMul || 1, cdMul = safe ? 1 + ((fxa.cdMul || 1) - 1) * this.modeRamp : 1;
     const ClAr = (aero.ClAr + (aero.active ? wingDelta * aero.wingClPerDeg : 0)) * clMul;
     const CdA = (aero.CdA + (aero.active ? Math.abs(wingDelta) * aero.wingCdPerDeg : 0)) * cdMul;
     // efeito solo: perde eficiência muito perto do chão ou com o carro inclinado/de lado
@@ -766,7 +767,7 @@ export class Vehicle {
     }
     if (wallHit > 300) {
       this.events.push({ type: 'wall', impulse: wallHit, x: hitX, y: hitY, z: hitZ });
-      this.damage = Math.min(1, this.damage + wallHit / 3.0e5 * (this.rt.armor ?? 1));
+      this.damage = Math.min(1, this.damage + wallHit / 3.0e5 * (this.rt.armor ?? 1) * (this.modeFx.armorMul && this.overdriveArmor !== false ? this.modeFx.armorMul : 1));
     }
   }
 

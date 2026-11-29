@@ -41,7 +41,7 @@ export class RaceSession {
       const v = new Vehicle(rt, tr);
       const slot = tr.gridSlot(k);
       v.reset(slot.x, slot.y + rt.cgHeight + 0.05, slot.z, slot.heading);
-      v.modesEnabled = this.settings.brandModes !== false; v.initMode(); // mesmas regras para jogador e IA
+      v.modesEnabled = this.settings.brandModes !== false; v.overdriveArmor = this.settings.overdriveArmor !== false; v.initMode(); // mesmas regras para jogador e IA
       if (isPlayer) Object.assign(v.assists, this.settings.assists);
       else v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 0, stability: 1 };
       const model = buildCarModel(carDef, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero | 0 });

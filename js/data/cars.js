@@ -299,20 +299,21 @@ export const CARS = [
   // ================= TEMPEST (18ª fabricante — referências do autor) =================
   {
     id: 'tempest_trovoada', brand: 'tempest',
+    armor: 1.15, // Storm Armor (fator de acúmulo de dano)
     electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
     name: 'Trovoada', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Hipercupê',
-    project: 'Trovão de Doze Bocas', price: 1600000,
+    project: 'Velocidade do Relâmpago', price: 2950000, rarity: 'Lendária',
     blurb: 'Cupê de capô longo e cabine recuada, seis faróis redondos e V12 aspirado preparado. Grito agudo no corte, tração traseira brutal.',
     dims: { length: 4.75, width: 2.02, height: 1.25, wheelbase: 2.85, trackF: 1.70, trackR: 1.66, ohF: 1.0, clearance: 0.11 },
-    mass: 1550, weightFront: 0.47, cgHeight: 0.45,
+    mass: 1550, weightFront: 0.48, cgHeight: 0.45,
     wheelF: { R: 0.345, width: 0.275 }, wheelR: { R: 0.36, width: 0.335 }, tire: 'semislick',
     engine: {
-      layout: 'V12 6.5 aspirado', cyl: 12, idle: 1000, redline: 9000, limiter: 9300, inertia: 0.2, friction: 85,
-      torque: [[1000, 520], [2500, 700], [4000, 860], [5500, 940], [6500, 950], [7500, 920], [8500, 870], [9300, 800]],
+      layout: 'Thunder Sovereign V12 8.0 aspirado', cyl: 12, idle: 1000, redline: 9700, limiter: 10000, inertia: 0.19, friction: 85,
+      torque: [[1000, 520], [2500, 700], [4000, 850], [5500, 930], [6500, 950], [7500, 935], [8500, 880], [9000, 820], [9500, 770], [10000, 700]],
       turbo: null,
       sound: { base: 1.12, grit: 0.55, sub: 0.4, filter: 1.4 },
     },
-    gearbox: { ratios: [3.6, 2.6, 1.95, 1.55, 1.26, 1.04, 0.86, 0.72], final: 4.67, reverse: 3.2, eff: 0.88, shiftTime: 0.09, type: 'DCT 8' },
+    gearbox: { ratios: [3.2, 2.35, 1.82, 1.48, 1.25, 1.08, 0.95, 0.85], final: 3.85, reverse: 3.2, eff: 0.9, shiftTime: 0.07, type: 'Sequencial 8 (Lightning Shift)' },
     drive: 'RWD', diff: { type: 'lsd', preload: 180, lock: 0.5 },
     brakes: { maxTorque: 12500, bias: 0.6, handbrake: 2000, thermalMass: 19000, fadeTemp: 900, cooling: 1.5 },
     susp: {
@@ -322,8 +323,10 @@ export const CARS = [
       rollCenterF: 0.05, rollCenterR: 0.08, motionRatioF: 0.65, motionRatioR: 0.7,
     },
     steer: { maxAngle: 33, ackermann: 0.5, rate: 3.6, returnRate: 5.8, highSpeedFrac: 0.22, refSpeed: 58 },
-    aero: { Cd: 0.36, A: 2.05, ClAf: 0.3, ClAr: 0.5, groundEffect: 0.5 },
-    nitro: { power: 120000, duration: 5 },
+    // Lightning Wings: asa ativa (arrasto e apoio sobem em alta; freio aerodinâmico). Cd base 0,30.
+    aero: { Cd: 0.3, A: 2.05, ClAf: 0.3, ClAr: 0.42, groundEffect: 0.5,
+      active: true, wingBase: 4, wingHigh: 14, wingLow: 4, wingBrake: 42, wingRate: 70, activeSpeed: 50, wingClPerDeg: 0.025, wingCdPerDeg: 0.03, drs: false },
+    nitro: { power: 150000, duration: 3.8 }, // intenso e curto
     model: {
       style: 'tempest', livery: 'trovoada',
       profile: [
@@ -351,20 +354,21 @@ export const CARS = [
   },
   {
     id: 'tempest_estrondo', brand: 'tempest',
+    armor: 0.55, // Storm Armor (fator de acúmulo de dano)
     electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
     name: 'Estrondo', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Sedã de luxo',
-    project: 'Fúria Imponente', price: 1100000,
+    project: 'Peso do Trovão', price: 2400000, rarity: 'Lendária',
     blurb: 'Sedã de luxo de quatro portas, grade monumental e V12 biturbo com tração integral. Pesado, estável e incansável.',
     dims: { length: 5.5, width: 2.05, height: 1.55, wheelbase: 3.3, trackF: 1.68, trackR: 1.7, ohF: 0.95, clearance: 0.15 },
-    mass: 2450, weightFront: 0.51, cgHeight: 0.56,
+    mass: 2450, weightFront: 0.53, cgHeight: 0.56,
     wheelF: { R: 0.375, width: 0.285 }, wheelR: { R: 0.375, width: 0.315 }, tire: 'sport',
     engine: {
-      layout: 'V12 6.8 biturbo', cyl: 12, idle: 700, redline: 6800, limiter: 7000, inertia: 0.32, friction: 110,
-      torque: [[700, 500], [2000, 700], [3000, 800], [4000, 810], [5000, 760], [6000, 650], [6800, 580], [7100, 520]],
+      layout: 'Thunder Titan V12 9.0 biturbo', cyl: 12, idle: 650, redline: 6900, limiter: 7200, inertia: 0.34, friction: 115,
+      torque: [[650, 520], [2000, 760], [3000, 812], [4000, 812], [5000, 770], [6000, 660], [6500, 608], [7000, 560], [7200, 540]],
       turbo: { maxBoost: 1.2, gain: 0.5, spoolStart: 1600, spoolFull: 3000, lagRate: 3.2 },
       sound: { base: 0.7, grit: 0.25, sub: 0.75, filter: 0.62 },
     },
-    gearbox: { ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1.0, 0.84, 0.67], final: 4.86, reverse: 3.4, eff: 0.87, shiftTime: 0.16, type: 'Automático 8' },
+    gearbox: { ratios: [4.7, 3.13, 2.1, 1.67, 1.28, 1.0, 0.84, 0.67, 0.56], final: 3.45, reverse: 3.4, eff: 0.88, shiftTime: 0.15, type: 'Automática esportiva 9' },
     drive: 'AWD', awdFront: 0.4, diff: { type: 'lsd', preload: 120, lock: 0.35 },
     brakes: { maxTorque: 18000, bias: 0.62, handbrake: 2400, thermalMass: 30000, fadeTemp: 980, cooling: 1.7 },
     susp: {
@@ -374,8 +378,9 @@ export const CARS = [
       rollCenterF: 0.08, rollCenterR: 0.12, motionRatioF: 0.75, motionRatioR: 0.75,
     },
     steer: { maxAngle: 34, ackermann: 0.6, rate: 3.0, returnRate: 4.8, highSpeedFrac: 0.25, refSpeed: 50 },
-    aero: { Cd: 0.33, A: 2.6, ClAf: 0.05, ClAr: 0.12 },
-    nitro: { power: 110000, duration: 5 },
+    aero: { Cd: 0.36, A: 2.6, ClAf: 0.05, ClAr: 0.12 },
+    nitro: { power: 100000, duration: 8 }, // prolongado
+    speedLimit: 83.4, // limitador eletrônico de 300 km/h (sem ele o arrasto permitiria ~360 km/h)
     model: {
       style: 'tempest', livery: 'estrondo',
       profile: [
@@ -403,21 +408,22 @@ export const CARS = [
   },
   {
     id: 'tempest_exorcista', brand: 'tempest',
+    armor: 0.75, // Storm Armor (fator de acúmulo de dano)
     electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
     name: 'Exorcista', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Muscle blindado',
-    project: 'Blindado de Rua', price: 1300000,
+    project: 'Domínio da Tempestade', price: 2750000, rarity: 'Lendária',
     blurb: 'Cupê largo e baixo com placas metálicas rebitadas e V8 com compressor. Arrancada brutal e estrutura reforçada — sem armas.',
     dims: { length: 4.85, width: 2.08, height: 1.3, wheelbase: 2.85, trackF: 1.72, trackR: 1.7, ohF: 1.0, clearance: 0.12 },
-    mass: 1850, weightFront: 0.53, cgHeight: 0.48,
+    mass: 1850, weightFront: 0.51, cgHeight: 0.48,
     wheelF: { R: 0.35, width: 0.285 }, wheelR: { R: 0.365, width: 0.345 }, tire: 'semislick',
     engine: {
-      layout: 'V8 6.2 com compressor', cyl: 8, idle: 850, redline: 6900, limiter: 7200, inertia: 0.22, friction: 80,
-      torque: [[850, 520], [2000, 640], [3000, 720], [4000, 745], [5000, 740], [6000, 700], [6800, 650], [7200, 600]],
+      layout: 'Thunder Destroyer V8 8.8 com compressor', cyl: 8, idle: 850, redline: 7900, limiter: 8200, inertia: 0.23, friction: 84,
+      torque: [[850, 560], [2000, 680], [3000, 735], [4000, 747], [5000, 740], [6000, 700], [7000, 652], [7600, 600], [8200, 556]],
       turbo: { maxBoost: 0.9, gain: 0.6, spoolStart: 900, spoolFull: 3000, lagRate: 12 },
       sound: { base: 0.82, grit: 0.8, sub: 0.6, filter: 1.0 },
     },
-    gearbox: { ratios: [4.0, 2.8, 2.1, 1.6, 1.3, 1.03, 0.84, 0.68], final: 4.29, reverse: 3.4, eff: 0.88, shiftTime: 0.14, type: 'Automático 8' },
-    drive: 'RWD', diff: { type: 'lsd', preload: 160, lock: 0.55 },
+    gearbox: { ratios: [3.6, 2.48, 1.85, 1.48, 1.2, 1.0, 0.85, 0.72], final: 3.73, reverse: 3.4, eff: 0.88, shiftTime: 0.08, type: 'Sequencial 8' },
+    drive: 'AWD', awdFront: 0.3, diff: { type: 'lsd', preload: 150, lock: 0.5 }, // AWD adaptativa (revisão de projeto) — Thunder Grip
     brakes: { maxTorque: 14500, bias: 0.62, handbrake: 2200, thermalMass: 26000, fadeTemp: 950, cooling: 1.5 },
     susp: {
       typeF: 'Duplo A', typeR: 'Multilink', freqF: 2.3, freqR: 2.5, zetaBump: 0.52, zetaReb: 0.82,
@@ -426,7 +432,9 @@ export const CARS = [
       rollCenterF: 0.06, rollCenterR: 0.1, motionRatioF: 0.7, motionRatioR: 0.75,
     },
     steer: { maxAngle: 34, ackermann: 0.45, rate: 3.4, returnRate: 5.4, highSpeedFrac: 0.24, refSpeed: 55 },
-    aero: { Cd: 0.4, A: 2.15, ClAf: 0.18, ClAr: 0.38 },
+    // Cd base 0,39 da ficha + placas, ganchos e aerofólio robusto: Cd efetivo calibrado para a meta de 0–300 (~22 s)
+    aero: { Cd: 0.5, A: 2.3, ClAf: 0.22, ClAr: 0.42 },
+    speedLimit: 93.1, // limitador eletrônico de 335 km/h
     nitro: { power: 120000, duration: 5 },
     model: {
       style: 'tempest', livery: 'exorcista',

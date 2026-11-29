@@ -169,14 +169,14 @@ export const BRAND_DNA = {
     weakness: 'Consumo e calor elevados, desgaste de pneus, piso molhado difícil, manutenção cara e tendência ao sobresterço.',
   },
   tempest: {
-    tech: 'Thunder Core', mode: 'thunder_overdrive', division: 'Tempest Thunder Works',
-    philosophy: 'Tempestade elétrica: potência extrema com estrutura reforçada.',
-    visual: 'Kirin elétrico, emblema T; preto, branco, azul elétrico, prata e dourado.',
-    engines: 'V12 aspirado, V12 biturbo ou V8 com compressor', passive: 'Storm Armor: reforço estrutural com custo de massa.',
-    adaptive: 'Storm Suspension e controle de torque conforme o equipamento.',
-    nitro: { color: '#087bff', style: 'Relâmpagos azuis estilizados, impulso extremo' },
-    audio: 'Ronco estrondoso; escapamento e sobrealimentação específicos de cada modelo.',
-    strengths: ['Potência', 'Durabilidade'], weakness: 'Consumo, calor, desgaste e peso conforme o modelo.',
+    tech: 'Thunder Core', mode: 'storm_dominion', division: 'Tempest Thunder Works',
+    philosophy: 'Tempestade elétrica com vocações distintas: Exorcista domina controle e equilíbrio, Estrondo domina resistência e peso, Trovoada domina velocidade e explosão.',
+    visual: 'Kirin dos relâmpagos e emblema T; azul elétrico #087BFF, preto #090D14, branco #F3F6FA, titânio #BFC9D5 e dourado #C9A34E.',
+    engines: 'Thunder Core: Destroyer V8 8.8 SC, Titan V12 9.0 biturbo, Sovereign V12 8.0 aspirado', passive: 'Storm Armor: Combat (Exorcista), Fortress (Estrondo) e Light (Trovoada).',
+    adaptive: 'Storm Balance / Royal Suspension / Lightning Wings conforme o modelo.',
+    nitro: { color: '#087bff', style: 'Descarga elétrica crescente' },
+    audio: 'Thunder Engine: trovões e relâmpagos com timbre próprio por modelo (sintetizado).',
+    strengths: ['Potência', 'Vocações claras por modelo'], weakness: 'Consumo, calor e custo; cada modelo cede em alguma área.',
   },
 };
 
@@ -219,15 +219,15 @@ export const TECHNOLOGIES = {
     fx: { tq: 0.15, lo: 0, hi: 1.05, cap: 0.15 }, rampIn: 2.5, rampOut: 1.0, nitroMin: 0.3, nitroCost: 0.03, fov: 4, flames: 'abyss' },
   hunter_instinct: { brand: 'desordem', name: 'Instinto do Caçador', icon: 'turbo', desc: 'Compressor até +15 % de pressão e mapa agressivo: até +20 % de potência, resposta 25 % mais rápida; consome nitro e gera calor.', duration: 8, recovery: 35, heat: 0.1, requires: req.turbo,
     fx: { tq: 0.14, lo: 0, hi: 1.05, boostMul: 1.15, lagMul: 1.25, cap: 0.2 }, rampIn: 0.8, rampOut: 0.6, nitroMin: 0.35, nitroCost: 0.06, fov: 6, flames: 'hunter' },
-  thunder_overdrive: {
-    brand: 'tempest', name: 'Thunder Overdrive', icon: 'nitro', desc: 'Potência temporária com limite térmico; o mapa muda conforme o modelo.', duration: 6, recovery: 30, heat: 0.14, requires: req.none, fx: { tq: 0.08, lo: 0.5, hi: 1.05 },
-    variants: {
-      speed: { label: 'orientado à velocidade', duration: 6, recovery: 30, heat: 0.14, fx: { tq: 0.08, lo: 0.5, hi: 1.05 } },
-      sustained: { label: 'sustentado', duration: 8, recovery: 25, heat: 0.08, fx: { tq: 0.05, lo: 0, hi: 1.05 } },
-      launch: { label: 'de arrancada', duration: 4, recovery: 20, heat: 0.2, fx: { tq: 0.1, lo: 0, hi: 0.8 } },
-    },
-  },
+  // TEMPEST (ficha de identidade sonora): três Overdrives distintos; consomem nitro, têm recarga, bloqueio térmico e limite de torque
+  storm_dominion: { brand: 'tempest', name: 'Domínio da Tempestade', icon: 'diff', desc: 'Até +20 % de potência com entrada progressiva, autoblocante e vetorização mais ativos (Storm Balance).', duration: 12, recovery: 40, heat: 0.07, requires: req.none,
+    fx: { tq: 0.2, lo: 0, hi: 1.05, cap: 0.2, lockAdd: 0.15 }, rampIn: 1.5, rampOut: 0.8, nitroMin: 0.3, nitroCost: 0.03, fov: 4, flames: 'thunderDry' },
+  imperial_thunder: { brand: 'tempest', name: 'Estrondo Imperial', icon: 'turbo', desc: 'Até +15 % de potência (torque adicional máx. 12 %) por 15 s; proteção estrutural extra de até 15 % (regra de jogo configurável).', duration: 15, recovery: 45, heat: 0.05, requires: req.turbo,
+    fx: { tq: 0.12, lo: 0, hi: 1.05, boostMul: 1.05, cap: 0.15, armorMul: 0.85 }, rampIn: 2.0, rampOut: 1.2, nitroMin: 0.3, nitroCost: 0.02, fov: 3, flames: 'thunderLong' },
+  celestial_rupture: { brand: 'tempest', name: 'Ruptura Celestial', icon: 'nitro', desc: 'Até +30 % de potência por 8 s e até −12 % de arrasto em reta quando seguro; impulso intenso e curto.', duration: 8, recovery: 40, heat: 0.14, requires: req.none,
+    fx: { tq: 0.3, lo: 0, hi: 1.05, cap: 0.3, cdMul: 0.88, cdSafe: true }, rampIn: 0.6, rampOut: 0.5, nitroMin: 0.35, nitroCost: 0.06, fov: 6, flames: 'lightning' },
 };
+
 
 // ---------------------------------------------------------------- veículos do catálogo
 // chassis/armor = proposta de design documentada (não altera massa já calibrada: a massa do carro já inclui o reforço).
@@ -239,9 +239,9 @@ export const VEHICLE_DNA = {
   aurex_tempesta: { engineId: 'aurex_w16_80', chassisId: 'aurex_hyper', equipment: ['quadriturbo', 'asa_ativa'], mode: 'hyper_speed' },
   desordem_apocalipse: { engineId: 'abyss_fang_v8_mk1_90sc', chassisId: 'abyss_juggernaut', equipment: ['symbiote_armor_mk_i', 'brutal_torque', 'impact_guard', 'heavy_grip', 'abyss_wings', 'endurance_boost', 'autoblocante_mecanico', 'freios_carbono_ceramica'], mode: 'fury_abyss', armor: 'Symbiote Armor MK I (dano acumula a 60 %)' },
   desordem_cacador: { engineId: 'abyss_fang_v8_84sc', chassisId: 'abyss_predator_carbono_titanio', equipment: ['symbiote_armor', 'predator_wings', 'hunter_traction', 'apocalypse_overdrive', 'autoblocante_eletronico', 'aero_ativa', 'freios_carbono_ceramica'], mode: 'hunter_instinct', armor: 'Symbiote Armor (dano acumula a 80 %)' },
-  tempest_trovoada: { engineId: 'tempest_v12_65', chassisId: 'tempest_coupe', equipment: ['storm_armor_leve', 'suspensao_competicao'], mode: 'thunder_overdrive', variant: 'speed', armor: 'leve' },
-  tempest_estrondo: { engineId: 'tempest_v12_68tt', chassisId: 'tempest_sedan', equipment: ['storm_armor_reforcada', 'suspensao_adaptativa', 'biturbo'], mode: 'thunder_overdrive', variant: 'sustained', armor: 'reforçada' },
-  tempest_exorcista: { engineId: 'tempest_v8_62sc', chassisId: 'tempest_muscle', equipment: ['storm_armor_extrema', 'suspensao_reforcada', 'compressor'], mode: 'thunder_overdrive', variant: 'launch', armor: 'extrema' },
+  tempest_trovoada: { engineId: 'thunder_sovereign_v12_80', chassisId: 'tempest_coupe_carbono', equipment: ['lightning_surge', 'lightning_wings', 'storm_armor_light', 'lightning_shift', 'autoblocante_eletronico', 'freios_carbono_ceramica'], mode: 'celestial_rupture', armor: 'Storm Armor Light (dano a 115 %)' },
+  tempest_estrondo: { engineId: 'thunder_titan_v12_90tt', chassisId: 'tempest_sedan_fortress', equipment: ['storm_armor_fortress', 'royal_suspension', 'thunder_awd', 'storm_cooling', 'biturbo', 'limitador_300'], mode: 'imperial_thunder', armor: 'Storm Armor Fortress (dano a 55 %)' },
+  tempest_exorcista: { engineId: 'thunder_destroyer_v8_88sc', chassisId: 'tempest_muscle_carbono_titanio', equipment: ['storm_balance', 'war_suspension', 'storm_armor_combat', 'thunder_grip', 'awd_vetorizacao', 'compressor', 'limitador_335'], mode: 'storm_dominion', armor: 'Storm Armor Combat (dano a 75 %)' },
 };
 
 // modo resolvido para um runtime: { id, name, duration, recovery, heat, fx, variant } ou { id, unavailable: motivo }

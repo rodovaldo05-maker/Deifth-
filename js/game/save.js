@@ -9,10 +9,10 @@ const KEY = 'overdrive.save', BACKUP = 'overdrive.save.backup';
 export function defaultSettings() {
   return {
     quality: 'alto', bloom: true, motionBlur: true, shadows: true, resScale: 1, physicsHz: 120,
-    volume: { master: 0.8, engine: 0.8, fx: 0.8, music: 0.5, ui: 0.6 },
+    volume: { master: 0.8, engine: 0.8, fx: 0.8, ambient: 0.6, music: 0.5, ui: 0.6 }, reduceBass: false,
     fovOffset: 0, reduceMotion: false, shake: true,
     assists: { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 1, stability: 2 },
-    nitroMode: 'toggle', brandModes: true,
+    nitroMode: 'toggle', brandModes: true, overdriveArmor: true,
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), deadzone: 0.12, steerCurve: 1.4, padSens: 1, kbSteerRate: 6,
     touchMode: 'buttons', touchSteer: 'wheel', wheelRange: 120, touchScale: 1, touchOpacity: 0.6, leftHanded: false, vibration: true,
     hudScale: 1, hudMinimal: false, sandbox: false, showFps: false, lang: 'pt-BR',

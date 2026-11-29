@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<script type="importmap">{"imports":{"three":"../js/vendor/three/three.module.js"}}</script>
+<script type="module">
+// Bancada de áudio offline: varredura de RPM (carga plena) + desaceleração + troca + backfire, por carro.
+import { CARS } from '../js/data/cars.js';
+import { buildRuntime, newBuildConfig } from '../js/data/parts.js';
+import { AudioEngine } from '../js/game/audio.js';
+const SR = 22050, SECS = 7;
+const out = {};
+for (const car of CARS) {
+  const rt = buildRuntime(car, newBuildConfig(car));
+  const ctx = new OfflineAudioContext(2, SR * SECS, SR);
+  const A = new AudioEngine({ volume: { master: 0.8, engine: 0.8, fx: 0.8, ambient: 0.6, music: 0, ui: 0 } });
+  A.init(ctx); A.startCar(car, rt);
+  const e = rt.engine, v = { engine: { rpm: e.idle, throttle: 0, boost: 0, limiterT: 0 }, rt, wheels: [], slipAudio: 0, speed: 0, beta: 0, brk: 0, nitroActive: false, airTime: 0, events: [], modeRamp: 0, time: 0 };
+  const steps = SECS / 0.05;
+  for (let i = 1; i < steps; i++) {
+    const t = i * 0.05;
+    ctx.suspend(t).then(() => {
+      v.events = [];
+      if (t < 1.0) { v.engine.rpm = e.idle; v.engine.throttle = 0; }                                  // marcha lenta
+      else if (t < 4.0) { const k = (t - 1) / 3; v.engine.rpm = e.idle + (e.redline - e.idle) * k; v.engine.throttle = 1; v.engine.boost = e.turbo ? e.turbo.maxBoost * k : 0; v.speed = 60 * k; } // aceleração plena
+      else if (t < 4.3) { v.engine.rpm = e.redline; v.engine.limiterT = 0.05; }                       // corte
+      else { const k = (t - 4.3) / 2.7; v.engine.limiterT = 0; v.engine.rpm = e.redline - (e.redline - e.idle) * k; v.engine.throttle = 0; v.engine.boost = 0; v.speed = 60 * (1 - k); }
+      if (Math.abs(t - 2.5) < 0.026) v.events.push({ type: 'shift', gear: 3 });
+      if (Math.abs(t - 5.0) < 0.026) v.events.push({ type: 'backfire' }), v.events.push({ type: 'shift', gear: 2 });
+      A.updateCar(v, null, {});
+      ctx.resume();
+    });
+  }
+  const buf = await ctx.startRendering();
+  const d = buf.getChannelData(0);
+  let peak = 0, nan = 0, rms = 0; for (let i = 0; i < d.length; i++) { const x = d[i]; if (!isFinite(x)) nan++; else { peak = Math.max(peak, Math.abs(x)); rms += x * x; } }
+  rms = Math.sqrt(rms / d.length);
+  // frequência dominante (DFT 20–400 Hz) num trecho de marcha lenta estável (0.4–0.9 s)
+  const seg = d.slice(Math.floor(0.4 * SR), Math.floor(0.9 * SR));
+  let best = 0, bf = 0; for (let f = 15; f <= 400; f += 1) { let re = 0, im = 0; for (let i = 0; i < seg.length; i++) { const a = 2 * Math.PI * f * i / SR; re += seg[i] * Math.cos(a); im += seg[i] * Math.sin(a); } const m = re * re + im * im; if (m > best) { best = m; bf = f; } }
+  // WAV 16 bits mono
+  const pcm = new DataView(new ArrayBuffer(44 + d.length * 2)); const w = (o, s) => { for (let i = 0; i < s.length; i++) pcm.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); pcm.setUint32(4, 36 + d.length * 2, true); w(8, 'WAVEfmt '); pcm.setUint32(16, 16, true); pcm.setUint16(20, 1, true); pcm.setUint16(22, 1, true); pcm.setUint32(24, SR, true); pcm.setUint32(28, SR * 2, true); pcm.setUint16(32, 2, true); pcm.setUint16(34, 16, true); w(36, 'data'); pcm.setUint32(40, d.length * 2, true);
+  for (let i = 0; i < d.length; i++) pcm.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] || 0)) * 32767, true);
+  const u8 = new Uint8Array(pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); const b64 = btoa(bin);
+  out[car.id] = { peak: +peak.toFixed(3), rms: +rms.toFixed(4), nan, idleFire: +(car.engine.cyl * e.idle / 120).toFixed(1), domHz: bf, wav: b64 };
+}
+window.__audio = out; window.__done = true;
+</script></body></html>

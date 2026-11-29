@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 78 testes automatizados (física, suspensão, aero, pista, drift, saves)
+npm test           # 82 testes automatizados (física, suspensão, aero, pista, drift, saves)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -73,6 +73,10 @@ Estúdio escuro sem luminárias de teto (`js/render/showroom.js`): piso espelhad
 - **Caçador** (2ª geração, R$ 3,5 mi, Lendária): Abyss Fang V8 8.4 com compressor — 1253 cv / 1380 N·m medidos, 1580 kg, sequencial 8, aerofólio segmentado ativo (Predator Wings), rodas em garra, olhos predadores. Modo **Instinto do Caçador** (8 s, até +20 % com limite de torque, exige nitro).
 
 Medido: Apocalipse 377 km/h e 0–300 em 16,4 s; Caçador 402 km/h e 0–300 em 15,3 s. O 0–100 (4,4 s / 4,7 s) fica acima das metas da ficha (3,0 s / 2,7 s) porque os dois são de tração traseira e patinam — a aderência não foi inflada. Detalhes, testes e pendências em [`docs/DESORDEM_relatorio.md`](docs/DESORDEM_relatorio.md).
+
+## Identidade sonora
+
+Áudio **100 % sintetizado** (Web Audio) com perfis por carro em `js/data/audioProfiles.js`: harmônicos de combustão (ignição = cilindros·RPM/120), três timbres por rotação com crossfade equal-power, carga × desaceleração, turbo/compressor só quando instalados, transientes, TEMPEST com trovões e relâmpagos (seco / longo / relâmpago) e DESORDEM com rosnado e uivo. Bancada offline em `dev/audiotest.html`. Relatório da TEMPEST rebalanceada e do áudio: [`docs/TEMPEST_AUDIO_relatorio.md`](docs/TEMPEST_AUDIO_relatorio.md).
 
 ## DNA das fabricantes e modos de desempenho
 
