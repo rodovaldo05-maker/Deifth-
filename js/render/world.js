@@ -2,14 +2,16 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { rng } from '../physics/math.js';
+import { buildNature, buildSky, runoffTexture } from './nature.js';
 
 const SECTOR = 60; // amostras por setor (~120 m)
 
-function asphaltTextures() {
+function asphaltTextures(theme = 'city') {
+  const P = { city: ['#26282c', 40, '#8a8a8a'], desert: ['#45403b', 0, '#b8b8b8'], forest: ['#303236', 0, '#a4a4a4'] }[theme] || ['#26282c', 40, '#8a8a8a'];
   const S = 1024;
   const c = TX.canvas(S, S), g = c.getContext('2d');
   const r = TX.canvas(S, S), gr = r.getContext('2d');
-  g.fillStyle = '#26282c'; g.fillRect(0, 0, S, S);
+  g.fillStyle = P[0]; g.fillRect(0, 0, S, S);
   const id = g.getImageData(0, 0, S, S);
   for (let i = 0; i < id.data.length; i += 4) {
     const n = (Math.random() - 0.5) * 26 + (Math.random() < 0.02 ? 30 : 0);
@@ -24,8 +26,8 @@ function asphaltTextures() {
   g.fillRect(S * 0.012, 0, S * 0.014, S); g.fillRect(S * 0.974, 0, S * 0.014, S);
   for (const u of [1 / 3, 2 / 3]) g.fillRect(S * u - 6, 0, 12, S * 0.32);
   // rugosidade: poças mais lisas (molhado)
-  gr.fillStyle = '#8a8a8a'; gr.fillRect(0, 0, S, S);
-  for (let k = 0; k < 40; k++) {
+  gr.fillStyle = P[2]; gr.fillRect(0, 0, S, S);
+  for (let k = 0; k < P[1]; k++) {
     const x = Math.random() * S, y = Math.random() * S, rad = 30 + Math.random() * 120;
     const gg = gr.createRadialGradient(x, y, 0, x, y, rad); gg.addColorStop(0, '#141414'); gg.addColorStop(0.7, '#2a2a2a'); gg.addColorStop(1, 'rgba(138,138,138,0)');
     gr.fillStyle = gg; gr.beginPath(); gr.ellipse(x, y, rad, rad * 0.6, Math.random() * 3, 0, 7); gr.fill();
@@ -132,9 +134,14 @@ export function buildWorld(track, scene, opts = {}) {
   const N = track.N, ds = track.ds;
   const R = rng(1337);
   const quality = opts.quality ?? 2;
-  const { map: aMap, rough: aRough } = asphaltTextures();
+  const theme = track.def.theme || 'city';
+  const city = theme === 'city', guardrail = theme === 'forest';
+  const { map: aMap, rough: aRough } = asphaltTextures(theme);
   const asphalt = new THREE.MeshStandardMaterial({ map: aMap, roughnessMap: aRough, roughness: 1.0, metalness: 0.05, envMapIntensity: 0.9 });
   const concrete = new THREE.MeshStandardMaterial({ map: concreteTexture(false), roughness: 0.85, metalness: 0 });
+  const runMat = city ? concrete : new THREE.MeshStandardMaterial({ map: runoffTexture(theme), roughness: 0.95, metalness: 0 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, metalness: 0.85, roughness: 0.35, side: THREE.DoubleSide });
+  const posts = [];
   const wallMat = new THREE.MeshStandardMaterial({ map: concreteTexture(true), roughness: 0.8 });
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTexture(), roughness: 0.6 });
   const neonCols = [0x00d9ff, 0xff3db8, 0xa878ff];
@@ -166,6 +173,16 @@ export function buildWorld(track, scene, opts = {}) {
         const a0 = sd * hwA, a1 = sd * wA, b0 = sd * hwB, b1 = sd * wB;
         if (sd < 0) run.quad(P(i, a1), P(j, b1), P(j, b0), P(i, a0), [0, vA * 3], [0, vB * 3], [1, vB * 3], [1, vA * 3]);
         else run.quad(P(i, a0), P(j, b0), P(j, b1), P(i, a1), [0, vA * 3], [0, vB * 3], [1, vB * 3], [1, vA * 3]);
+        if (guardrail) {
+          // guard-rail (lâmina em W) + saia de terra até o terreno; muro físico continua no mesmo lugar
+          const H0 = 0.42, H1 = 0.78;
+          const rA0 = P(i, sd * wA, H0), rA1 = P(i, sd * wA, H1), rB0 = P(j, sd * wB, H0), rB1 = P(j, sd * wB, H1);
+          wall.quad(rA0, rA1, rB1, rB0, [0, 0], [0, 1], [1, 1], [1, 0]);
+          const eA = P(i, sd * wA), eB = P(j, sd * wB), dA = P(i, sd * wA, -1.6), dB = P(j, sd * wB, -1.6);
+          if (sd > 0) run.quad(eA, dA, dB, eB, [0, 0], [0, 1], [1, 1], [1, 0]); else run.quad(eB, dB, dA, eA, [0, 0], [0, 1], [1, 1], [1, 0]);
+          if (i % 2 === 0) posts.push(P(i, sd * (wA + 0.12)), track.heading[i % N]);
+          continue;
+        }
         // zebras
         if (track.kerb[i % N]) {
           const k0a = sd * (hwA - 0.9), k1a = sd * (hwA + 0.5), k0b = sd * (hwB - 0.9), k1b = sd * (hwB + 0.5);
@@ -179,7 +196,7 @@ export function buildWorld(track, scene, opts = {}) {
         const tA = [iA[0], iA[1] + H, iA[2]], tB = [iB[0], iB[1] + H, iB[2]];
         const oA = P(i, sd * (wA + 0.35)), oB = P(j, sd * (wB + 0.35));
         const otA = [oA[0], oA[1] + H, oA[2]], otB = [oB[0], oB[1] + H, oB[2]];
-        const gA = [oA[0], Math.min(-0.1, oA[1] - 0.5), oA[2]], gB = [oB[0], Math.min(-0.1, oB[1] - 0.5), oB[2]];
+        const gA = [oA[0], city ? Math.min(-0.1, oA[1] - 0.5) : oA[1] - 1.6, oA[2]], gB = [oB[0], city ? Math.min(-0.1, oB[1] - 0.5) : oB[1] - 1.6, oB[2]];
         const u0 = i * ds / 8, u1 = j * ds / 8;
         if (sd > 0) {
           wall.quad(iA, tA, tB, iB, [u0, 0], [u0, 1], [u1, 1], [u1, 0]);
@@ -191,7 +208,7 @@ export function buildWorld(track, scene, opts = {}) {
           wall.quad(otB, gB, gA, otA, [u1, 1], [u1, 0], [u0, 0], [u0, 1]);
         }
         // fita neon no topo do muro (cidade)
-        if (!inTunnel(i)) {
+        if (city && !inTunnel(i)) {
           const nc = Math.floor(i / 140) % 3;
           const lA = [tA[0], tA[1] + 0.01, tA[2]], lB = [tB[0], tB[1] + 0.01, tB[2]];
           const off = sd * 0.08;
@@ -202,7 +219,7 @@ export function buildWorld(track, scene, opts = {}) {
       }
     }
     const add = (b, mat, receive = true) => { if (!b.n) return; const m = new THREE.Mesh(b.build(), mat); m.receiveShadow = receive; root.add(m); return m; };
-    add(road, asphalt); add(run, concrete); add(kerb, kerbMat); add(wall, wallMat);
+    add(road, asphalt); add(run, runMat); add(kerb, kerbMat); add(wall, guardrail ? railMat : wallMat);
     neon.forEach((b, k) => add(b, neonMats[k], false));
   }
 
@@ -217,8 +234,18 @@ export function buildWorld(track, scene, opts = {}) {
     root.add(m);
   }
 
+  // postes do guard-rail
+  if (posts.length) {
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 1.1, 0.16), new THREE.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.8, roughness: 0.4 }), posts.length / 2);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Yv = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < posts.length; k += 2) { const p = posts[k]; q.setFromAxisAngle(Yv, posts[k + 1]); m4.compose(new THREE.Vector3(p[0], p[1] + 0.25, p[2]), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(k / 2, m4); }
+    root.add(im);
+  }
+  let natureInfo = null;
+  if (!city) natureInfo = buildNature(track, root, { quality });
+
   // ---------- solo da cidade ----------
-  {
+  if (city) {
     const c = TX.canvas(512, 512), g = c.getContext('2d');
     g.fillStyle = '#1b1d22'; g.fillRect(0, 0, 512, 512);
     g.strokeStyle = '#25282e'; g.lineWidth = 3;
@@ -288,9 +315,10 @@ export function buildWorld(track, scene, opts = {}) {
     if (deck.n) root.add(new THREE.Mesh(deck.build(), concrete));
   }
 
+  const lampPositions = [];
+  if (city) {
   // ---------- postes de luz + poças de luz ----------
   const poleGeo = new Builder(), headB = new Builder(), pools = new Builder();
-  const lampPositions = [];
   for (let i = 0; i < N; i += 20) {
     if (inTunnel(i)) continue;
     for (const sd of [-1, 1]) {
@@ -408,6 +436,7 @@ export function buildWorld(track, scene, opts = {}) {
     const sm = new THREE.Mesh(b.build(false), new THREE.MeshBasicMaterial({ map: atlas, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
     root.add(sm);
   }
+  } // fim dos elementos exclusivos da cidade
 
   // ---------- pórtico de largada ----------
   {
@@ -427,7 +456,8 @@ export function buildWorld(track, scene, opts = {}) {
   }
 
   // ---------- céu ----------
-  {
+  if (!city) { const sky = buildSky(theme); root.add(sky); root.userData.sky = sky; }
+  else {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { t: { value: 0 } },
@@ -456,5 +486,6 @@ export function buildWorld(track, scene, opts = {}) {
   }
 
   root.userData.lamps = lampPositions;
+  root.userData.nature = natureInfo;
   return root;
 }

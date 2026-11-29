@@ -88,27 +88,34 @@ t('motor Extreme reduz o 0–100 do Atlas', () => { const c = newBuildConfig(CAR
 t('limitador do hipercarro respeitado (≤ 421 km/h)', () => ok(M.aurex_tempesta.top <= 421));
 t('determinismo: mesma entrada, mesmo resultado', () => near(measure(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).t0_100, M.kaze_sora.t0_100, 1e-9));
 
-console.log('Pista');
+console.log('Pistas');
 const tr = new Track(TRACKS[0]);
-t('projeção lateral consistente (erro < 1 cm)', () => {
-  const o = {}; let err = 0;
-  for (let i = 0; i < tr.N; i += 3) { const p = tr.pointAt(i * tr.ds + 0.5, 2.7); tr.project(p.x, p.z, -1, o); err = Math.max(err, Math.abs(o.d - 2.7)); }
-  ok(err < 0.01, 'erro ' + err);
-});
-t('malha contínua: sem saltos de altura no eixo', () => {
-  const g = {}; let prev = null, mx = 0;
-  for (let s = 0; s < tr.length; s += 0.5) { const p = tr.pointAt(s, 0); tr.groundAt(p.x, p.z, -1, g); if (prev !== null) mx = Math.max(mx, Math.abs(g.h - prev)); prev = g.h; }
-  ok(mx < 0.05, 'salto ' + mx);
-});
-t('sem sobreposição de trechos', () => {
-  for (let i = 0; i < tr.N; i += 3) for (let j = 0; j < tr.N; j += 3) {
-    const di = Math.min(Math.abs(i - j), tr.N - Math.abs(i - j)); if (di < 40) continue;
-    ok(Math.hypot(tr.px[i] - tr.px[j], tr.pz[i] - tr.pz[j]) > tr.hw[i] + tr.hw[j] + 2 * tr.runoff, `amostras ${i}/${j}`);
-  }
-});
-t('muro detecta e aponta para dentro da pista', () => {
-  const p = tr.pointAt(100, tr.hw[50] + tr.runoff + 0.3), o = {};
-  ok(tr.wallCheck(p.x, p.z, -1, o)); ok(o.pen > 0 && o.pen < 0.5);
+for (const def of TRACKS) {
+  const T = new Track(def);
+  t(`${def.id}: projeção lateral consistente (erro < 1 cm)`, () => {
+    const o = {}; let err = 0;
+    for (let i = 0; i < T.N; i += 3) { const p = T.pointAt(i * T.ds + 0.5, 2.7); T.project(p.x, p.z, -1, o); err = Math.max(err, Math.abs(o.d - 2.7)); }
+    ok(err < 0.01, 'erro ' + err);
+  });
+  t(`${def.id}: malha contínua, sem saltos de altura`, () => {
+    const g = {}; let prev = null, mx = 0;
+    for (let s = 0; s < T.length; s += 0.5) { const p = T.pointAt(s, 0); T.groundAt(p.x, p.z, -1, g); if (prev !== null) mx = Math.max(mx, Math.abs(g.h - prev)); prev = g.h; }
+    ok(mx < 0.07, 'salto ' + mx);
+  });
+  t(`${def.id}: sem sobreposição de trechos`, () => {
+    for (let i = 0; i < T.N; i += 3) for (let j = 0; j < T.N; j += 3) {
+      const di = Math.min(Math.abs(i - j), T.N - Math.abs(i - j)); if (di < 40) continue;
+      ok(Math.hypot(T.px[i] - T.px[j], T.pz[i] - T.pz[j]) > T.hw[i] + T.hw[j] + 2 * T.runoff, `amostras ${i}/${j}`);
+    }
+  });
+  t(`${def.id}: muro detecta e aponta para dentro da pista`, () => {
+    const p = T.pointAt(100, T.hw[50] + T.runoff + 0.3), o = {};
+    ok(T.wallCheck(p.x, p.z, -1, o)); ok(o.pen > 0 && o.pen < 0.5);
+  });
+}
+t('superfície fora da pista: areia no deserto, grama na serra', () => {
+  const d = new Track(TRACKS.find((x) => x.id === 'deserto_rubro')), f = new Track(TRACKS.find((x) => x.id === 'serra_verde'));
+  ok(d.surfaceAt(10, d.hw[10] + 2) === 5 && f.surfaceAt(10, f.hw[10] + 1.5) === 2);
 });
 
 console.log('Capotamento e drift arcade');

@@ -189,7 +189,7 @@ export class CarFX {
       this.skids.add(key, p.x, p.y, p.z, sx, sz, w.def.width * 0.9, markA);
       // fumaça
       let rate = Math.max(0, (sp - 12000) / 1600) * (wet ? 0.3 : 1);
-      const dust = w.surf === 2 || w.surf === 3;
+      const dust = w.surf === 2 || w.surf === 3 || w.surf === 5;
       if (dust) rate = Math.max(rate, v.speed > 3 ? v.speed * 0.8 : 0);
       if (rate <= 0) continue;
       const a = (this.acc.get(key) || 0) + rate * dt;

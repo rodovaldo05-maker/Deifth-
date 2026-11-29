@@ -5,6 +5,7 @@ import { buildRuntime, newBuildConfig } from './data/parts.js';
 import { Track } from './world/track.js';
 import { TRACKS, TRACK_BY_ID } from './world/trackDefs.js';
 import { buildWorld } from './render/world.js';
+import { THEMES } from './render/nature.js';
 import { buildEnvMap } from './render/env.js';
 import { Showroom, disposeTree } from './render/showroom.js';
 import { CarFX, SpeedLines, Rain } from './render/effects.js';
@@ -19,7 +20,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -55,8 +56,8 @@ class App {
       ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
       ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'studio'); }],
-      ['Construindo pista (spline, linha ideal)', () => { this.track = new Track(TRACKS[0]); }],
-      ['Construindo a cidade', () => this.initRaceScene()],
+      ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
+      ['Construindo o cenário', () => { this.initRaceScene(); this.loadWorld(this.track.def.id); }],
       ['Montando a garagem', () => this.initShowroom()],
       ['Preparando interface e áudio', () => this.initUI()],
     ];
@@ -102,20 +103,38 @@ class App {
   initRaceScene() {
     const s = this.raceScene = new THREE.Scene();
     s.environment = this.envNight;
+    this.envCache = { night: this.envNight };
     s.fog = new THREE.FogExp2(0x0d0b1c, 0.0016);
-    s.add(new THREE.HemisphereLight(0x7a86c8, 0x1a1422, 0.75));
+    this.hemi = new THREE.HemisphereLight(0x7a86c8, 0x1a1422, 0.75); s.add(this.hemi);
     const moon = this.moon = new THREE.DirectionalLight(0xa9bcff, 0.9);
     moon.position.set(-60, 120, -90); moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
     const sc = moon.shadow.camera; sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 400;
     moon.shadow.bias = -0.0004;
     s.add(moon, moon.target);
-    this.world = buildWorld(this.track, s, { quality: 2 });
     this.fx = new CarFX(s, 2);
     this.speedLines = new SpeedLines(s);
     this.rain = new Rain(s);
     this.headlight = new THREE.SpotLight(0xeaf2ff, 60, 90, 0.42, 0.55, 1.6);
     this.headlight.target = new THREE.Object3D();
+  }
+
+  // monta (ou troca) o cenário 3D da pista; libera o anterior
+  loadWorld(id) {
+    const tr = this.tracks[id];
+    if (this.world && this.worldId === id) { this.track = tr; return; }
+    if (this.world) { this.raceScene.remove(this.world); disposeTree(this.world); this.world.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+    const q = { 'muito baixo': 1, baixo: 1, 'médio': 2, alto: 2, ultra: 2 }[this.settings.quality] ?? 2;
+    this.world = buildWorld(tr, this.raceScene, { quality: q });
+    this.worldId = id; this.track = tr;
+    const T = THEMES[tr.def.theme] || THEMES.city, sc = this.raceScene;
+    sc.fog.color.set(T.fog[0]); sc.fog.density = T.fog[1];
+    this.hemi.color.set(T.hemi[0]); this.hemi.groundColor.set(T.hemi[1]); this.hemi.intensity = T.hemi[2];
+    this.moon.color.set(T.sun[0]); this.moon.intensity = T.sun[1];
+    this.sunDir = new THREE.Vector3(...T.sunDir).normalize();
+    if (!this.envCache[T.env]) this.envCache[T.env] = buildEnvMap(this.renderer, T.env);
+    sc.environment = this.envCache[T.env];
+    this.theme = T;
   }
 
   initShowroom() {
@@ -255,65 +274,83 @@ class App {
     const art = { race: ['mode_race', '#00D9FF'], drift: ['mode_drift', '#A878FF'], timeattack: ['mode_timeattack', '#FF6533'], free: ['mode_free', '#48E39B'] };
     const cards = Object.values(MODES).filter((m) => f === 'all' || m.tag === f).map((m) => `
       <button class="mode-card" data-mode="${m.id}" style='--img:${artUrl(art[m.id][0])};--accent:${art[m.id][1]}'><i class="stripe"></i><h2>${esc(m.name)}</h2><p>${esc(m.desc)}</p>
-      <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div></button>`).join('');
+      <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div><span class="play">Jogar »</span></button>`).join('');
     const online = (f === 'all' || f === 'online') ? `<div class="mode-card disabled" style='--img:${artUrl("mode_race")};--accent:#7d8a9c'><i class="stripe"></i><h2>Online</h2><p>Requer servidor autoritativo — não implementado neste build.</p><div class="meta"><span class="badge warn">INDISPONÍVEL</span></div></div>` : '';
     $('#mode-cards').innerHTML = cards + online;
     $$('#mode-cards [data-mode]').forEach((b) => b.addEventListener('click', () => { this.save.last.mode = b.dataset.mode; this.persist(); this.go('setup'); }));
   }
 
   renderSetup() {
-    const l = this.save.last, mode = MODES[l.mode], tr = this.track;
-    $('#setup-title').textContent = mode.name;
-    let banner = $('#scr-setup .setup-banner');
-    if (!banner) { banner = document.createElement('div'); banner.className = 'setup-banner'; $('#scr-setup').prepend(banner); }
-    banner.style.setProperty('--img', artUrl('mode_' + l.mode));
-    const rec = this.save.records[`${this.recKey(l.track, l.mode)}`];
+    const l = this.save.last, mode = MODES[l.mode];
+    if (!this.tracks[l.track]) l.track = TRACKS[0].id;
+    const tr = this.tracks[l.track], d = tr.def;
+    $('#setup-mode').textContent = mode.name;
+    $$('#scr-setup .setup-banner').forEach((e) => e.remove());
+    // lista de pistas
+    $('#track-list').innerHTML = TRACKS.map((t) => `<button class="track-card ${t.id === l.track ? 'on' : ''}" data-track="${t.id}" role="option" aria-selected="${t.id === l.track}">
+      <span class="tc-img" style='background-image:${artUrl('track_' + t.id)}'></span>
+      <span class="tc-txt"><b>${esc(t.name)}</b><small>${esc(t.subtitle || t.region)}</small></span>${this.trackSvg(this.tracks[t.id], 54, 38, false)}</button>`).join('');
+    $$('#track-list [data-track]').forEach((b) => b.addEventListener('click', () => { l.track = b.dataset.track; this.persist(); this.audio.ui('focus'); this.renderSetup(); }));
+    // panorama
+    const driftRules = l.mode === 'drift' ? '<p class="hero-rules">Pontuação: ângulo × velocidade, multiplicador sobe com tempo de drift e transições, ×1,5 perto do muro. Batidas zeram a cadeia; drift em círculo sem avançar na pista não pontua.</p>' : '';
+    const hero = $('#track-hero');
+    hero.style.backgroundImage = `linear-gradient(90deg, rgba(9,12,18,.85) 0%, rgba(9,12,18,.35) 55%, rgba(9,12,18,0) 100%), ${artUrl('track_' + d.id)}`;
+    hero.innerHTML = `<div class="hero-txt"><h2>${esc(d.name)} <i class="slash"></i></h2><div class="hero-sub">${esc(d.region)} · ${esc(d.time || '')}</div><p>${esc(d.desc)}</p>${driftRules}</div>`;
+    // dados reais da pista
     let curves = 0; for (let i = 0; i < tr.N; i++) { const a = Math.abs(tr.curv[i]) > 1 / 80, b = Math.abs(tr.curv[(i + 1) % tr.N]) > 1 / 80; if (a && !b) curves++; }
-    $('#setup-track').innerHTML = `<h2>${esc(tr.def.name)}</h2><canvas class="track-map" id="tmap"></canvas>
-      <div class="kv" style="margin-top:10px"><span>Região</span><b>${esc(tr.def.region)}</b><span>Extensão</span><b>${(tr.length / 1000).toFixed(2)} km</b><span>Curvas</span><b>${curves}</b><span>Superfície</span><b>Asfalto / zebras / concreto</b><span>Horário</span><b>Noite</b><span>Recorde</span><b>${rec ? (l.mode === 'drift' ? (rec.drift || 0).toLocaleString('pt-BR') + ' pts' : fmtTime(rec.lap)) : '—'}</b></div>
-      <p style="font-size:13px">${esc(tr.def.desc)}</p>`;
-    this.drawTrackMap($('#tmap'));
-    const seg = (key, opts, label) => `<div class="opt"><label>${label}</label><div class="seg" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${String(l[key]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
-    let o = '';
-    if (mode.laps) o += seg('laps', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']], 'Voltas');
-    if (mode.ai) o += seg('opponents', [[1, '1'], [3, '3'], [5, '5'], [7, '7']], 'Adversários') + seg('difficulty', DIFFS.map((d, i) => [i, d]), 'Dificuldade');
-    o += seg('wet', [[false, 'Seco'], [true, 'Chuva']], 'Clima');
-    o += `<p class="muted" style="font-size:12px">Chuva reduz a aderência (×0,82), adiciona gotas e menos fumaça. Tráfego e outros horários: pendentes.</p>`;
-    $('#setup-options').innerHTML = o;
-    $$('#setup-options .seg').forEach((sg) => $$('button', sg).forEach((b) => b.addEventListener('click', () => {
-      const k = sg.dataset.key; let v = b.dataset.v; v = v === 'true' ? true : v === 'false' ? false : +v;
-      l[k] = v; this.persist(); $$('button', sg).forEach((x) => x.classList.toggle('on', x === b)); this.audio.ui('focus');
-    })));
-    $('#setup-car').innerHTML = `<h2>Carro</h2><div class="car-pick">${Object.keys(this.save.owned).map((id) => {
-      const c = CAR_BY_ID[id], { r } = measureCached(c, this.save.owned[id]);
-      return `<button data-id="${id}" class="${id === this.save.selected ? 'on' : ''}"><b>${esc(c.maker)} ${esc(c.name)}</b><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls} ${r.PI}</span><small>${esc(r.primary)} / ${esc(r.secondary)}</small></button>`;
-    }).join('')}</div><button class="btn wide" data-go="garage" style="margin-top:10px">Ajustar na garagem</button>`;
-    $$('#setup-car [data-id]').forEach((b) => b.addEventListener('click', () => { this.save.selected = b.dataset.id; this.persist(); this.renderSetup(); this.showCar(b.dataset.id); }));
+    let ymin = Infinity, ymax = -Infinity; for (let i = 0; i < tr.N; i++) { ymin = Math.min(ymin, tr.py[i]); ymax = Math.max(ymax, tr.py[i]); }
+    const rec = this.save.records[this.recKey(d.id, l.mode)];
+    const surf = { 2: 'Grama', 3: 'Cascalho', 4: 'Concreto', 5: 'Areia' }[d.surfaceRunoff] || 'Concreto';
+    $('#track-info').innerHTML = `${this.trackSvg(tr, 260, 150, true)}
+      <div class="kv"><span>Tipo</span><b>Circuito fechado</b><span>Extensão</span><b class="num">${(tr.length / 1000).toFixed(2)} km</b><span>Curvas</span><b class="num">${curves}</b><span>Desnível</span><b class="num">${Math.round(ymax - ymin)} m</b><span>Horário</span><b>${esc(d.time || '')}</b><span>Fora da pista</span><b>${surf}</b><span>Recorde</span><b class="num">${rec ? (l.mode === 'drift' ? (rec.drift || 0).toLocaleString('pt-BR') + ' pts' : fmtTime(rec.lap)) : '—'}</b></div>`;
+    // configuração (steppers ‹ ›)
+    const steppers = [];
+    if (mode.laps) steppers.push(['laps', 'Nº de voltas', [1, 2, 3, 5, 8], (v) => String(v)]);
+    if (mode.ai) { steppers.push(['opponents', 'Oponentes IA', [1, 3, 5, 7], (v) => String(v)]); steppers.push(['difficulty', 'Dificuldade', [0, 1, 2, 3], (v) => DIFFS[v]]); }
+    steppers.push(['wet', 'Clima', [false, true], (v) => (v ? 'Chuva' : 'Seco')]);
+    $('#race-config').innerHTML = `<div class="cfg-title">Configuração da corrida</div><div class="steppers">${steppers.map(([k, label, vals, fmt]) => {
+      const i = Math.max(0, vals.findIndex((v) => String(v) === String(l[k])));
+      return `<div class="stepper" data-key="${k}"><label>${label}</label><div class="st-row"><button data-d="-1" aria-label="Diminuir ${label}" ${i === 0 ? 'disabled' : ''}>‹</button><output class="num">${fmt(vals[i])}</output><button data-d="1" aria-label="Aumentar ${label}" ${i === vals.length - 1 ? 'disabled' : ''}>›</button></div></div>`;
+    }).join('')}</div><p class="cfg-note">Chuva reduz a aderência (×0,82). Horário é definido pela pista.</p>`;
+    $$('#race-config .stepper').forEach((st) => {
+      const [k, , vals] = steppers.find((x) => x[0] === st.dataset.key);
+      $$('button', st).forEach((b) => b.addEventListener('click', () => {
+        const i = Math.max(0, vals.findIndex((v) => String(v) === String(l[k])));
+        const ni = Math.max(0, Math.min(vals.length - 1, i + +b.dataset.d));
+        l[k] = vals[ni]; this.persist(); this.audio.ui('focus'); this.renderSetup();
+        setTimeout(() => $(`#race-config .stepper[data-key="${k}"] button[data-d="${b.dataset.d}"]`)?.focus(), 0);
+      }));
+    });
+    // carro ativo
+    const owned = Object.keys(this.save.owned), car = CAR_BY_ID[this.save.selected], { r } = measureCached(car, this.save.owned[car.id]);
+    $('#race-car').innerHTML = `<button class="rc-arrow" data-c="-1" aria-label="Carro anterior" ${owned.length < 2 ? 'disabled' : ''}>‹</button>
+      <div class="rc-mid"><small>Carro</small><b>${esc(car.maker)} ${esc(car.name)}</b><span><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span> PI ${r.PI}</span></div>
+      <button class="rc-arrow" data-c="1" aria-label="Próximo carro" ${owned.length < 2 ? 'disabled' : ''}>›</button>`;
+    $$('#race-car [data-c]').forEach((b) => b.addEventListener('click', () => {
+      const i = owned.indexOf(this.save.selected);
+      this.save.selected = owned[(i + +b.dataset.c + owned.length) % owned.length]; this.persist(); this.audio.ui('focus'); this.renderSetup();
+    }));
   }
 
-  drawTrackMap(cv) {
-    const tr = this.track, W = cv.clientWidth || 400, H = cv.clientHeight || 280, dpr = 2;
-    cv.width = W * dpr; cv.height = H * dpr;
-    const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  // traçado real da pista em SVG (vista de cima, norte = +z para cima)
+  trackSvg(tr, W, H, big) {
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
     for (let i = 0; i < tr.N; i++) { a = Math.min(a, tr.px[i]); b = Math.max(b, tr.px[i]); c = Math.min(c, tr.pz[i]); d = Math.max(d, tr.pz[i]); }
-    const s = Math.min((W - 30) / (b - a), (H - 30) / (d - c));
-    const X = (x) => W / 2 - (x - (a + b) / 2) * s, Y = (z) => H / 2 - (z - (c + d) / 2) * s;
-    g.lineJoin = 'round';
-    for (const [w, col] of [[9, '#1e2632'], [4, '#00D9FF']]) {
-      g.lineWidth = w; g.strokeStyle = col; g.beginPath();
-      for (let i = 0; i <= tr.N; i += 2) { const k = i % tr.N; i ? g.lineTo(X(tr.px[k]), Y(tr.pz[k])) : g.moveTo(X(tr.px[k]), Y(tr.pz[k])); }
-      g.stroke();
+    const pad = big ? 12 : 4, s = Math.min((W - 2 * pad) / (b - a), (H - 2 * pad) / (d - c));
+    const X = (x) => (W / 2 - (x - (a + b) / 2) * s).toFixed(1), Y = (z) => (H / 2 - (z - (c + d) / 2) * s).toFixed(1);
+    let path = '';
+    for (let i = 0; i <= tr.N; i += 3) { const k = i % tr.N; path += (i ? 'L' : 'M') + X(tr.px[k]) + ' ' + Y(tr.pz[k]); }
+    path += 'Z';
+    let zones = '';
+    if (big) for (const z of tr.zones) {
+      let zp = '', i = z.i0, guard = 0;
+      while (i !== z.i1 && guard++ < tr.N) { zp += (zp ? 'L' : 'M') + X(tr.px[i]) + ' ' + Y(tr.pz[i]); i = (i + 2) % tr.N; }
+      const col = { tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533' }[z.type] || '#fff';
+      zones += `<path d="${zp}" stroke="${col}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
     }
-    for (const z of tr.zones) {
-      g.lineWidth = 4; g.strokeStyle = z.type === 'tunnel' ? '#FFB547' : z.type === 'drift' ? '#A878FF' : '#FF6533'; g.beginPath();
-      for (let i = z.i0; i !== z.i1; i = (i + 1) % tr.N) g.lineTo(X(tr.px[i]), Y(tr.pz[i]));
-      g.stroke();
-    }
-    g.fillStyle = '#fff'; g.fillRect(X(tr.px[0]) - 5, Y(tr.pz[0]) - 2, 10, 4);
-    g.font = '11px system-ui'; g.fillStyle = '#A9B5C5';
-    g.fillText('■ túnel', 8, H - 34); g.fillStyle = '#FF6533'; g.fillText('■ viaduto', 8, H - 20); g.fillStyle = '#A878FF'; g.fillText('■ área de drift', 8, H - 6);
-    g.fillStyle = '#FFB547'; g.fillText('■', 8, H - 34);
+    const sx = X(tr.px[0]), sy = Y(tr.pz[0]);
+    const legend = big && tr.zones.length ? `<g font-size="9" fill="#A9B7C8">${tr.zones.map((z, k) => `<text x="6" y="${H - 6 - k * 11}"><tspan fill="${{ tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533' }[z.type]}">■</tspan> ${{ tunnel: 'túnel', viaduct: 'viaduto', drift: 'área de drift', canyon: 'cânion' }[z.type] || z.type}</text>`).join('')}</g>` : '';
+    return `<svg class="${big ? 'track-svg' : 'track-mini'}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${path}" stroke="${big ? '#1e2a38' : 'rgba(243,246,250,.25)'}" stroke-width="${big ? 8 : 4}" fill="none" stroke-linejoin="round"/><path d="${path}" stroke="#00D9FF" stroke-width="${big ? 2.6 : 1.6}" fill="none" stroke-linejoin="round"/>${zones}<circle cx="${sx}" cy="${sy}" r="${big ? 4.5 : 2.5}" fill="#FF303F" stroke="#fff" stroke-width="1.2"/>${legend}</svg>`;
   }
 
   recKey(track, mode) { return (this.settings.sandbox ? 'sandbox:' : '') + `${track}:${mode}`; }
@@ -326,18 +363,40 @@ class App {
   startFromSetup() {
     const l = this.save.last;
     const car = CAR_BY_ID[this.save.selected];
-    this.startRace({ mode: l.mode, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg: this.save.owned[car.id], returnTo: 'menu' });
+    this.startRace({ mode: l.mode, track: l.track, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg: this.save.owned[car.id], returnTo: 'menu' });
   }
 
   testDrive(car, cfg, returnTo) {
     this.unlockAudio();
-    this.startRace({ mode: 'free', laps: 99, opponents: 0, difficulty: 1, wet: false, car, cfg: JSON.parse(JSON.stringify(cfg)), returnTo, testDrive: true });
+    this.startRace({ mode: 'free', track: this.save.last.track, laps: 99, opponents: 0, difficulty: 1, wet: false, car, cfg: JSON.parse(JSON.stringify(cfg)), returnTo, testDrive: true });
   }
 
   // ================= corrida =================
-  startRace(o) {
+  async startRace(o) {
+    if (this.starting) return;
+    this.starting = true;
+    $('#btn-start')?.classList.add('loading');
+    try { await this.startRaceInner(o); } catch (e) { console.error(e); toast('Falha ao iniciar a prova: ' + e.message, 'err', 5000); }
+    this.starting = false;
+    $('#btn-start')?.classList.remove('loading');
+  }
+
+  async startRaceInner(o) {
     this.unlockAudio();
     if (this.session) this.disposeSession();
+    const tid = o.track || this.save.last.track;
+    if (this.worldId !== tid) {
+      const L = $('#scr-loading');
+      $('#load-step').textContent = `Construindo ${this.tracks[tid].def.name}…`;
+      $('#load-bar').style.width = '35%';
+      $('#load-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+      L.classList.add('active');
+      await nextFrame(); await nextFrame();
+      this.loadWorld(tid);
+      $('#load-bar').style.width = '100%';
+      await nextFrame();
+      L.classList.remove('active');
+    } else this.track = this.tracks[tid];
     this.raceOpts = o;
     const settings = this.settings;
     this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings });
@@ -347,7 +406,10 @@ class App {
     pm.root.add(this.headlight); pm.root.add(this.headlight.target);
     this.headlight.position.set(0, 0.2, this.session.player.v.rt.bodyFrontZ - 0.2);
     this.headlight.target.position.set(0, -1.2, 30);
-    for (const c of this.session.cars) c.model.setLights(true);
+    const lightsOn = this.theme?.headlights !== false;
+    for (const c of this.session.cars) c.model.setLights(lightsOn);
+    this.headlight.visible = lightsOn;
+    this.renderer.toneMappingExposure = this.theme?.exposure ?? 1;
     this.fx.clear();
     this.chase.inited = false;
     this.post.setScene(this.raceScene, this.camera);
@@ -377,6 +439,7 @@ class App {
   endRace(toScreen) {
     const ret = toScreen || this.raceOpts?.returnTo || 'menu';
     if (this.session) this.disposeSession();
+    this.renderer.toneMappingExposure = 1;
     this.hud.show(false);
     $('#touch').classList.add('hidden');
     document.body.classList.remove('in-race');
@@ -524,7 +587,8 @@ class App {
     this.rain.update(dt, this.camera, pv.vel, S.track.wet);
     // sombra acompanha o jogador
     const p = S.player.model.root.position;
-    this.moon.position.set(p.x - 60, p.y + 120, p.z - 90); this.moon.target.position.copy(p);
+    const sd = this.sunDir || new THREE.Vector3(-0.4, 0.8, -0.6);
+    this.moon.position.set(p.x + sd.x * 160, p.y + sd.y * 160, p.z + sd.z * 160); this.moon.target.position.copy(p);
     // áudio: rival mais próximo com Doppler
     let near = null, nd = Infinity;
     for (const c of S.cars) { if (c.isPlayer) continue; const d = c.model.root.position.distanceTo(this.camera.position); if (d < nd) { nd = d; near = c; } }

@@ -83,13 +83,17 @@
 
 <!-- ================= CONFIGURAÇÃO DA PROVA ================= -->
 <section id="scr-setup" class="screen">
-  <header class="pagehead"><button class="back" data-back aria-label="Voltar">‹</button><h1 id="setup-title">Configurar prova</h1></header>
-  <div class="setup-grid">
-    <div class="panel" id="setup-track"></div>
-    <div class="panel" id="setup-options"></div>
-    <div class="panel" id="setup-car"></div>
+  <header class="pagehead"><button class="back" data-back aria-label="Voltar">‹</button><h1 id="setup-title">Seleção de corrida</h1><span class="badge mode-chip" id="setup-mode"></span></header>
+  <div class="race-sel">
+    <div class="track-list" id="track-list" role="listbox" aria-label="Pistas"></div>
+    <div class="track-hero" id="track-hero"></div>
+    <div class="track-info panel" id="track-info"></div>
+    <div class="race-config panel" id="race-config"></div>
+    <div class="race-go">
+      <div class="race-car" id="race-car"></div>
+      <button class="btn action xl" id="btn-start">LARGAR <span aria-hidden="true">»</span></button>
+    </div>
   </div>
-  <footer class="pagefoot"><button class="btn primary xl" id="btn-start">LARGAR</button></footer>
 </section>
 
 <!-- ================= GARAGEM / OFICINA ================= -->

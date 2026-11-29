@@ -6,7 +6,11 @@ export function buildEnvMap(renderer, mode = 'night') {
   const scene = new THREE.Scene();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(mode === 'night' ? 0x070a18 : mode === 'studio' ? 0x2a2f38 : 0x5f8fd0) }, mid: { value: new THREE.Color(mode === 'night' ? 0x281a48 : mode === 'studio' ? 0x15181d : 0xd9b38c) }, bot: { value: new THREE.Color(mode === 'night' ? 0x050608 : 0x1a1c20) } },
+    uniforms: {
+      top: { value: new THREE.Color({ night: 0x070a18, studio: 0x2a2f38, sunset: 0x2a2352, day: 0x3f82d4 }[mode] ?? 0x5f8fd0) },
+      mid: { value: new THREE.Color({ night: 0x281a48, studio: 0x15181d, sunset: 0xff9256, day: 0xd4e6f2 }[mode] ?? 0xd9b38c) },
+      bot: { value: new THREE.Color({ night: 0x050608, studio: 0x1a1c20, sunset: 0x6a3a22, day: 0x3d4a32 }[mode] ?? 0x1a1c20) },
+    },
     vertexShader: 'varying vec3 vp; void main(){ vp = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vp; void main(){ float h = normalize(vp).y; vec3 c = h>0.0 ? mix(mid, top, pow(h,0.6)) : mix(mid, bot, pow(-h,0.4)); gl_FragColor = vec4(c,1.0); }',
   }));
@@ -32,6 +36,12 @@ export function buildEnvMap(renderer, mode = 'night') {
     }
     for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; add(0xffd8a0, 4, 1.2, 0.3, Math.cos(a) * 20, 14, Math.sin(a) * 20); }
     add(0x9db8ff, 1.2, 60, 2, 0, 30, 0); scene.children[scene.children.length - 1].rotation.x = Math.PI / 2;
+  } else if (mode === 'sunset') {
+    add(0xffc48a, 9, 9, 6, 30, 7, -40); // sol baixo
+    add(0xff7a4a, 1.2, 80, 6, 0, 3, 45);
+  } else if (mode === 'day') {
+    add(0xfff6e0, 10, 8, 8, 25, 32, -30);
+    add(0xffffff, 0.8, 60, 2, 0, 35, 0);
   } else {
     add(0xfff3dd, 6, 8, 8, 20, 30, 10);
   }
