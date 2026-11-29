@@ -245,7 +245,9 @@ export function buildRuntime(car, cfg) {
   engine.shiftUp = engine.redline * 0.985;
   let peakT = 0, peakP = 0, peakPrpm = 0;
   for (let r = engine.idle; r <= engine.limiter; r += 50) {
-    const t = interpTable(tq, r) * (turbo ? 1 + turbo.maxBoost * turbo.gain : 1);
+    // pressão em regime com acelerador pleno (mesma rampa de spool da física)
+    const sp = turbo ? (() => { const x = Math.min(1, Math.max(0, (r - turbo.spoolStart) / Math.max(1, turbo.spoolFull - turbo.spoolStart))); return x * x * (3 - 2 * x); })() : 0;
+    const t = interpTable(tq, r) * (turbo ? 1 + turbo.maxBoost * turbo.gain * sp : 1);
     peakT = Math.max(peakT, t);
     const p = t * r * Math.PI / 30;
     if (p > peakP) { peakP = p; peakPrpm = r; }

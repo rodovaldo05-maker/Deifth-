@@ -93,8 +93,8 @@ t('plataformas distintas: ordem de velocidade final', () => ok(M.aurex_tempesta.
 t('0–100 plausível (Atlas 7–12 s, Corvara 2,5–4 s)', () => { ok(M.atlas_mille.t0_100 > 7 && M.atlas_mille.t0_100 < 12); ok(M.corvara_taurion.t0_100 > 2.5 && M.corvara_taurion.t0_100 < 4); });
 t('motor Extreme reduz o 0–100 do Atlas', () => { const c = newBuildConfig(CAR_BY_ID.atlas_mille); c.upgrades.engine = 4; ok(measure(CAR_BY_ID.atlas_mille, c).t0_100 < M.atlas_mille.t0_100 - 0.3); });
 t('limitador do hipercarro respeitado (≤ 421 km/h)', () => ok(M.aurex_tempesta.top <= 421));
-t('TEMPEST: potência, torque e velocidade final dentro de ±6% da tabela do guia', () => {
-  const T = { tempest_trovoada: [1050, 950, 365], tempest_estrondo: [900, 1300, 300], tempest_exorcista: [1000, 1150, 335] };
+t('TEMPEST (ficha V3/V6): potência, torque e velocidade final dentro de ±6%', () => {
+  const T = { tempest_trovoada: [1850, 1650, 450], tempest_estrondo: [1250, 1850, 355], tempest_exorcista: [1200, 1400, 390] };
   for (const [id, [cv, nm, vmax]] of Object.entries(T)) {
     const mm = M[id];
     ok(Math.abs(mm.stats.peakPower / 735.5 / cv - 1) < 0.06, `${id} cv ${Math.round(mm.stats.peakPower / 735.5)}`);
@@ -240,7 +240,7 @@ t('modo não acionado = física idêntica a modos desligados (sem bônus escondi
 // cenários em que o equipamento pode render (o modo não cria aderência: limitado por tração dá ganho ≈ 0)
 for (const [id, v0, gear, lo, hi, why] of [
   ['atlas_mille', 60, 0, 0.02, 0.15, 'turbo +25 % de pressão'], ['grandal_ss6', 60, 4, 0.04, 0.15, 'retomada em 4ª'],
-  ['tempest_trovoada', 220, 0, 0.05, 0.33, 'Ruptura Celestial ≤ 30 %'], ['tempest_estrondo', 120, 0, 0.03, 0.18, 'Estrondo Imperial ≤ 15 %'],
+  ['tempest_trovoada', 280, 0, 0.05, 0.33, 'Ruptura Celestial ≤ 30 %'], ['tempest_estrondo', 120, 0, 0.03, 0.18, 'Estrondo Imperial ≤ 15 %'],
   ['tempest_exorcista', 160, 0, 0.03, 0.23, 'Domínio da Tempestade ≤ 20 %'],
 ]) {
   t(`${id}: ganho com o modo ${(lo * 100).toFixed(0)}–${(hi * 100).toFixed(0)} % (${why}, ${v0} km/h)`, () => {
@@ -343,7 +343,7 @@ t('TEMPEST: vocações — Trovoada mais rápida em reta; Estrondo mais pesado e
 });
 t('áudio: todo carro tem perfil; frequência de ignição física (pitch 1); turbo/compressor só soam se instalados', () => {
   for (const c of CARS) { const p = audioProfileFor(c, buildRuntime(c, newBuildConfig(c))); ok(p.cyl > 0 && p.timbre.low.length > 32 && p.pitch === 1 && p.ref.high > p.ref.idle, c.id); }
-  ok(audioProfileFor(CAR_BY_ID.tempest_trovoada, buildRuntime(CAR_BY_ID.tempest_trovoada, newBuildConfig(CAR_BY_ID.tempest_trovoada))).induction === 'na', 'Trovoada aspirado sem assobio');
+  ok(audioProfileFor(CAR_BY_ID.tempest_trovoada, buildRuntime(CAR_BY_ID.tempest_trovoada, newBuildConfig(CAR_BY_ID.tempest_trovoada))).induction === 'turbo', 'Trovoada V3 biturbo: spool e descarga de pressão');
   const g = CAR_BY_ID.grandal_ss6, cfg = newBuildConfig(g);
   ok(audioProfileFor(g, buildRuntime(g, cfg)).induction === 'na');
   cfg.upgrades.turbo = 2; ok(audioProfileFor(g, buildRuntime(g, cfg)).induction === 'turbo', 'turbo instalado passa a soar');
