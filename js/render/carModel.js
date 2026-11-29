@@ -662,7 +662,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   if (brand) {
     const bc = TX.canvas(128, 128), bg = bc.getContext('2d');
     const gr = bg.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(0.45, '#8a929c'); gr.addColorStop(0.55, '#3a4048'); gr.addColorStop(1, '#e6eaee');
-    drawSymbol(bg, brand.id, 64, 64, 118, car.brand === 'tempest' ? '#2f8bff' : gr);
+    drawSymbol(bg, brand.id, 64, 64, 124, car.brand === 'tempest' ? '#2f8bff' : gr, TX.IMAGES['sym_' + brand.id]);
     const bt = TX.tex(bc);
     if (m.rearWordmark) addDecal(TX.wordmarkCanvas(brand.displayName.toUpperCase(), car.name.toUpperCase()), 0, lights.tail.y - 0.12, -1, BACK, 0.72, 0.18 * 1.6, { metalness: 0.8, roughness: 0.2, emissive: new THREE.Color(0x2f8bff), emissiveMap: TX.tex(TX.wordmarkCanvas('', car.name.toUpperCase())), emissiveIntensity: 0.6 });
     addDecal(bt, m.rearWordmark ? 0 : 0.35, m.rearWordmark ? lights.tail.y + 0.05 : (m.plateRear || 0.5) + 0.17, -1, BACK, m.rearWordmark ? 0.13 : 0.11, (m.rearWordmark ? 0.13 : 0.11) * 1.6, { metalness: 1, roughness: 0.12, ...(car.brand === 'tempest' ? { emissive: new THREE.Color(0x2f8bff), emissiveMap: bt, emissiveIntensity: 0.9 } : {}) });

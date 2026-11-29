@@ -275,7 +275,7 @@ export function wordmarkCanvas(brand, model) {
 export function capCanvas(brand, bg = '#0b0e14', fg = '#2f8bff') {
   const S = 128, c = canvas(S, S), g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, S, S);
-  drawSymbol(g, brand, S / 2, S / 2, 84, fg);
+  drawSymbol(g, brand, S / 2, S / 2, 96, fg, IMAGES['sym_' + brand]);
   return c;
 }
 

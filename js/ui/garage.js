@@ -340,7 +340,32 @@ export function builtinPreset(car, cfg, name) {
 
 // ---------- concessionária ----------
 export class Dealer {
-  constructor(app) { this.app = app; this.sel = CARS[0].id; this.brand = 'all'; }
+  constructor(app) {
+    this.app = app; this.sel = CARS[0].id; this.brand = 'all';
+    $('#btn-brands').addEventListener('click', () => this.showBrands());
+  }
+  // painel com as 18 fabricantes: símbolo oficial, segmento, personalidade, cores e modelos (jogáveis ou só propostos)
+  showBrands() {
+    const m = $('#modal'), body = $('#modal-body');
+    body.classList.add('brands-modal');
+    body.innerHTML = `<div class="row"><h2 style="margin:0">Fabricantes</h2><span class="spacer"></span><button class="btn" id="br-close">Fechar</button></div>
+      <p class="muted" style="font-size:12px;margin:4px 0 10px">${BRANDS.length} fabricantes fictícias. Marcas sem carros no catálogo mostram apenas os modelos propostos no guia (ainda não jogáveis).</p>
+      <div class="brand-grid">${BRANDS.map((b) => {
+        const cars = CARS.filter((c) => c.brand === b.id);
+        return `<button class="brand-card ${cars.length ? '' : 'soon'}" data-b="${b.id}" style="--bc:${b.colors.primary}" ${cars.length ? '' : 'aria-disabled="true"'}>
+          ${symbolSvg(b.id, 64, b.colors.primary)}
+          <b>${esc(b.displayName)}</b><small>${esc(b.segment)}</small><em>${esc(b.personality)}</em>
+          <span class="bc-sw"><i style="background:${b.colors.primary}"></i><i style="background:${b.colors.secondary}"></i></span>
+          <span class="bc-models">${cars.length ? cars.map((c) => esc(c.name)).join(' · ') + ` <span class="badge ok">${cars.length} no jogo</span>` : `<span class="badge warn">sem modelos ainda</span> ${esc((b.proposed || []).join(' · '))}`}</span>
+        </button>`;
+      }).join('')}</div>`;
+    m.classList.remove('hidden');
+    const close = () => { m.classList.add('hidden'); body.classList.remove('brands-modal'); $('#btn-brands').focus(); };
+    $('#br-close').addEventListener('click', close);
+    m.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    $$('.brand-card:not(.soon)', body).forEach((c) => c.addEventListener('click', () => { this.brand = c.dataset.b; const first = CARS.find((x) => x.brand === this.brand); if (first) this.sel = first.id; close(); this.render(true); }));
+    setTimeout(() => $('#br-close').focus(), 30);
+  }
   open() { this.render(true); }
   render(model) {
     const app = this.app, s = app.save;

@@ -494,3 +494,14 @@ body.tilt .tgroup.left { display: none; }
 .garage-cars button { display: flex; gap: 8px; align-items: center; }
 .brand-filters { margin-left: 12px; }
 @media (max-width: 900px), (max-height: 520px) { .brand-chip span { display: none; } .brand-filters { margin-left: 0; } .brand-banner img { max-width: 180px; } }
+
+.brands-modal { max-width: min(1100px, 96vw) !important; max-height: 90vh; overflow: auto; }
+.brand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.brand-card { display: grid; justify-items: center; text-align: center; gap: 3px; padding: 12px 10px; background: #0e131a; border: 1px solid var(--line); border-top: 3px solid var(--bc); border-radius: 6px; cursor: pointer; }
+.brand-card b { font-family: var(--font-display); font-style: italic; text-transform: uppercase; font-size: 16px; color: var(--text); }
+.brand-card small { color: var(--text-2); font-size: 11.5px; } .brand-card em { color: var(--muted); font-size: 11px; }
+.brand-card .bc-sw { display: flex; gap: 4px; } .brand-card .bc-sw i { width: 18px; height: 6px; border-radius: 2px; }
+.brand-card .bc-models { font-size: 11px; color: var(--text-2); }
+.brand-card.soon { cursor: default; opacity: .8; }
+.brand-card:not(.soon):hover, .brand-card:not(.soon):focus-visible { border-color: var(--bc); outline: none; transform: translateY(-2px); }
+.brand-sym { object-fit: contain; }
