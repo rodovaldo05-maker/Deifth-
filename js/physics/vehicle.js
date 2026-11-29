@@ -330,12 +330,14 @@ export class Vehicle {
     const hbOn = this.input.handbrake > 0.5;
     let df = 0;
     if (da >= 2 && this.speedFwd > 6 && contacts >= 2) {
-      df = smoothstep(0.08, 0.22, absB);
+      // drift automático só até ~100–140 km/h; acima disso, só com intenção (freio de mão recente / contraesterço)
+      const gate = (this.driftIntent || 0) > 0 ? 1 : 1 - smoothstep(22, 33, this.speedFwd);
+      df = smoothstep(0.08, 0.22, absB) * gate;
       if (hbOn && Math.abs(this.input.steer) > 0.3 && this.speedFwd > 8) df = Math.max(df, 0.7);
     }
     this.driftFactor += (df - (this.driftFactor || 0)) * Math.min(1, dt * (df > (this.driftFactor || 0) ? 12 : 4));
     if (!isFinite(this.driftFactor)) this.driftFactor = 0;
-    this.rearGripMul = 1 - this.driftFactor * (da >= 3 ? 0.3 : 0.24);
+    this.rearGripMul = 1 - this.driftFactor * (da >= 3 ? 0.24 : 0.17); // v0.13: traseira solta um pouco menos (menos escorregão para fora)
 
     // ---- direção por roda (Ackermann + convergência) ----
     const sa = this.steerAngle || 0;
@@ -652,15 +654,25 @@ export class Vehicle {
         const c = clamp(-this.input.steer * sb, -1, 1); // >0 = contraesterço (esterço interno no mesmo sentido do deslize)
         let mag = clamp(0.5 - 0.3 * c, 0.12, 0.7);       // ~29° neutro, ~40° para dentro, ~11° contraesterçando
         if (this.thr < 0.25 && !hbOn) mag = 0;             // tirar o pé alinha o carro (recuperação)
+        if (Math.abs(this.input.steer) < 0.12 && !hbOn && this.speedFwd > 31) mag = 0; // em alta, soltar o volante também sai do drift
         const target = sb * mag;
         const dB = (b - (this.prevBeta ?? b)) / dt;
         const K = da >= 3 ? 14 : 11, D = da >= 3 ? 3.6 : 3.0;
         const tq = clamp(-Iy * K * (target - b) + Iy * D * dB, -Iy * 10, Iy * 10) * Math.max(this.driftFactor, smoothstep(0.6, 1.1, Math.abs(b)));
         torque.addScaled(up, tq);
+        // trava de ângulo (~45°): evita o carro atravessar de lado e bater no muro
+        if (Math.abs(b) > 0.72) torque.addScaled(up, Math.sign(b) * Math.min((Math.abs(b) - 0.72) * Iy * 14, Iy * 6));
         // mantém o embalo do drift (empuxo ao longo da velocidade proporcional ao acelerador)
         if (this.thr > 0.3 && speed > 3 && mag > 0) {
           const k = rt.mass * G * (da >= 3 ? 0.3 : 0.22) * this.thr * this.driftFactor * clamp(Math.abs(b) / 0.4, 0, 1);
           force.addScaled(this.vel, k / speed);
+        }
+        // segura a trajetória: durante o drift a velocidade é puxada para o centro da curva (o carro desliza de
+        // lado mas não "escorrega para fora" até o muro); proporcional ao fator de drift, limitado a ~0,2 g
+        if (speed > 6 && Math.abs(this.yawRate) > 0.05) {
+          const kc = rt.mass * G * (da >= 3 ? 0.32 : 0.28) * this.driftFactor * clamp(Math.abs(b) / 0.35, 0, 1);
+          const sg = Math.sign(this.yawRate) / speed;
+          force.x += this.vel.z * sg * kc; force.z += -this.vel.x * sg * kc;
         }
       }
     }
