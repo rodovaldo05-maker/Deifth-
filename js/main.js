@@ -23,7 +23,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.13.1';
+const VERSION = '0.13.2';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -170,6 +170,8 @@ class App {
     $('#btn-quick').addEventListener('click', () => this.quickRace());
     $('#btn-start').addEventListener('click', () => this.startFromSetup());
     // Amistoso: botão do online P2P ao lado de LARGAR
+    $('#online-host').addEventListener('click', () => { this.save.last.mode = 'friendly'; this.persist(); this.go('setup'); toast('Escolha pista, variante e carro e toque em ONLINE', 'ok'); });
+    $('#online-join').addEventListener('click', () => { this.openOnline(); $('#net-join').click(); });
     { const b = document.createElement('button'); b.className = 'btn xl'; b.id = 'btn-online'; b.textContent = 'ONLINE'; b.hidden = true; $('#btn-start').insertAdjacentElement('beforebegin', b); b.addEventListener('click', () => this.openOnline()); }
     $('#p-resume').addEventListener('click', () => this.setPaused(false));
     $('#p-restart').addEventListener('click', () => { this.setPaused(false); this.restartRace(); });

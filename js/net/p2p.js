@@ -13,16 +13,20 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.goo
 
 async function pack(obj) {
   const json = JSON.stringify(obj);
-  if (typeof CompressionStream === 'undefined') return 'J' + btoa(unescape(encodeURIComponent(json)));
+  const plain = () => 'J' + btoa(unescape(encodeURIComponent(json)));
+  if (typeof CompressionStream === 'undefined') return plain();
+  try {
   const cs = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   const buf = new Uint8Array(await new Response(cs).arrayBuffer());
   let s = ''; for (const b of buf) s += String.fromCharCode(b);
   return 'Z' + btoa(s);
+  } catch { return plain(); } // WebView antigo sem 'deflate-raw'
 }
 async function unpack(code) {
   code = (code || '').trim().replace(/\s+/g, '');
   if (code[0] === 'J') return JSON.parse(decodeURIComponent(escape(atob(code.slice(1)))));
   if (code[0] !== 'Z') throw new Error('Código inválido');
+  if (typeof DecompressionStream === 'undefined') throw new Error('Atualize o Android System WebView/Chrome');
   const bin = atob(code.slice(1)), buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'));

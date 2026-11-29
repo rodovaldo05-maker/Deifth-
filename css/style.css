@@ -708,3 +708,4 @@ body.in-race #toasts { top: calc(50px + var(--safe-t)); left: 50%; right: auto; 
 /* tela dividida: velocímetro do jogador 1 menor no canto da metade de cima */
 body.split #hud .hud-br { transform: scale(calc(var(--hud-scale) * 0.7)); transform-origin: top left; }
 body.split #hud .hud-tl { left: calc(160px * var(--hud-scale) + 14px + var(--safe-l)); }
+.net-steps { margin: 8px 0 12px 18px; display: grid; gap: 6px; line-height: 1.4; }

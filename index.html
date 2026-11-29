@@ -65,7 +65,7 @@
     <button class="nav-item" data-go="dealer"><img src="assets/icons/tires.png" alt=""><span>Concessionária</span><small>Compre novos carros</small></button>
     <button class="nav-item" data-go="records"><img src="assets/icons/gearbox.png" alt=""><span>Recordes</span><small>Tempos e pontuações</small></button>
     <button class="nav-item" data-go="settings"><img src="assets/icons/engine.png" alt=""><span>Configurações</span><small>Gráficos, áudio, controles</small></button>
-    <button class="nav-item" data-go="online"><img src="assets/icons/turbo.png" alt=""><span>Online</span><small>Requer servidor dedicado</small></button>
+    <button class="nav-item" data-go="online"><img src="assets/icons/turbo.png" alt=""><span>Online</span><small>Amistoso direto entre aparelhos</small></button>
   </nav>
   <aside class="menu-right">
     <div class="card feature" id="menu-car-card"></div>
@@ -131,9 +131,15 @@
 <section id="scr-online" class="screen">
   <header class="pagehead"><button class="back" data-back aria-label="Voltar">‹</button><h1>Online</h1></header>
   <div class="panel narrow">
-    <h2>Multiplayer indisponível nesta versão</h2>
-    <p>O modo online exige um servidor autoritativo dedicado (salas, validação, previsão/reconciliação). Ele <b>não está implementado</b> neste build — nada aqui simula jogadores reais.</p>
-    <p class="muted">Status: <span class="badge warn">SEM SERVIDOR</span> · Bots da IA nunca são apresentados como jogadores.</p>
+    <h2>Amistoso online</h2>
+    <p>Não há servidor: os aparelhos se conectam direto, trocando dois códigos por mensagem (WhatsApp, por exemplo). Os dois precisam estar com internet e com esta versão do jogo.</p>
+    <ol class="net-steps">
+      <li><b>Anfitrião:</b> toque em <b>Criar sala</b>, escolha pista, voltas, variante e carro e toque em <b>ONLINE</b> → <b>Criar sala</b>. Envie o <b>convite</b> ao amigo.</li>
+      <li><b>Convidado:</b> toque em <b>Entrar em sala</b>, cole o convite, toque em <b>Gerar resposta</b> e envie a <b>resposta</b> de volta.</li>
+      <li><b>Anfitrião:</b> cole a resposta, toque em <b>Conectar</b> e, quando aparecer “Convidado conectado”, em <b>Iniciar corrida</b>.</li>
+    </ol>
+    <p class="muted">O convite vale só para uma conexão (para mais amigos use “Convidar outro”). Algumas redes móveis (4G com NAT restrito) podem não conectar; se falhar, tente com os dois no mesmo Wi-Fi.</p>
+    <div class="row"><button class="btn primary xl" id="online-host">Criar sala</button><button class="btn xl" id="online-join">Entrar em sala</button></div>
   </div>
 </section>
 
