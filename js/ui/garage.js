@@ -311,11 +311,10 @@ export class Garage {
   }
 }
 
-// cabeçalho da fabricante: brasão (TEMPEST) ou símbolo + nome na cor da marca
-function brandHead(car, banner = false) {
+// cabeçalho da fabricante: símbolo + nome na cor da marca
+function brandHead(car) {
   const b = BRAND_BY_ID[car.brand];
   if (!b) return '';
-  if (b.crest && banner) return `<div class="brand-banner"><img src="${b.crest}" alt="${esc(b.displayName)}" loading="lazy"></div>`;
   return `<div class="brand-head" style="--bc:${b.colors.primary}">${symbolSvg(b.id, 26, b.colors.primary)}<span>${esc(b.displayName)}</span><small>${esc(b.segment)}</small></div>`;
 }
 
@@ -385,7 +384,7 @@ export class Dealer {
     const list = CARS.filter((c) => this.brand === 'all' || c.brand === this.brand);
     $('#dealer-list').innerHTML = list.map((c) => { const b = BRAND_BY_ID[c.brand]; return `<button data-id="${c.id}" class="${c.id === this.sel ? 'on' : ''} ${s.owned[c.id] ? '' : 'locked'}">${b ? symbolSvg(b.id, 18, b.colors.primary, false) : ''}<span><b>${esc(c.maker)} ${esc(c.name)}</b>${s.owned[c.id] ? 'Na garagem' : money(c.price)}</span></button>`; }).join('');
     $$('#dealer-list button').forEach((b) => b.addEventListener('click', () => { this.sel = b.dataset.id; this.render(true); app.audio.ui('focus'); }));
-    $('#dealer-info').innerHTML = `${brandHead(car, true)}<div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
+    $('#dealer-info').innerHTML = `${brandHead(car)}<div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
       <p>${esc(car.blurb)}</p>
       <div class="row"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b>PI ${r.PI}</b></div>
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>

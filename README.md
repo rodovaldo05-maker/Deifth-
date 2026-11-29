@@ -77,7 +77,7 @@ Estúdio escuro sem luminárias de teto (`js/render/showroom.js`): piso espelhad
 
 Os 0–100 alvo do guia (2,8 s e 3,2 s) não são alcançáveis com tração traseira nesta física sem forçar o resultado; os valores acima são medidos. Pintura original com Kirin nas portas (opção "Original Tempest" na pintura), anel de LED azul nas rodas, monograma T nas grades/rodas/traseira, LEDs nas soleiras e ornamento do capô removível no Estrondo.
 
-Origem das artes: brasão TEMPEST = imagem do autor (`assets/brands/tempest/crest.webp`); decalque do Kirin gerado no SpriteCook usando o brasão do autor como referência (`kirin_decal.webp`); fundos/ícones/artes de pista gerados no SpriteCook para o projeto. Nenhum nome ou símbolo foi verificado juridicamente.
+Origem das artes: símbolos das fabricantes = imagens do autor; decalque do Kirin nas portas da TEMPEST gerado no SpriteCook (`kirin_decal.webp`); fundos/ícones/artes de pista gerados no SpriteCook para o projeto. Nenhum nome ou símbolo foi verificado juridicamente.
 
 ## Limitações conhecidas (declaradas)
 

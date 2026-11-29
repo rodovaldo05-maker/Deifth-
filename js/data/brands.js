@@ -43,7 +43,7 @@ export const BRANDS = [
     colors: { primary: '#087BFF', secondary: '#C9A34E', dark: '#090D14', light: '#F3F6FA', silver: '#BFC9D5' },
     concept: 'Monograma T angular (grade, volante, rodas, bancos); Kirin de relâmpago no brasão',
     symbol: 'M6 14 L94 14 L86 30 L60 30 L56 58 L64 58 L48 92 L50 66 L42 66 L40 30 L14 30 Z',
-    crest: 'assets/brands/tempest/crest.webp', decal: 'assets/brands/tempest/kirin_decal.webp',
+    decal: 'assets/brands/tempest/kirin_decal.webp',
   },
   // ---- fabricantes do guia ainda sem modelos no catálogo (símbolos oficiais enviados pelo autor) ----
   { id: 'navor', image: 'assets/brands/navor/symbol.webp', displayName: 'Navor', segment: 'Sedãs esportivos japoneses', personality: 'Tração e precisão', colors: { primary: '#1E5BFF', secondary: '#9AA3AD' }, concept: 'Três chevrons interligados assimetricamente', proposed: ['Raiden 6T', 'Riku AWD', 'Nami RS'] },
