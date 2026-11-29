@@ -86,6 +86,20 @@ t('plataformas distintas: ordem de velocidade final', () => ok(M.aurex_tempesta.
 t('0–100 plausível (Atlas 7–12 s, Corvara 2,5–4 s)', () => { ok(M.atlas_mille.t0_100 > 7 && M.atlas_mille.t0_100 < 12); ok(M.corvara_taurion.t0_100 > 2.5 && M.corvara_taurion.t0_100 < 4); });
 t('motor Extreme reduz o 0–100 do Atlas', () => { const c = newBuildConfig(CAR_BY_ID.atlas_mille); c.upgrades.engine = 4; ok(measure(CAR_BY_ID.atlas_mille, c).t0_100 < M.atlas_mille.t0_100 - 0.3); });
 t('limitador do hipercarro respeitado (≤ 421 km/h)', () => ok(M.aurex_tempesta.top <= 421));
+t('TEMPEST: potência, torque e velocidade final dentro de ±6% da tabela do guia', () => {
+  const T = { tempest_trovoada: [1050, 950, 365], tempest_estrondo: [900, 1300, 300], tempest_exorcista: [1000, 1150, 335] };
+  for (const [id, [cv, nm, vmax]] of Object.entries(T)) {
+    const mm = M[id];
+    ok(Math.abs(mm.stats.peakPower / 735.5 / cv - 1) < 0.06, `${id} cv ${Math.round(mm.stats.peakPower / 735.5)}`);
+    ok(Math.abs(mm.stats.peakTorque / nm - 1) < 0.06, `${id} N·m ${Math.round(mm.stats.peakTorque)}`);
+    ok(Math.abs(mm.top / vmax - 1) < 0.06, `${id} final ${Math.round(mm.top)}`);
+  }
+});
+t('Estrondo é o mais pesado e com maior inércia de guinada', () => {
+  const rt = (id) => buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id]));
+  const e = rt('tempest_estrondo');
+  for (const c of CARS) if (c.id !== 'tempest_estrondo') { const r = rt(c.id); ok(e.mass > r.mass && e.inertia.y > r.inertia.y, c.id); }
+});
 t('determinismo: mesma entrada, mesmo resultado', () => near(measure(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).t0_100, M.kaze_sora.t0_100, 1e-9));
 
 console.log('Pistas');

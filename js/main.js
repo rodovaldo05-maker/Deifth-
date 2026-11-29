@@ -6,7 +6,9 @@ import { Track } from './world/track.js';
 import { TRACKS, TRACK_BY_ID } from './world/trackDefs.js';
 import { buildWorld } from './render/world.js';
 import { THEMES } from './render/nature.js';
+import { BRAND_BY_ID, symbolSvg } from './data/brands.js';
 import { buildEnvMap } from './render/env.js';
+import { preloadImages } from './render/textures.js';
 import { Showroom, disposeTree } from './render/showroom.js';
 import { CarFX, SpeedLines, Rain } from './render/effects.js';
 import { Post } from './render/post.js';
@@ -20,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -55,6 +57,7 @@ class App {
     const steps = [
       ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
+      ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp' })],
       ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'studio'); }],
       ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
       ['Construindo o cenário', () => { this.initRaceScene(); this.loadWorld(this.track.def.id); }],
@@ -260,7 +263,7 @@ class App {
     this.updateWallet();
     const car = CAR_BY_ID[this.save.selected], cfg = this.save.owned[car.id];
     const { m, r } = measureCached(car, cfg);
-    $('#menu-car-card').innerHTML = `<div class="sub">CARRO ATIVO</div><h2>${esc(car.maker)} ${esc(car.name)}</h2>
+    $('#menu-car-card').innerHTML = `<div class="sub">CARRO ATIVO</div><h2>${BRAND_BY_ID[car.brand] ? symbolSvg(car.brand, 22, BRAND_BY_ID[car.brand].colors.primary, false) + ' ' : ''}${esc(car.maker)} ${esc(car.name)}</h2>
       <div class="row"><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span><b>PI ${r.PI}</b><span class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></span></div>
       <div class="kv"><span>Potência</span><b>${Math.round(m.stats.peakPower / 735.5)} cv</b><span>0–100</span><b>${m.t0_100?.toFixed(2)} s</b><span>Final</span><b>${Math.round(m.top)} km/h</b></div>
       ${this.audio.currentTrack ? `<div class="sub" style="margin-top:8px">♪ ${esc(this.audio.currentTrack.title)}</div>` : ''}`;
@@ -324,7 +327,7 @@ class App {
     // carro ativo
     const owned = Object.keys(this.save.owned), car = CAR_BY_ID[this.save.selected], { r } = measureCached(car, this.save.owned[car.id]);
     $('#race-car').innerHTML = `<button class="rc-arrow" data-c="-1" aria-label="Carro anterior" ${owned.length < 2 ? 'disabled' : ''}>‹</button>
-      <div class="rc-mid"><small>Carro</small><b>${esc(car.maker)} ${esc(car.name)}</b><span><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span> PI ${r.PI}</span></div>
+      <div class="rc-mid"><small>Carro</small><b>${BRAND_BY_ID[car.brand] ? symbolSvg(car.brand, 14, BRAND_BY_ID[car.brand].colors.primary, false) + ' ' : ''}${esc(car.maker)} ${esc(car.name)}</b><span><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span> PI ${r.PI}</span></div>
       <button class="rc-arrow" data-c="1" aria-label="Próximo carro" ${owned.length < 2 ? 'disabled' : ''}>›</button>`;
     $$('#race-car [data-c]').forEach((b) => b.addEventListener('click', () => {
       const i = owned.indexOf(this.save.selected);

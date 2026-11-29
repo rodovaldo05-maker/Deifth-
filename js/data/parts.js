@@ -331,6 +331,7 @@ export function buildRuntime(car, cfg) {
     aero,
     nitro: { power: car.nitro.power * nL.pow * (1 + (eL.torque - 1) * 0.5), duration: car.nitro.duration * nL.dur },
     speedLimit: car.speedLimit || 0,
+    tcs: car.electronics?.tcs || null,
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },
   };
 }

@@ -1,5 +1,12 @@
 // Texturas procedurais (canvas) — faróis, lanternas, grades, pneus, discos, placas, pintura.
 import * as THREE from 'three';
+import { drawSymbol } from '../data/brands.js';
+
+// imagens externas pré-carregadas (decalques de marca)
+export const IMAGES = {};
+export function preloadImages(list) {
+  return Promise.all(Object.entries(list).map(([k, url]) => new Promise((res) => { const im = new Image(); im.onload = () => { IMAGES[k] = im; res(); }; im.onerror = () => res(); im.src = url; })));
+}
 
 export function canvas(w, h) {
   const c = typeof OffscreenCanvas !== 'undefined' && false ? new OffscreenCanvas(w, h) : document.createElement('canvas');
@@ -108,6 +115,34 @@ export function headlightCanvases(kind) {
       g.fillStyle = 'rgba(30,40,55,0.6)'; g.fillRect(x + 8, 112, 72, 6);
     }
     lensShine(g, W, H);
+  } else if (kind === 'sixround') {
+    // três projetores redondos por lado com anéis de LED azul
+    rr(g, 0, 40, W, 176, 60); g.fillStyle = '#05070b'; g.fill();
+    for (let i = 0; i < 3; i++) {
+      const cx = 90 + i * 166, cy = 128, r = 62;
+      g.fillStyle = chromeGrad(g, cx - r, cy - r, cx + r, cy + r); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#0a1020'; g.beginPath(); g.arc(cx, cy, r - 10, 0, 7); g.fill();
+      g.strokeStyle = '#5fb0ff'; g.lineWidth = 9; g.beginPath(); g.arc(cx, cy, r - 16, 0, 7); g.stroke();
+      const lg = g.createRadialGradient(cx - 8, cy - 8, 2, cx, cy, 30); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#9cc8ff'); lg.addColorStop(1, '#14223a');
+      g.fillStyle = lg; g.beginPath(); g.arc(cx, cy, 28, 0, 7); g.fill();
+      ge.strokeStyle = '#fff'; ge.lineWidth = 12; ge.beginPath(); ge.arc(cx, cy, r - 16, 0, 7); ge.stroke();
+      ge.fillStyle = '#aaa'; ge.beginPath(); ge.arc(cx, cy, 24, 0, 7); ge.fill();
+    }
+    lensShine(g, W, H);
+  } else if (kind === 'rectblue') {
+    rr(g, 6, 40, W - 12, 176, 16); g.fillStyle = chromeGrad(g, 0, 40, 0, 216); g.fill();
+    rr(g, 18, 52, W - 36, 152, 10); g.fillStyle = '#060a12'; g.fill();
+    for (const cx of [150, 300]) { g.fillStyle = '#1a2436'; g.beginPath(); g.arc(cx, 128, 52, 0, 7); g.fill(); const lg = g.createRadialGradient(cx - 10, 118, 4, cx, 128, 44); lg.addColorStop(0, '#fff'); lg.addColorStop(0.5, '#7fb8ff'); lg.addColorStop(1, '#0c1830'); g.fillStyle = lg; g.beginPath(); g.arc(cx, 128, 44, 0, 7); g.fill(); ge.fillStyle = '#ddd'; ge.beginPath(); ge.arc(cx, 128, 40, 0, 7); ge.fill(); }
+    g.fillStyle = '#4da3ff'; rr(g, 380, 70, 100, 116, 10); g.fill(); rr(ge, 380, 70, 100, 116, 10); ge.fillStyle = '#fff'; ge.fill();
+    g.fillRect(30, 188, W - 60, 10); ge.fillRect(30, 188, W - 60, 10);
+    lensShine(g, W, H);
+  } else if (kind === 'angular') {
+    const shape = [[0, 120], [60, 50], [W - 10, 30], [W - 40, 150], [140, 210], [20, 200]];
+    poly(g, shape); g.fillStyle = '#04060b'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#2a313b'; g.stroke();
+    const led = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(70, 90); ctx.lineTo(120, 170); ctx.lineTo(220, 170); ctx.lineTo(250, 90); ctx.moveTo(290, 80); ctx.lineTo(310, 160); ctx.lineTo(420, 150); ctx.lineTo(470, 60); ctx.stroke(); };
+    led(g, '#5aa8ff', 18); led(ge, '#fff', 20);
+    lensShine(g, W, H);
   }
   return { c, e };
 }
@@ -144,6 +179,18 @@ export function taillightCanvases(kind) {
     rr(g, 8, 108, W - 16, 40, 20); g.fillStyle = '#ff1e2c'; g.fill();
     for (let x = 16; x < W - 16; x += 10) { g.fillStyle = 'rgba(255,190,190,0.5)'; g.fillRect(x, 112, 4, 32); }
     rr(ge, 8, 108, W - 16, 40, 20); ge.fillStyle = '#fff'; ge.fill();
+  }
+  else if (kind === 'blades') {
+    poly(g, [[0, 70], [W, 30], [W, 200], [0, 190]]); g.fillStyle = '#12060a'; g.fill();
+    for (let i = 0; i < 5; i++) { const x = 30 + i * 92; const p = [[x, 150], [x + 40, 80], [x + 80, 80], [x + 40, 150]]; poly(g, p); g.fillStyle = '#ff2433'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
+    g.fillStyle = '#ff2433'; g.fillRect(20, 162, W - 40, 12); ge.fillStyle = '#fff'; ge.fillRect(20, 162, W - 40, 12);
+  } else if (kind === 'tallbar') {
+    rr(g, 140, 0, 232, H, 20); g.fillStyle = '#16070a'; g.fill();
+    const L = (ctx, col) => { ctx.fillStyle = col; rr(ctx, 170, 14, 60, H - 28, 16); ctx.fill(); rr(ctx, 170, 14, 170, 40, 14); ctx.fill(); rr(ctx, 170, H - 54, 170, 40, 14); ctx.fill(); };
+    L(g, '#ff2030'); L(ge, '#fff');
+  } else if (kind === 'segment') {
+    poly(g, [[0, 60], [W, 40], [W - 10, 200], [10, 210]]); g.fillStyle = '#100508'; g.fill();
+    for (let i = 0; i < 6; i++) { const x = 24 + i * 78; const p = [[x, 80], [x + 60, 80], [x + 46, 170], [x - 14, 170]]; poly(g, p); g.fillStyle = i % 3 === 2 ? '#ff4050' : '#ff1e2c'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
   }
   lensShine(g, W, H);
   return { c, e };
@@ -189,6 +236,46 @@ export function grilleCanvas(kind) {
     g.fillStyle = '#c0161f'; g.beginPath(); g.ellipse(W / 2, 46, 40, 22, 0, 0, 7); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('AX', W / 2, 56);
   }
+  if (kind === 'tvertical') {
+    // grade vertical central com moldura dourada e monograma T
+    g.fillStyle = '#c9a34e'; rr(g, W * 0.2, 4, W * 0.6, H - 8, 70); g.fill();
+    g.fillStyle = '#05070b'; rr(g, W * 0.2 + 12, 16, W * 0.6 - 24, H - 32, 60); g.fill();
+    g.save(); rr(g, W * 0.2 + 12, 16, W * 0.6 - 24, H - 32, 60); g.clip();
+    g.strokeStyle = '#1d2733'; g.lineWidth = 3; for (let y = 0; y < H; y += 12) for (let x = 0; x < W; x += 12) { g.beginPath(); g.arc(x + (y % 24 ? 6 : 0), y, 4, 0, 7); g.stroke(); }
+    g.restore();
+    drawSymbol(g, 'tempest', W / 2, H * 0.42, 110, '#2f8bff');
+  } else if (kind === 'pantheon') {
+    // grade monumental com lâminas verticais cromadas e T
+    g.fillStyle = chromeGrad(g, 0, 0, W, 0); rr(g, W * 0.12, 0, W * 0.76, H, 10); g.fill();
+    g.fillStyle = '#060910'; rr(g, W * 0.12 + 16, 16, W * 0.76 - 32, H - 32, 6); g.fill();
+    for (let x = W * 0.12 + 26; x < W * 0.88 - 20; x += 22) { const gr = g.createLinearGradient(x, 0, x + 12, 0); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(0.5, '#7c8590'); gr.addColorStop(1, '#dfe5eb'); g.fillStyle = gr; g.fillRect(x, 20, 10, H - 40); }
+    g.fillStyle = 'rgba(47,139,255,.35)'; g.fillRect(W * 0.12 + 16, 16, W * 0.76 - 32, H - 32);
+    g.fillStyle = '#05070b'; rr(g, W / 2 - 52, 34, 104, 92, 12); g.fill();
+    drawSymbol(g, 'tempest', W / 2, 80, 78, '#4da3ff');
+  } else if (kind === 'armor') {
+    rr(g, 4, 20, W - 8, H - 40, 14); g.fillStyle = '#0a0c10'; g.fill();
+    for (let y = 44; y < H - 30; y += 34) { g.fillStyle = '#2a3038'; g.fillRect(20, y, W - 40, 14); g.fillStyle = '#4a525c'; g.fillRect(20, y, W - 40, 3); }
+    g.fillStyle = '#9aa3ad'; for (const x of [24, W - 24]) for (let y = 34; y < H - 20; y += 30) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+    g.fillStyle = '#05070b'; rr(g, W / 2 - 60, 50, 120, 120, 14); g.fill();
+    drawSymbol(g, 'tempest', W / 2, 110, 96, '#2f8bff');
+  }
+  return c;
+}
+
+// letreiro traseiro: TEMPEST + modelo
+export function wordmarkCanvas(brand, model) {
+  const W = 1024, H = 256, c = canvas(W, H), g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'italic 900 120px Arial, sans-serif'; g.fillStyle = chromeGrad(g, 0, 20, 0, 150); g.fillText(brand, W / 2, 80);
+  if (model) { g.font = 'italic 800 62px Arial, sans-serif'; g.fillStyle = '#3d9bff'; g.fillText(model, W / 2, 196); }
+  return c;
+}
+
+// centro de roda com símbolo da marca
+export function capCanvas(brand, bg = '#0b0e14', fg = '#2f8bff') {
+  const S = 128, c = canvas(S, S), g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, S, S);
+  drawSymbol(g, brand, S / 2, S / 2, 84, fg);
   return c;
 }
 
@@ -206,8 +293,14 @@ export function intakeCanvas(shape = 'rect', flip = false) {
   return c;
 }
 
-export function plateCanvas(text, rear) {
+export function plateCanvas(text, rear, custom) {
   const W = 512, H = 160, c = canvas(W, H), g = c.getContext('2d');
+  if (custom) {
+    rr(g, 2, 2, W - 4, H - 4, 14); g.fillStyle = '#05070b'; g.fill(); g.strokeStyle = '#9aa3ad'; g.lineWidth = 5; g.stroke();
+    g.textAlign = 'center'; g.fillStyle = '#f3f6fa'; g.font = 'italic 900 64px Arial, sans-serif'; g.fillText(custom[0], W / 2, 74);
+    g.fillStyle = '#3d9bff'; g.font = 'italic 800 42px Arial, sans-serif'; g.fillText(custom[1] || '', W / 2, 132);
+    return c;
+  }
   rr(g, 2, 2, W - 4, H - 4, 14); g.fillStyle = '#f4f5f6'; g.fill();
   g.fillStyle = '#1d4fb0'; g.fillRect(2, 2, W - 4, 34);
   g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'left'; g.fillText('OVERDRIVE', 16, 28);

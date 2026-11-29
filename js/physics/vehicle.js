@@ -305,9 +305,11 @@ export class Vehicle {
     let maxSlip = 0;
     for (const w of wheels) if (w.def.driven && w.contact) maxSlip = Math.max(maxSlip, w.sx);
     this.maxDrivenSlip = maxSlip;
-    if (this.assists.tcs && this.speed > 1 && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3))) {
-      const target = clamp(1 - (maxSlip - 0.14) * 5, 0.15, 1);
-      this.tcsFactor += (target - this.tcsFactor) * Math.min(1, dt * (target < this.tcsFactor ? 25 : 6));
+    if (this.assists.tcs && this.speed > (rt.tcs ? 0.2 : 1) && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3))) {
+      // eletrônica do carro: alvo de deslizamento e ganho (padrão 0,14; carros com controle de largada usam ~pico do pneu)
+      const ts = rt.tcs?.slip ?? 0.14, tg = rt.tcs?.gain ?? 5;
+      const target = clamp(1 - (maxSlip - ts) * tg, 0.15, 1);
+      this.tcsFactor += (target - this.tcsFactor) * Math.min(1, dt * (target < this.tcsFactor ? 25 : (rt.tcs?.recover ?? 6)));
     } else this.tcsFactor = 1;
 
     if (this.shiftT > 0) this.shiftT -= dt;

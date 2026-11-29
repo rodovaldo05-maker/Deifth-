@@ -5,6 +5,7 @@ import { CARS, CAR_BY_ID } from '../data/cars.js';
 import { UPGRADES, DIFFS, TIRE_PRICES, COMPOUNDS, partPrice, tuneSchema, defaultTune, sanitizeTune, buildRuntime, buildWarnings, newBuildConfig } from '../data/parts.js';
 import { measureCached, dynoCurve } from '../game/measure.js';
 import { $, $$, esc, money, toast, confirmModal, slider, lineChart } from './ui.js';
+import { BRANDS, BRAND_BY_ID, symbolSvg } from '../data/brands.js';
 import { RHO_AIR, ackermannAngles, criticalDamping } from '../physics/math.js';
 
 const IDX_LABELS = { velocidade: 'Velocidade', aceleracao: 'Aceleração', explosao: 'Explosão', controle: 'Controle', drift: 'Drift', aderencia: 'Aderência', frenagem: 'Frenagem', resistencia: 'Resistência', agilidade: 'Agilidade', estabilidade: 'Estabilidade', nitro: 'Nitro' };
@@ -45,7 +46,7 @@ export class Garage {
 
   renderCars() {
     const el = $('#garage-cars');
-    el.innerHTML = Object.keys(this.save.owned).map((id) => { const c = CAR_BY_ID[id]; return `<button data-id="${id}" class="${id === this.carId ? 'on' : ''}"><b>${esc(c.maker)} ${esc(c.name)}</b>${esc(c.category)}</button>`; }).join('');
+    el.innerHTML = Object.keys(this.save.owned).map((id) => { const c = CAR_BY_ID[id], b = BRAND_BY_ID[c.brand]; return `<button data-id="${id}" class="${id === this.carId ? 'on' : ''}">${b ? symbolSvg(b.id, 18, b.colors.primary, false) : ''}<span><b>${esc(c.maker)} ${esc(c.name)}</b>${esc(c.category)}</span></button>`; }).join('');
     $$('button', el).forEach((b) => b.addEventListener('click', () => { this.save.selected = b.dataset.id; this.app.persist(); this.preview = null; this.refreshModel(); this.render(); }));
   }
 
@@ -58,6 +59,7 @@ export class Garage {
     const r = (pv || cur).r, m = (pv || cur).m;
     const rt = m.rt;
     el.innerHTML = `
+      ${brandHead(car)}
       <div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
       <div class="row" style="margin:8px 0"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b class="num">PI ${r.PI}</b>${pv ? `<span class="badge warn">PRÉVIA</span>` : ''}</div>
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>
@@ -241,7 +243,8 @@ export class Garage {
       <div class="swatches" id="sw">${sw.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === p.color ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input type="color" id="pc" value="${p.color}"><span class="muted">Personalizada (RGB/HSV)</span></div>
       <div class="opt"><label>Acabamento</label><div class="seg" id="fin">${[['solid', 'Sólida'], ['metallic', 'Metálica'], ['pearl', 'Perolizada'], ['matte', 'Fosca'], ['satin', 'Acetinada'], ['chrome', 'Cromada'], ['chameleon', 'Camaleão'], ['carbon', 'Carbono']].map(([k, n]) => `<button data-f="${k}" class="${p.finish === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-      <div class="opt"><label>Faixas</label><div class="seg" id="str">${[['none', 'Nenhuma'], ['racing', 'Corrida'], ['turbo', 'Turbo'], ['ss', 'SS']].map(([k, n]) => `<button data-s="${k}" class="${p.stripe === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${this.car.model.ornament ? `<label class="toggle"><span>Ornamento do capô (Kirin)</span><input type="checkbox" id="orn" ${p.ornament !== false ? 'checked' : ''}></label>` : ''}
+      <div class="opt"><label>Faixas / pintura</label><div class="seg" id="str">${[...(this.car.model.livery ? [['livery', 'Original ' + this.car.maker]] : []), ['none', 'Nenhuma'], ['racing', 'Corrida'], ['turbo', 'Turbo'], ['ss', 'SS']].map(([k, n]) => `<button data-s="${k}" class="${p.stripe === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <div class="row" style="margin-top:6px"><input type="color" id="stc" value="${p.stripeColor}"><span class="muted">Cor das faixas</span></div></div>
       <div class="opt"><label>Número de corrida</label><input type="number" id="num" min="0" max="999" value="${p.number || 0}"></div>
       <div class="opt"><label>Rodas</label><div class="row"><input type="color" id="rc" value="${p.rim}"><span class="muted">Cor das rodas</span><input type="color" id="cc" value="${p.caliper}"><span class="muted">Pinças</span></div></div>
@@ -251,6 +254,7 @@ export class Garage {
     const apply = () => { this.app.persist(); clearTimeout(this._pt); this._pt = setTimeout(() => this.refreshModel(), 120); };
     $$('#sw button', P).forEach((b) => b.addEventListener('click', () => { p.color = b.dataset.c; $('#pc', P).value = p.color; $$('#sw button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
     $('#pc', P).addEventListener('input', (e) => { p.color = e.target.value; apply(); });
+    $('#orn', P)?.addEventListener('change', (e) => { p.ornament = e.target.checked; apply(); });
     $$('#fin button', P).forEach((b) => b.addEventListener('click', () => { p.finish = b.dataset.f; $$('#fin button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
     $$('#str button', P).forEach((b) => b.addEventListener('click', () => { p.stripe = b.dataset.s; $$('#str button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
     $$('#ug button', P).forEach((b) => b.addEventListener('click', () => { p.underglow = b.dataset.u; $$('#ug button', P).forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
@@ -307,6 +311,14 @@ export class Garage {
   }
 }
 
+// cabeçalho da fabricante: brasão (TEMPEST) ou símbolo + nome na cor da marca
+function brandHead(car, banner = false) {
+  const b = BRAND_BY_ID[car.brand];
+  if (!b) return '';
+  if (b.crest && banner) return `<div class="brand-banner"><img src="${b.crest}" alt="${esc(b.displayName)}" loading="lazy"></div>`;
+  return `<div class="brand-head" style="--bc:${b.colors.primary}">${symbolSvg(b.id, 26, b.colors.primary)}<span>${esc(b.displayName)}</span><small>${esc(b.segment)}</small></div>`;
+}
+
 export function builtinPreset(car, cfg, name) {
   const t = defaultTune(car, cfg);
   const sc = tuneSchema(car, cfg); const R = Object.fromEntries(sc.map((p) => [p.key, p]));
@@ -328,7 +340,7 @@ export function builtinPreset(car, cfg, name) {
 
 // ---------- concessionária ----------
 export class Dealer {
-  constructor(app) { this.app = app; this.sel = CARS[0].id; }
+  constructor(app) { this.app = app; this.sel = CARS[0].id; this.brand = 'all'; }
   open() { this.render(true); }
   render(model) {
     const app = this.app, s = app.save;
@@ -336,9 +348,19 @@ export class Dealer {
     const cfg = newBuildConfig(car);
     const { m, r } = measureCached(car, cfg);
     if (model) app.showroom.setCar(car, buildRuntime(car, clone(cfg)), cfg.paint, 0), app.showroom.focus('wide');
-    $('#dealer-list').innerHTML = CARS.map((c) => `<button data-id="${c.id}" class="${c.id === this.sel ? 'on' : ''} ${s.owned[c.id] ? '' : 'locked'}"><b>${esc(c.maker)} ${esc(c.name)}</b>${s.owned[c.id] ? 'Na garagem' : money(c.price)}</button>`).join('');
+    // filtros por fabricante (só marcas com carros no catálogo)
+    const brands = BRANDS.filter((b) => CARS.some((c) => c.brand === b.id));
+    $('#brand-filters').innerHTML = `<button class="chip ${this.brand === 'all' ? 'on' : ''}" data-b="all" role="tab" aria-selected="${this.brand === 'all'}">Todas</button>` +
+      brands.map((b) => `<button class="chip brand-chip ${this.brand === b.id ? 'on' : ''}" data-b="${b.id}" role="tab" aria-selected="${this.brand === b.id}" style="--bc:${b.colors.primary}">${symbolSvg(b.id, 18, b.colors.primary, false)}<span>${esc(b.displayName)}</span></button>`).join('');
+    $$('#brand-filters [data-b]').forEach((x) => x.addEventListener('click', () => {
+      this.brand = x.dataset.b; app.audio.ui('focus');
+      const first = CARS.find((c) => this.brand === 'all' || c.brand === this.brand); if (first && this.brand !== 'all' && CAR_BY_ID[this.sel].brand !== this.brand) this.sel = first.id;
+      this.render(true);
+    }));
+    const list = CARS.filter((c) => this.brand === 'all' || c.brand === this.brand);
+    $('#dealer-list').innerHTML = list.map((c) => { const b = BRAND_BY_ID[c.brand]; return `<button data-id="${c.id}" class="${c.id === this.sel ? 'on' : ''} ${s.owned[c.id] ? '' : 'locked'}">${b ? symbolSvg(b.id, 18, b.colors.primary, false) : ''}<span><b>${esc(c.maker)} ${esc(c.name)}</b>${s.owned[c.id] ? 'Na garagem' : money(c.price)}</span></button>`; }).join('');
     $$('#dealer-list button').forEach((b) => b.addEventListener('click', () => { this.sel = b.dataset.id; this.render(true); app.audio.ui('focus'); }));
-    $('#dealer-info').innerHTML = `<div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
+    $('#dealer-info').innerHTML = `${brandHead(car, true)}<div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
       <p>${esc(car.blurb)}</p>
       <div class="row"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b>PI ${r.PI}</b></div>
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>

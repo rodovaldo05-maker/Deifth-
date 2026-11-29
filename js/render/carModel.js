@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { DecalGeometry } from '../vendor/three/addons/geometries/DecalGeometry.js';
 import * as TX from './textures.js';
+import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -185,6 +186,8 @@ export function paintCanvas(car, paint) {
     const from = paint.stripe === 'ss' ? U(m.hoodRear) : 0;
     for (const o of [-0.03, 0.03]) { const v = 0.5 + o; g.fillRect(from, (1 - v) * H - 18, W - from, 36); }
   }
+  // pintura original TEMPEST (camadas: cor base do jogador + secundárias fixas + Kirin + textos)
+  if (m.livery && paint.stripe === 'livery') drawLivery(g, car, paint, U, V);
   // número de corrida
   if (paint.number) {
     for (const side of [1, -1]) {
@@ -217,6 +220,82 @@ export function paintCanvas(car, paint) {
   gap(U(m.hoodRear), V(K3 + 0.2, 1), U(m.hoodRear), V(K3 + 0.2, -1));
   if (m.trunkFront > 0) gap(U(m.trunkFront), V(K3 + 0.2, 1), U(m.trunkFront), V(K3 + 0.2, -1));
   return c;
+}
+
+function sideImage(g, side, img, cx, cy, w, h) {
+  // a cabeça do Kirin aponta para a frente do carro nos dois lados (lado -x inverte só na vertical; verificado em vista lateral)
+  g.save(); g.translate(cx, cy);
+  if (side < 0) g.scale(1, -1);
+  g.drawImage(img, -w / 2, -h / 2, w, h);
+  g.restore();
+}
+
+function zigzag(g, pts, col, lw) {
+  g.save(); g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'miter'; g.shadowColor = col; g.shadowBlur = 14;
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore();
+}
+
+function drawLivery(g, car, paint, U, V) {
+  const m = car.model, L = car.dims.length, kirin = TX.IMAGES.kirin;
+  const BLUE = '#087BFF', GOLD = '#C9A34E', WHITE = '#F3F6FA', BLACK = '#090D14', SILVER = '#BFC9D5';
+  const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  const band = (k0, k1, col) => { g.fillStyle = col; const y0 = V(k0, 1), y1 = V(k1, -1); g.fillRect(0, Math.min(y0, y1), g.canvas.width, Math.abs(y1 - y0)); };
+  const lv = m.livery;
+  for (const side of [1, -1]) {
+    if (lv === 'trovoada') {
+      // traseira lateral branca com corte diagonal e filete dourado
+      const p = [[U(0), V(0.3, side)], [U(1.95), V(0.3, side)], [U(1.45), V(K3 + 1.5, side)], [U(0), V(K3 + 1.5, side)]];
+      g.fillStyle = WHITE; poly(p); g.fill();
+      g.strokeStyle = GOLD; g.lineWidth = 7; g.beginPath(); g.moveTo(U(2.02), V(0.3, side)); g.lineTo(U(1.52), V(K3 + 1.5, side)); g.stroke();
+      // raios azuis
+      for (let q = 0; q < 3; q++) {
+        const z0 = 3.9 - q * 0.25, k0 = 2 + q * 1.6;
+        zigzag(g, [[U(z0), V(k0, side)], [U(z0 - 0.35), V(k0 + 0.9, side)], [U(z0 - 0.55), V(k0 + 0.2, side)], [U(z0 - 0.95), V(k0 + 1.1, side)], [U(z0 - 1.25), V(k0 + 0.4, side)]], BLUE, 5);
+      }
+      if (kirin) sideImage(g, side, kirin, U(2.35), (V(0.7, side) + V(K3 - 0.3, side)) / 2, U(1.45), Math.abs(V(K3 - 0.3, side) - V(0.7, side)));
+      sideText(g, side, 'TEMPEST', U(3.75), V(6.2, side), 50, WHITE);
+      sideText(g, side, '///', U(3.7), V(4.4, side), 58, SILVER);
+    } else if (lv === 'estrondo') {
+      // painel preto da lateral com raios e Kirin
+      const p = [[U(1.25), V(0.6, side)], [U(3.45), V(0.6, side)], [U(3.3), V(K3 - 0.4, side)], [U(1.45), V(K3 - 0.4, side)]];
+      g.fillStyle = BLACK; poly(p); g.fill();
+      for (let q = 0; q < 4; q++) zigzag(g, [[U(3.3 - q * 0.45), V(1.2 + q * 1.3, side)], [U(3.0 - q * 0.45), V(2.6 + q * 1.1, side)], [U(2.8 - q * 0.45), V(1.8 + q * 1.2, side)], [U(2.5 - q * 0.45), V(3.1 + q, side)]], BLUE, 4);
+      if (kirin) sideImage(g, side, kirin, U(2.3), (V(0.7, side) + V(K3 - 0.5, side)) / 2, U(1.75), Math.abs(V(K3 - 0.5, side) - V(0.7, side)));
+      g.fillStyle = BLUE; g.fillRect(0, V(K3 - 0.25, side) - 4, U(L), 8); g.fillRect(U(0.3), V(0.9, side) - 4, U(L - 0.6), 8);
+      sideText(g, side, 'TEMPEST', U(3.62), V(6.3, side), 46, BLACK);
+      g.fillStyle = BLACK; const by = V(4.4, side); g.fillRect(U(3.27), by - 22, U(0.7), 44);
+      sideText(g, side, 'ESTRONDO', U(3.62), by, 34, BLUE);
+    } else if (lv === 'exorcista') {
+      // placas pretas (baixo) e prata (cantos), faixas brancas, rebites
+      g.fillStyle = BLACK; poly([[U(3.7), V(0, side)], [U(L), V(0, side)], [U(L), V(3, side)], [U(3.9), V(3, side)]]); g.fill();
+      poly([[U(0), V(0, side)], [U(1.15), V(0, side)], [U(1.0), V(3, side)], [U(0), V(3, side)]]); g.fill();
+      g.fillStyle = SILVER; poly([[U(3.95), V(3.2, side)], [U(4.6), V(3.2, side)], [U(4.5), V(6.6, side)], [U(4.1), V(6.6, side)]]); g.fill();
+      poly([[U(0.15), V(3.2, side)], [U(0.85), V(3.2, side)], [U(0.75), V(6.6, side)], [U(0.25), V(6.6, side)]]); g.fill();
+      g.fillStyle = WHITE; for (let q = 0; q < 4; q++) { const z = 1.05 + q * 0.17; poly([[U(z), V(3.4, side)], [U(z + 0.08), V(3.4, side)], [U(z + 0.16), V(6.4, side)], [U(z + 0.08), V(6.4, side)]]); g.fill(); }
+      if (kirin) sideImage(g, side, kirin, U(2.25), (V(0.9, side) + V(K3 - 0.2, side)) / 2, U(1.4), Math.abs(V(K3 - 0.2, side) - V(0.9, side)));
+      sideText(g, side, 'TEMPEST', U(3.02), V(6.2, side), 44, WHITE);
+      sideText(g, side, 'EXORCISTA', U(3.02), V(4.6, side), 32, '#5aa8ff');
+    }
+  }
+  if (lv === 'estrondo') {
+    // teto e centro do capô pretos
+    band(K5 - 0.8, K5 - 0.8, BLACK);
+    g.fillStyle = BLACK; g.fillRect(U(m.hoodRear), (1 - 0.56) * g.canvas.height, U(L) - U(m.hoodRear), 0.12 * g.canvas.height);
+    g.fillStyle = BLUE; for (const o of [-0.065, 0.065]) g.fillRect(U(m.hoodRear), (1 - (0.5 + o)) * g.canvas.height - 3, U(L) - U(m.hoodRear), 6);
+  } else if (lv === 'trovoada') {
+    g.fillStyle = GOLD; for (const o of [-0.09, 0.09]) g.fillRect(U(m.hoodRear), (1 - (0.5 + o)) * g.canvas.height - 2, U(L) - U(m.hoodRear), 4);
+    g.fillStyle = BLUE; for (const o of [-0.05, 0.05]) g.fillRect(U(m.hoodRear + 0.2), (1 - (0.5 + o)) * g.canvas.height - 3, U(L - 0.3) - U(m.hoodRear + 0.2), 6);
+  } else if (lv === 'exorcista') {
+    // placa central do capô ventilado e costuras das placas com rebites
+    g.fillStyle = BLACK; g.fillRect(U(m.hoodRear + 0.1), (1 - 0.58) * g.canvas.height, U(L - 0.25) - U(m.hoodRear + 0.1), 0.16 * g.canvas.height);
+    g.fillStyle = '#1a2230'; for (let z = m.hoodRear + 0.25; z < L - 0.4; z += 0.12) g.fillRect(U(z), (1 - 0.555) * g.canvas.height, U(0.05), 0.11 * g.canvas.height);
+    const H = g.canvas.height, Wc = g.canvas.width;
+    g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 4;
+    const seamsZ = [0.55, 1.2, 1.9, 2.6, 3.3, 3.9, 4.4];
+    for (const z of seamsZ) { g.beginPath(); g.moveTo(U(z), 0); g.lineTo(U(z - 0.08), H); g.stroke(); }
+    for (const k of [3, 6, K3 + 2, K5]) for (const side of [1, -1]) { g.beginPath(); g.moveTo(0, V(k, side)); g.lineTo(Wc, V(k, side)); g.stroke(); }
+    for (const z of seamsZ) for (let y = 12; y < H; y += 34) { g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(U(z) + 9, y + 1, 4.2, 0, 7); g.fill(); g.fillStyle = '#c8d0da'; g.beginPath(); g.arc(U(z) + 8, y, 3.2, 0, 7); g.fill(); }
+  }
 }
 
 function sideText(g, side, text, x, y, size, color) {
@@ -420,6 +499,11 @@ function buildWheel(car, front, paint, S) {
   const rimMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(paint.rim), metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3 });
   const lip = new THREE.Mesh(new THREE.TorusGeometry(rimR * 0.99, 0.011, 8, 48), rimMat);
   lip.rotation.y = Math.PI / 2; lip.position.x = w * 0.43; group.add(lip);
+  if (m.rim.glow) {
+    // anel de LED no aro (referência TEMPEST)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rimR * 0.955, 0.009, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(m.rim.glow).multiplyScalar(2.4) }));
+    ring.rotation.y = Math.PI / 2; ring.position.x = w * 0.43 + 0.004; group.add(ring);
+  }
   // face com raios extrudados
   const dish = m.rim.style === 'six' || m.rim.style === 'slot' ? 0.05 : 0.025;
   const faceGeo = new THREE.ExtrudeGeometry(rimShape(m.rim.style, rimR * 0.97), { depth: 0.018, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 2, curveSegments: 40 });
@@ -436,7 +520,10 @@ function buildWheel(car, front, paint, S) {
     const n = new THREE.Mesh(nutGeo, S.chrome);
     n.position.set(w * 0.43 - dish + 0.02, Math.cos(a) * rimR * 0.19, Math.sin(a) * rimR * 0.19); group.add(n);
   }
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(rimR * 0.1, rimR * 0.1, 0.012, 20), new THREE.MeshStandardMaterial({ color: 0xc8102e, metalness: 0.6, roughness: 0.3 }));
+  const brand = BRAND_BY_ID[car.brand];
+  const capFace = brand ? new THREE.MeshStandardMaterial({ map: TX.tex(TX.capCanvas(brand.id, '#0b0e14', car.brand === 'tempest' ? '#2f8bff' : brand.colors.primary)), metalness: 0.5, roughness: 0.3, ...(car.brand === 'tempest' ? { emissive: new THREE.Color(0x2f8bff), emissiveIntensity: 0.6, emissiveMap: TX.tex(TX.capCanvas(brand.id, '#000', '#fff')) } : {}) }) : null;
+  const capSide = new THREE.MeshStandardMaterial({ color: 0x15181d, metalness: 0.6, roughness: 0.3 });
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(rimR * 0.13, rimR * 0.13, 0.012, 24), capFace ? [capSide, capFace, capFace] : new THREE.MeshStandardMaterial({ color: 0xc8102e, metalness: 0.6, roughness: 0.3 }));
   cap.rotation.z = Math.PI / 2; cap.position.x = w * 0.43 - dish + 0.028; group.add(cap);
   // disco de freio (material próprio para aquecer)
   const discR = rimR * m.disc / m.rim.size * 0.95 * (m.rim.size / 0.7);
@@ -535,7 +622,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const headMats = [];
   for (const side of [1, -1]) {
     const dm = addDecal(side > 0 ? headMap : headMapM, side * lights.head.x, lights.head.y, L + 1, FWD, lights.head.w, lights.head.h * 1.6,
-      { emissive: new THREE.Color(0xeaf4ff), emissiveMap: side > 0 ? headE : headEM, emissiveIntensity: 0.4, metalness: 0.6 });
+      { emissive: new THREE.Color(lights.head.color ?? 0xeaf4ff), emissiveMap: side > 0 ? headE : headEM, emissiveIntensity: 0.4, metalness: 0.6 });
     if (dm) headMats.push(dm.material);
   }
   // lanternas
@@ -568,9 +655,18 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   // difusor traseiro escuro / placas / emblemas
   if (m.diffuser) addDecal(intake, 0, car.dims.clearance + 0.12, -1, BACK, body.prof(0.05).W * 1.7, 0.3, { metalness: 0.2, roughness: 0.7 });
   const plateText = 'OVR' + String(Math.abs(hashStr(car.id)) % 9000 + 1000).slice(0, 1) + 'A' + String(Math.abs(hashStr(car.id)) % 100).padStart(2, '0');
-  if (m.plateFront) addDecal(TX.plateCanvas(plateText), 0, m.plateFront, L + 1, FWD, 0.40, 0.13 * 1.6, { metalness: 0.1, roughness: 0.5 });
+  if (m.plateFront) addDecal(TX.plateCanvas(plateText, false, m.plateText), 0, m.plateFront, L + 1, FWD, 0.40, 0.13 * 1.6, { metalness: 0.1, roughness: 0.5 });
   if (m.plateRear) addDecal(TX.plateCanvas(plateText), 0, m.plateRear, -1, BACK, 0.40, 0.13 * 1.6, { metalness: 0.1, roughness: 0.5 });
-  addDecal(TX.badgeCanvas(car.maker.toUpperCase()), 0.35, (m.plateRear || 0.5) + 0.17, -1, BACK, 0.28, 0.07 * 1.6, { metalness: 1, roughness: 0.1 });
+  // emblemas: símbolo da fabricante (cromado) e letreiro traseiro do modelo
+  const brand = BRAND_BY_ID[car.brand];
+  if (brand) {
+    const bc = TX.canvas(128, 128), bg = bc.getContext('2d');
+    const gr = bg.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(0.45, '#8a929c'); gr.addColorStop(0.55, '#3a4048'); gr.addColorStop(1, '#e6eaee');
+    drawSymbol(bg, brand.id, 64, 64, 118, car.brand === 'tempest' ? '#2f8bff' : gr);
+    const bt = TX.tex(bc);
+    if (m.rearWordmark) addDecal(TX.wordmarkCanvas(brand.displayName.toUpperCase(), car.name.toUpperCase()), 0, lights.tail.y - 0.12, -1, BACK, 0.72, 0.18 * 1.6, { metalness: 0.8, roughness: 0.2, emissive: new THREE.Color(0x2f8bff), emissiveMap: TX.tex(TX.wordmarkCanvas('', car.name.toUpperCase())), emissiveIntensity: 0.6 });
+    addDecal(bt, m.rearWordmark ? 0 : 0.35, m.rearWordmark ? lights.tail.y + 0.05 : (m.plateRear || 0.5) + 0.17, -1, BACK, m.rearWordmark ? 0.13 : 0.11, (m.rearWordmark ? 0.13 : 0.11) * 1.6, { metalness: 1, roughness: 0.12, ...(car.brand === 'tempest' ? { emissive: new THREE.Color(0x2f8bff), emissiveMap: bt, emissiveIntensity: 0.9 } : {}) });
+  } else addDecal(TX.badgeCanvas(car.maker.toUpperCase()), 0.35, (m.plateRear || 0.5) + 0.17, -1, BACK, 0.28, 0.07 * 1.6, { metalness: 1, roughness: 0.1 });
 
   // ---------- retrovisores ----------
   const mirrorParts = new THREE.Group();
@@ -613,8 +709,8 @@ export function buildCarModel(car, rt, paint, opts = {}) {
 
   // ---------- escapamentos ----------
   for (const ex of m.exhaust) {
-    const seg = ex.kind === 'hex' ? 6 : 20;
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(ex.r, ex.r, 0.14, seg, 1, true), new THREE.MeshStandardMaterial({ color: 0xd7d9dc, metalness: 1, roughness: 0.15, side: THREE.DoubleSide }));
+ const seg = ex.kind === 'hex' ? 6 : ex.kind === 'rect' ? 4 : 20;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(ex.r * (ex.kind === 'rect' ? 1.35 : 1), ex.r * (ex.kind === 'rect' ? 1.35 : 1), 0.14, seg, 1, true, ex.kind === 'rect' ? Math.PI / 4 : 0), new THREE.MeshStandardMaterial({ color: 0xd7d9dc, metalness: 1, roughness: 0.15, side: THREE.DoubleSide }));
     tube.rotation.x = Math.PI / 2; tube.position.set(ex.x, ex.y, 0.03); model.add(tube);
     const inner = new THREE.Mesh(new THREE.CircleGeometry(ex.r * 0.92, seg), new THREE.MeshBasicMaterial({ color: 0x050505 }));
     inner.position.set(ex.x, ex.y, 0.07); inner.rotation.y = Math.PI; model.add(inner);
@@ -679,7 +775,8 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     }
   };
   const aeroLevel = opts.aeroLevel || 0;
-  const spoilerKind = aeroLevel >= 4 ? 'timeattack' : aeroLevel >= 3 ? 'gt' : aeroLevel >= 1 && (m.spoiler === 'none' || m.spoiler === 'roof') ? 'ducktail' : m.spoiler;
+  const baseSp = m.spoiler === 'gtwing' ? 'gt' : m.spoiler;
+  const spoilerKind = aeroLevel >= 4 ? 'timeattack' : aeroLevel >= 3 ? 'gt' : aeroLevel >= 1 && (baseSp === 'none' || baseSp === 'roof') ? 'ducktail' : baseSp;
   buildSpoiler(m.spoiler === 'active' && aeroLevel < 3 ? 'active' : spoilerKind);
 
   // ---------- linha em C cromada (hipercarro) ----------
@@ -692,6 +789,36 @@ export function buildCarModel(car, rt, paint, opts = {}) {
         pts.push(new THREE.Vector3(side * (body.sideX(z, y) + 0.008), y, z));
       }
       model.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.012, 8), S.chrome));
+    }
+  }
+
+  // ---------- LED nas soleiras ----------
+  if (m.led) {
+    const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(m.led).multiplyScalar(2.2) });
+    const zA = body.ohR + car.wheelR.R + 0.18, zB = body.ohR + car.dims.wheelbase - car.wheelF.R - 0.18;
+    for (const side of [1, -1]) {
+      const pts = [];
+      for (let q = 0; q <= 8; q++) { const z = zA + (zB - zA) * q / 8, y = body.prof(z).sill + 0.04; pts.push(new THREE.Vector3(side * (body.sideX(z, y) + 0.006), y, z)); }
+      model.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.012, 6), ledMat));
+    }
+  }
+  // ---------- ornamento do capô (removível na pintura) ----------
+  if (m.ornament && paint.ornament !== false) {
+    const sh = new THREE.Shape();
+    const P = [[0, 0], [14, 0], [18, 12], [24, 26], [34, 32], [40, 34], [32, 37], [42, 42], [36, 48], [28, 50], [24, 56], [14, 72], [20, 54], [16, 52], [6, 66], [12, 48], [2, 44], [6, 36], [-2, 30], [4, 22], [-4, 14], [2, 8]];
+    sh.moveTo(P[0][0], P[0][1]); for (const p of P.slice(1)) sh.lineTo(p[0], p[1]); sh.closePath();
+    const og = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 1.2, bevelSegments: 2 });
+    og.translate(-18, 0, -4); og.scale(0.0032, 0.0032, 0.0032); og.rotateY(-Math.PI / 2);
+    const om = new THREE.Mesh(og, new THREE.MeshStandardMaterial({ color: 0xd8b45a, metalness: 1, roughness: 0.18 }));
+    const oz = L - 0.34; om.position.set(0, body.prof(oz).top + 0.012, oz); om.castShadow = true;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.025, 16), S.chrome); base.position.set(0, body.prof(oz).top + 0.006, oz);
+    model.add(om, base);
+  }
+  // ---------- ganchos de reboque dianteiros ----------
+  if (m.towHooks) {
+    for (const sx of [-0.34, 0.34]) {
+      const hk = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 20), S.chrome);
+      hk.position.set(sx, body.prof(L - 0.05).sill + 0.1, L + 0.02); model.add(hk);
     }
   }
 

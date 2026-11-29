@@ -24,7 +24,7 @@ export class Showroom {
     const c = TX.canvas(512, 512), g = c.getContext('2d');
     g.fillStyle = '#14171c'; g.fillRect(0, 0, 512, 512);
     g.strokeStyle = '#1e232a'; g.lineWidth = 4; for (let x = 0; x <= 512; x += 128) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(512, x); g.stroke(); }
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ map: TX.tex(c, { repeat: [16, 16] }), roughness: 0.18, metalness: 0.4 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ map: TX.tex(c, { repeat: [16, 16] }), roughness: 0.34, metalness: 0.35 }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
     // plataforma giratória
     this.turntable = new THREE.Group(); s.add(this.turntable);
@@ -41,7 +41,7 @@ export class Showroom {
     };
     neon(0x00d9ff, 1.2, 0, Math.PI * 2); neon(0xa878ff, 4.2, 0.5, 2.5); neon(0xff6533, 4.2, 3.6, 2.2);
     for (let i = 0; i < 3; i++) {
-      const sb = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.1) }));
+      const sb = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(0.75) }));
       sb.position.set((i - 1) * 7.5, 8, 0); sb.rotation.x = Math.PI / 2; s.add(sb);
     }
     // luzes
@@ -67,7 +67,7 @@ export class Showroom {
   focus(kind) {
     const L = this.carLen || 4.4;
     const presets = {
-      wide: { yaw: 0.7, pitch: 0.16, dist: 6 + L * 0.5, tx: 0, ty: 0.6, tz: 0 },
+      wide: { yaw: 0.7, pitch: 0.16, dist: 5.4 + L * 0.95, tx: 0, ty: 0.6, tz: 0 },
       wheel: { yaw: 0.95, pitch: 0.08, dist: 3.2, tx: 0.6, ty: 0.4, tz: L * 0.3 },
       side: { yaw: Math.PI / 2, pitch: 0.05, dist: 5.5 + L * 0.4, tx: 0, ty: 0.55, tz: 0 },
       rear: { yaw: Math.PI - 0.6, pitch: 0.16, dist: 5.6 + L * 0.4, tx: 0, ty: 0.6, tz: 0 },

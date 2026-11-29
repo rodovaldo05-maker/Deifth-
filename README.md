@@ -59,11 +59,27 @@ Teclas remapeáveis em Configurações → Controles. No celular: botões multit
 - **Áudio**: motor sintetizado por camadas de RPM/carga, turbo, estouros, pneus, vento, nitro, rival com Doppler; **trilha sonora** com as 5 faixas do projeto em `assets/music/` tocando em ordem aleatória (volume e próxima faixa em Configurações → Áudio).
 - **Persistência**: save local versionado com migração, backup automático, exportação/importação.
 
+## Fabricantes
+
+Seis fabricantes fictícias com símbolo autoral em SVG (`js/data/brands.js`): Atlas, Grandal, Kaze, Corvara, Aurex e **TEMPEST**. Os símbolos aparecem nos filtros da concessionária, na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
+
+**TEMPEST** (18ª fabricante do guia, independente da Aurex Tempesta) — três modelos jogáveis feitos a partir das referências do autor:
+
+| Modelo | Motor | Tração | Massa | Potência / torque medidos | Final medida | 0–100 medido |
+|---|---|---|---|---|---|---|
+| Trovoada (cupê, 6 faróis redondos, asa alta) | V12 6.5 aspirado, DCT 8 | RWD | 1550 kg | 1059 cv / 950 N·m | 369 km/h | 4,6 s |
+| Estrondo (sedã de luxo, grade monumental, ornamento) | V12 6.8 biturbo, automático 8 | AWD | 2450 kg | 899 cv / 1296 N·m | 301 km/h | 3,3 s |
+| Exorcista (muscle blindado, placas rebitadas, ganchos) | V8 6.2 com compressor, automático 8 | RWD | 1850 kg | 969 cv / 1147 N·m | 334 km/h | 5,0 s |
+
+Os 0–100 alvo do guia (2,8 s e 3,2 s) não são alcançáveis com tração traseira nesta física sem forçar o resultado; os valores acima são medidos. Pintura original com Kirin nas portas (opção "Original Tempest" na pintura), anel de LED azul nas rodas, monograma T nas grades/rodas/traseira, LEDs nas soleiras e ornamento do capô removível no Estrondo.
+
+Origem das artes: brasão TEMPEST = imagem do autor (`assets/brands/tempest/crest.webp`); decalque do Kirin gerado no SpriteCook usando o brasão do autor como referência (`kirin_decal.webp`); fundos/ícones/artes de pista gerados no SpriteCook para o projeto. Nenhum nome ou símbolo foi verificado juridicamente.
+
 ## Limitações conhecidas (declaradas)
 
 - Online/multiplayer **não implementado** (exige servidor autoritativo); a tela informa isso.
 - Três pistas (cidade, deserto, serra); horário fixo por pista. Porto industrial, litoral, aeroporto e tráfego: pendentes. Chuva reduz aderência e adiciona gotas, sem spray por roda.
-- Catálogo inicial de 5 carros; marcas reais não são usadas (nomes fictícios).
+- Catálogo de 8 carros (5 originais + 3 TEMPEST); marcas reais não são usadas. As outras 12 fabricantes propostas no guia não têm carros no catálogo e ficaram de fora.
 - Suspensão raycast sem massa não suspensa como grau de liberdade; eixo rígido modelado por cambagem acoplada e centro de rolagem alto; centro de rolagem aplicado como altura da força lateral.
 - Danos apenas numéricos (sem deformação visual); replay, foto, tandem/drift da IA, editor de envelopamento por camadas, editor de posição dos botões de toque, vista explodida e animações de instalação: pendentes.
 - Fonte OVERDRIVE VECTOR não foi criada; usa-se fallback do sistema.
