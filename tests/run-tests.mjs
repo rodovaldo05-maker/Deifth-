@@ -111,6 +111,31 @@ t('muro detecta e aponta para dentro da pista', () => {
   ok(tr.wallCheck(p.x, p.z, -1, o)); ok(o.pen > 0 && o.pen < 0.5);
 });
 
+console.log('Capotamento e drift arcade');
+t('batida no muro a 120 km/h (25°) não tomba o carro (rolagem < 10°)', () => {
+  for (const car of CARS) {
+    const rt = buildRuntime(car, newBuildConfig(car)), v = new Vehicle(rt, tr);
+    v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 2, stability: 2 };
+    const p = tr.pointAt(200, 0); v.reset(p.x, p.y + rt.cgHeight + 0.02, p.z, p.heading - 0.45);
+    v.vel.x = Math.sin(p.heading - 0.45) * 33; v.vel.z = Math.cos(p.heading - 0.45) * 33;
+    let mx = 0; for (let k = 0; k < 360; k++) { v.input.throttle = 0.5; v.step(1 / 120); mx = Math.max(mx, Math.abs(Math.asin(v.right.y)) * 57.3); }
+    ok(mx < 10, `${car.id} rolou ${mx.toFixed(0)}°`);
+  }
+});
+const driftRun = (id, da) => {
+  const rt = buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id])), v = new Vehicle(rt, new FlatWorld());
+  v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: da, stability: 2 };
+  v.reset(0, rt.cgHeight, 0, 0); v.input.throttle = 1; while (v.speed * 3.6 < 70) v.step(1 / 120);
+  let inDrift = 0, n = 0;
+  for (let k = 0; k < 600; k++) { const tt = k / 120; v.input.handbrake = tt < 0.4 ? 1 : 0; v.input.steer = tt < 0.5 ? 1 : 0; v.step(1 / 120); if (tt > 1) { n++; if (Math.abs(v.beta) > 0.2) inDrift++; } }
+  v.input.throttle = 0; let out = null;
+  for (let k = 0; k < 360; k++) { v.step(1 / 120); if (out === null && Math.abs(v.beta) < 0.14) out = k / 120; }
+  return { frac: inDrift / n, out };
+};
+for (const id of ['kaze_sora', 'atlas_mille', 'corvara_taurion']) t(`drift arcade (${id}): freio de mão + acelerador sustenta e tirar o pé alinha`, () => {
+  const r = driftRun(id, 2); ok(r.frac > 0.8, 'sustentou ' + (r.frac * 100).toFixed(0) + '%'); ok(r.out !== null && r.out < 1.5, 'alinhou em ' + r.out);
+});
+
 console.log('Drift e saves');
 t('drift: pontua com ângulo/velocidade e zera em colisão', () => {
   const d = new DriftScorer();
@@ -128,6 +153,10 @@ t('drift: círculo parado não pontua (anti-exploração)', () => {
 t(`save v1 migra para v${SAVE_VERSION} preservando dados`, () => {
   const s = migrate({ version: 1, profile: { credits: 1234 }, owned: { kaze_sora: { upgrades: { engine: 2 } } }, selected: 'kaze_sora' });
   ok(s.version === SAVE_VERSION && s.profile.credits === 1234 && s.owned.kaze_sora.upgrades.engine === 2 && s.owned.kaze_sora.tune.freqF > 0);
+});
+t('save v2 recebe drift arcade e nitro por toque', () => {
+  const s = migrate({ version: 2, settings: { assists: { driftAssist: 1 } }, owned: { kaze_sora: {} }, selected: 'kaze_sora' });
+  ok(s.settings.assists.driftAssist === 2 && s.settings.nitroMode === 'toggle');
 });
 t('save com carro inexistente é saneado', () => {
   const s = migrate({ version: 2, owned: { naoexiste: {} }, selected: 'naoexiste' });

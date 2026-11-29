@@ -394,3 +394,6 @@ body.tilt .tgroup.left { display: none; }
   .results .row .btn { min-height: 42px; }
 }
 #btn-quick .ql { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tbtn.nitro.latched { background: rgba(255,101,51,.75); border-color: #ffd0b8; box-shadow: 0 0 18px rgba(255,101,51,.7); animation: nitroPulse .5s ease-in-out infinite alternate; }
+@keyframes nitroPulse { to { box-shadow: 0 0 6px rgba(255,101,51,.4); } }

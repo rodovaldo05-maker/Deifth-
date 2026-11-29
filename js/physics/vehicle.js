@@ -38,7 +38,7 @@ export class Vehicle {
     this.engine = { omega: rt.engine.idle * Math.PI / 30, rpm: rt.engine.idle, boost: 0, limiterT: 0, torque: 0, load: 0, throttle: 0, blowoff: 0, backfire: 0 };
     this.gear = 1; this.shiftT = 0; this.clutchEngage = 0; this.revTimer = 0;
     this.nitro = 1; this.nitroActive = false; this.nitroHeat = 0;
-    this.tcsFactor = 1;
+    this.tcsFactor = 1; this.driftFactor = 0; this.rearGripMul = 1;
     this.airTime = 0; this.flipTime = 0;
     this.events = []; // eventos para áudio/efeitos: {type, ...}
     this.speed = 0; this.speedFwd = 0; this.beta = 0; this.yawRate = 0; this.latAcc = 0; this.lonAcc = 0;
@@ -104,7 +104,7 @@ export class Vehicle {
       angle = Math.sign(this.steerFiltered) * Math.min(Math.abs(this.steerFiltered) * Math.max(csLimit, maxA * speedFactor), maxA);
     }
     // assistência de contraesterço (drift assist): soma parcela proporcional ao beta
-    const assistGain = [0, 0.18, 0.38, 0.6][a.driftAssist] || 0;
+    const assistGain = [0, 0.18, 0.22, 0.32][a.driftAssist] || 0;
     if (assistGain > 0 && vLocalZ > 4 && Math.abs(this.beta) > 0.06) {
       angle += this.beta * assistGain * (1 - Math.abs(this.steerFiltered) * 0.6);
     }
@@ -231,6 +231,20 @@ export class Vehicle {
       torque.add(tmpB.crossVectors(tmpB, tmpA));
     }
 
+    // ---- drift arcade (assistência níveis 2 = Arcade e 3 = Iniciante) ----
+    // driftFactor 0..1 indica deslize intencional; reduz a aderência lateral traseira e liga o controle de ângulo.
+    const da = this.assists.driftAssist | 0;
+    const absB = Math.abs(this.beta);
+    const hbOn = this.input.handbrake > 0.5;
+    let df = 0;
+    if (da >= 2 && this.speedFwd > 6 && contacts >= 2) {
+      df = smoothstep(0.08, 0.22, absB);
+      if (hbOn && Math.abs(this.input.steer) > 0.3 && this.speedFwd > 8) df = Math.max(df, 0.7);
+    }
+    this.driftFactor += (df - (this.driftFactor || 0)) * Math.min(1, dt * (df > (this.driftFactor || 0) ? 12 : 4));
+    if (!isFinite(this.driftFactor)) this.driftFactor = 0;
+    this.rearGripMul = 1 - this.driftFactor * (da >= 3 ? 0.3 : 0.24);
+
     // ---- direção por roda (Ackermann + convergência) ----
     const sa = this.steerAngle || 0;
     const [inner, outer] = ackermannAngles(sa, rt.wheelbase, rt.trackF);
@@ -273,6 +287,7 @@ export class Vehicle {
       // cambagem negativa moderada ajuda a lateral; excesso ou positiva prejudica (aproximação)
       const camberLat = 1 + 0.022 * clamp(-camberDeg, 0, 3.5) - 0.03 * Math.max(0, -camberDeg - 3.5) - 0.04 * Math.max(0, camberDeg);
       w.gripLat = surf.grip * tempGrip(w.def.tire, w.tTemp) * camberLat * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
+      if (!w.def.front) w.gripLat *= this.rearGripMul ?? 1;
       w.gripLong = surf.grip * tempGrip(w.def.tire, w.tTemp) * (1 - 0.012 * Math.abs(camberDeg)) * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
       w.fxAcc = 0; w.fyAcc = 0;
     }
@@ -290,7 +305,7 @@ export class Vehicle {
     let maxSlip = 0;
     for (const w of wheels) if (w.def.driven && w.contact) maxSlip = Math.max(maxSlip, w.sx);
     this.maxDrivenSlip = maxSlip;
-    if (this.assists.tcs && this.speed > 1) {
+    if (this.assists.tcs && this.speed > 1 && Math.abs(this.beta) < 0.1 && !(this.driftFactor > 0.3)) {
       const target = clamp(1 - (maxSlip - 0.14) * 5, 0.15, 1);
       this.tcsFactor += (target - this.tcsFactor) * Math.min(1, dt * (target < this.tcsFactor ? 25 : 6));
     } else this.tcsFactor = 1;
@@ -501,7 +516,33 @@ export class Vehicle {
     // ---- estabilidade (assistência configurável, torque limitado) ----
     this.yawRate = this.angVel.dot(up);
     const stab = this.assists.stability;
-    if (stab > 0 && this.speedFwd > 5 && contacts >= 3) {
+    const Iy = rt.inertia.y;
+    if (da >= 2 && this.speedFwd > 5 && contacts >= 2) {
+      const b = this.beta, sb = Math.sign(b) || 1;
+      // giro inicial no freio de mão (inclusive AWD): torque de guinada para o lado do esterço
+      if (hbOn && Math.abs(this.input.steer) > 0.3 && Math.abs(b) < 0.5 && this.speedFwd > 8) {
+        // esterço do jogador para a direita (+) => guinada para a direita = torque negativo em 'up' (+guinada vira p/ +x = esquerda)
+        torque.addScaled(up, -Math.sign(this.input.steer) * Iy * (da >= 3 ? 3.2 : 2.6));
+      }
+      if (this.driftFactor > 0.15 || Math.abs(b) > 0.6) {
+        // controle de ângulo: neutro ~32°, para dentro da curva até ~55°, contraesterço total sai do drift
+        const c = clamp(-this.input.steer * sb, -1, 1); // >0 = contraesterço (esterço interno no mesmo sentido do deslize)
+        let mag = clamp(0.5 - 0.3 * c, 0.12, 0.7);       // ~29° neutro, ~40° para dentro, ~11° contraesterçando
+        if (this.thr < 0.25 && !hbOn) mag = 0;             // tirar o pé alinha o carro (recuperação)
+        const target = sb * mag;
+        const dB = (b - (this.prevBeta ?? b)) / dt;
+        const K = da >= 3 ? 14 : 11, D = da >= 3 ? 3.6 : 3.0;
+        const tq = clamp(-Iy * K * (target - b) + Iy * D * dB, -Iy * 10, Iy * 10) * Math.max(this.driftFactor, smoothstep(0.6, 1.1, Math.abs(b)));
+        torque.addScaled(up, tq);
+        // mantém o embalo do drift (empuxo ao longo da velocidade proporcional ao acelerador)
+        if (this.thr > 0.3 && speed > 3 && mag > 0) {
+          const k = rt.mass * G * (da >= 3 ? 0.3 : 0.22) * this.thr * this.driftFactor * clamp(Math.abs(b) / 0.4, 0, 1);
+          force.addScaled(this.vel, k / speed);
+        }
+      }
+    }
+    this.prevBeta = this.beta;
+    if (stab > 0 && this.speedFwd > 5 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
       const b = this.beta;
       // limites de ângulo de deriva por nível (rad): 1=profissional 2=arcade 3=iniciante
       const limit = [0, 0.95, 0.75, 0.55][stab] ?? 0.75;
@@ -512,6 +553,18 @@ export class Vehicle {
         torque.addScaled(up, tq);
       }
       if (stab >= 2 && Math.abs(this.yawRate) > 2.4) torque.addScaled(up, -(this.yawRate - Math.sign(this.yawRate) * 2.4) * rt.inertia.y * 3);
+    }
+    // anti-capotamento (assistência): torque de endireitamento limitado quando a carroceria inclina demais
+    if (stab > 0 || da >= 2) {
+      const roll = Math.asin(clamp(right.y, -1, 1)), pitch = Math.asin(clamp(fwd.y, -1, 1));
+      const Iz = rt.inertia.z, Ix = rt.inertia.x;
+      const lim = 0.22;
+      if (Math.abs(roll) > lim && up.y > -0.2) {
+        // +x (esquerda) subindo => gira sobre o eixo da frente para baixá-la
+        torque.addScaled(fwd, -Math.sign(roll) * Math.min((Math.abs(roll) - lim) * Iz * 40, Iz * 18));
+        const wr = this.angVel.dot(fwd); torque.addScaled(fwd, -wr * Iz * 2.5);
+      }
+      if (Math.abs(pitch) > 0.45 && contacts < 2) torque.addScaled(right, Math.sign(pitch) * Math.min((Math.abs(pitch) - 0.45) * Ix * 10, Ix * 6));
     }
 
     // ---- integração do corpo rígido (Euler semi-implícito) ----
@@ -593,12 +646,13 @@ export class Vehicle {
       world.groundAt(p.x, p.z, this.trackHint, groundOut);
       if (p.y < groundOut.h) {
         const pen = (groundOut.h - p.y) * groundOut.ny;
-        this.applyImpulseAt(p.x, p.y, p.z, groundOut.nx, groundOut.ny, groundOut.nz, 0.12, 0.55, pen);
+        this.applyImpulseAt(p.x, p.y, p.z, groundOut.nx, groundOut.ny, groundOut.nz, 0.1, 0.3, pen);
         if (c[1] > 0) this.roofScrape = 1;
       }
       // muros
       if (c[1] < 0.5 && world.wallCheck(p.x, p.z, this.trackHint, wallOut)) {
-        const j = this.applyImpulseAt(p.x, p.y, p.z, wallOut.nx, 0, wallOut.nz, 0.25, 0.3, wallOut.pen);
+        // aplicado na altura do CG: o muro gira o carro em guinada, mas não o tomba
+        const j = this.applyImpulseAt(p.x, this.pos.y, p.z, wallOut.nx, 0, wallOut.nz, 0.22, 0.15, wallOut.pen);
         if (j > wallHit) { wallHit = j; hitX = p.x; hitY = p.y; hitZ = p.z; }
       }
     }

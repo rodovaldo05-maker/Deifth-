@@ -116,7 +116,7 @@ export class Input {
       padS = x * (s.padSens ?? 1);
       padT = Math.max(padT, b(7)); padB = Math.max(padB, b(6));
       padH = Math.max(padH, b(0)); padN = Math.max(padN, b(2)); padC = Math.max(padC, b(1));
-      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset' };
+      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset', 2: 'nitro' };
       for (const [i, act] of Object.entries(edgesMap)) {
         const v = b(+i) > 0.5;
         if (v && !this.padPrev[i]) this.padEdges.add(act);

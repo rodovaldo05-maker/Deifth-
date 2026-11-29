@@ -126,7 +126,14 @@ export class RaceSession {
     const pi = p.input;
     if (!this.player.finished || this.mode === 'free') {
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
-      pi.nitro = input.nitro; pi.clutch = input.clutch;
+      pi.clutch = input.clutch;
+      // nitro: modo "tocar" (padrão) liga/desliga; modo "segurar" exige manter o botão
+      if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
+      else {
+        if (input.nitroPress) { this.nitroLatch = !this.nitroLatch && p.nitro > 0.02; input.nitroPress = false; }
+        if (p.nitro <= 0.001) this.nitroLatch = false;
+        pi.nitro = this.nitroLatch ? 1 : 0;
+      }
     } else { pi.throttle = 0; pi.brake = 0.4; pi.nitro = 0; pi.steer = 0; }
     if (!running) { pi.brake = 0; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
     for (const c of this.cars) {
@@ -158,7 +165,7 @@ export class RaceSession {
     }
     for (const c of this.cars) if (!c.isPlayer) for (const e of c.v.events) if (e.type === 'wall' && e.impulse > 2000) this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: false });
     // capotado por muito tempo: reposiciona
-    for (const c of this.cars) if (c.v.flipTime > 2.5 || (c.v.pos.y < -20)) this.respawn(c);
+    for (const c of this.cars) if (c.v.flipTime > 1.5 || (c.v.pos.y < -20)) this.respawn(c);
   }
 
   trackProgress(c, dt) {
