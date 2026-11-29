@@ -63,27 +63,41 @@ export class RaceSession {
       this.cars.push(c);
       return c;
     };
-    // jogador sai por último no grid em corrida (desafio), primeiro nos demais modos
+    // dificuldade: 0 Fácil, 1 Normal, 2 Difícil, 3 Extremo. Age em DECISÕES da IA (velocidade-alvo nas curvas, uso do
+    // acelerador, folga quando está muito à frente) e na escolha dos rivais pelo desempenho — nunca na física.
+    const D = [
+      { skill: 0.66, perf: -0.2, cap: 0.78, ease: [60, 0.88], grid: 'front' },  // ~17 % mais lenta que a volta perfeita
+      { skill: 0.78, perf: -0.08, cap: 0.9, ease: [120, 0.94], grid: 'middle' }, // ~8 %
+      { skill: 0.9, perf: 0, cap: 1, ease: null, grid: 'back' },                 // ~2–3 %
+      { skill: 1.0, perf: 0.05, cap: 1, ease: null, grid: 'back' },
+    ][this.difficulty] || null;
+    this.diff = D || { skill: 0.78, perf: -0.08, cap: 0.9, ease: [120, 0.94], grid: 'middle' };
     const nAI = MODES[this.mode].ai ? this.opponents : 0;
-    const playerSlot = nAI ? Math.min(nAI, 3 + Math.floor(nAI / 2)) : 0;
+    const playerSlot = !nAI ? 0 : this.diff.grid === 'front' ? 1 : this.diff.grid === 'middle' ? Math.floor(nAI / 2) : Math.min(nAI, 3 + Math.floor(nAI / 2));
     this.player = add(this.playerCar, this.playerCfg, true, 'VOCÊ', playerSlot);
     let slot = 0;
     const profiles = Object.keys(AI_PROFILES);
-    // rivais: carros de desempenho semelhante (mesmo carro ou vizinhos de catálogo)
-    const pIdx = CARS.findIndex((c) => c.id === this.playerCar.id);
+    // rivais: carros de desempenho parecido com o do jogador (potência/massa com as peças instaladas), ajustado pela
+    // dificuldade; sorteio entre os mais próximos para variar o grid
+    const perf = (rt) => rt.stats.peakPower / rt.mass;
+    const pPerf = perf(this.player.v.rt);
+    const pool = CARS.filter((c) => c.id !== this.playerCar.id).map((c) => ({ c, d: Math.log(perf(buildRuntime(c, newBuildConfig(c))) / pPerf) - this.diff.perf }))
+      .filter((x) => x.d > -0.3 && x.d < 0.12) // nunca muito mais rápidos que o alvo da dificuldade
+      .sort((x, y) => Math.abs(x.d) - Math.abs(y.d)).slice(0, Math.max(6, nAI + 2));
     for (let k = 0; k < nAI; k++) {
       if (slot === playerSlot) slot++;
-      const pick = CARS[clamp(pIdx + [0, 1, -1, 0, 1, -1, 0][k % 7], 0, CARS.length - 1)];
+      const same = k % 3 === 0 && this.diff.perf <= 0; // às vezes o mesmo carro do jogador
+      const pick = same || !pool.length ? this.playerCar : pool.splice(Math.floor(Math.random() * Math.min(3, pool.length)), 1)[0]?.c || this.playerCar;
       const cfg = newBuildConfig(pick);
       const hue = (k * 0.17 + 0.05) % 1;
       cfg.paint.color = '#' + new THREE.Color().setHSL(hue, 0.65, 0.45).getHexString();
       cfg.paint.number = 10 + k * 7;
-      // nível dos rivais acompanha preparação do jogador (sem vantagens impossíveis)
+      // mesmo carro: preparação igual ou um nível abaixo da do jogador
       const pu = this.playerCfg.upgrades;
-      if (pick.id === this.playerCar.id) for (const key of ['engine', 'brakes', 'weight', 'transmission']) cfg.upgrades[key] = Math.max(0, (pu[key] | 0) - (k % 2));
+      if (pick.id === this.playerCar.id) for (const key of ['engine', 'brakes', 'weight', 'transmission']) cfg.upgrades[key] = Math.max(0, (pu[key] | 0) - (k % 2) - (this.difficulty === 0 ? 1 : 0));
       const c = add(pick, cfg, false, RIVAL_NAMES[k % RIVAL_NAMES.length], slot++);
-      const skill = [0.86, 0.92, 0.97, 1.0][this.difficulty] ?? 0.92;
-      c.ai = new AIDriver(c.v, this.track, profiles[k % profiles.length], skill * (0.985 + Math.random() * 0.03));
+      c.ai = new AIDriver(c.v, this.track, profiles[k % profiles.length], this.diff.skill * (0.985 + Math.random() * 0.03));
+      c.ai.throttleCap = this.diff.cap;
     }
   }
 
@@ -160,7 +174,12 @@ export class RaceSession {
     if (!running) { pi.brake = 0; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
     for (const c of this.cars) {
       if (c.ai) {
-        if (running && !c.finished) c.ai.update(dt, this.cars);
+        if (running && !c.finished) {
+          // folga de decisão: rival muito à frente do jogador alivia o ritmo nas curvas (Fácil/Normal)
+          const e = this.diff.ease;
+          c.ai.paceMul = e && c.progress - this.player.progress > e[0] ? e[1] : 1;
+          c.ai.update(dt, this.cars);
+        }
         else if (running && c.finished) { c.v.input.throttle = 0.2; c.ai.update(dt, this.cars); c.v.input.nitro = 0; c.v.input.throttle *= 0.5; }
         else {
           // grid: a IA liga o motor num momento aleatório, dá aceleradas de provocação e prepara a largada no fim

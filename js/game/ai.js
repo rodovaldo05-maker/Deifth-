@@ -17,6 +17,7 @@ export class AIDriver {
     this.p = AI_PROFILES[profileId] || AI_PROFILES.equilibrado;
     this.profileId = profileId;
     this.skill = skill; // 0.8..1.0 margem de erro
+    this.paceMul = 1; this.throttleCap = 1; // dificuldade por decisão (velocidade-alvo e uso do acelerador), sem bônus de física
     const rt = vehicle.rt;
     const mu = rt.wheels[0].tire.mu * 0.93;
     const df = 0.5 * RHO_AIR * (rt.aero.ClAf + rt.aero.ClAr) / rt.mass;
@@ -88,8 +89,9 @@ export class AIDriver {
     let vt = 999;
     const reach = Math.ceil((sp * 0.6 + 4) / tr.ds);
     for (let q = 0; q <= reach; q++) vt = Math.min(vt, this.speed[(i + q) % N]);
+    vt *= this.paceMul;
     const err = vt - sp;
-    let thr = clamp(err * 0.35 + 0.6, 0, 1), brk = clamp(-err * 0.25 - 0.05, 0, 1);
+    let thr = Math.min(this.throttleCap, clamp(err * 0.35 + 0.6, 0, 1)), brk = clamp(-err * 0.25 - 0.05, 0, 1);
     if (err < -2.5) thr = 0;
     if (Math.abs(v.beta) > 0.18) thr *= 0.5;
     // largada: acelera

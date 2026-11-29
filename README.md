@@ -102,6 +102,20 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Rivais e dificuldade (v0.12.5)
+
+- **Escolha dos rivais:** pelo desempenho real do seu carro (potência/massa, com as peças instaladas), e não pela ordem do catálogo. Nunca entram carros muito mais rápidos que o alvo da dificuldade; faltando candidatos, o grid é completado com o seu próprio carro.
+- **Dificuldade:** age só nas decisões da IA (velocidade nas curvas e uso do acelerador), sem bônus de física.
+
+| Dificuldade | Rivais | Ritmo da IA | Largada |
+|---|---|---|---|
+| Fácil | ~20 % mais fracos | ~17 % mais lenta que uma volta perfeita | 2º lugar |
+| Normal | ~8 % mais fracos | ~8 % mais lenta | meio do grid |
+| Difícil | equivalentes | ~2–3 % mais lenta | atrás |
+| Lenda | ~5 % mais fortes | volta perfeita | atrás |
+
+- **Folga no Fácil e no Normal:** um rival muito à frente alivia o ritmo nas curvas. Não há o contrário: rival atrás não ganha velocidade extra.
+
 ## Peças que aparecem no carro (v0.12.4)
 
 - **Troca de motor** (garagem → Desempenho): I6 3.0 biturbo, V8 6.2 com compressor, V10 5.2, V12 6.5 e W16 8.0 quadriturbo.
