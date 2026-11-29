@@ -1,0 +1,290 @@
+// OVERDRIVE — Sessão de corrida: modos, largada, voltas/setores, posições, drift, nitro, colisões entre carros,
+// reposicionamento, resultados. Física em passo fixo (120 Hz ou 60 Hz) com interpolação visual.
+import * as THREE from 'three';
+import { Vehicle } from '../physics/vehicle.js';
+import { clamp } from '../physics/math.js';
+import { buildRuntime, newBuildConfig } from '../data/parts.js';
+import { CARS, CAR_BY_ID } from '../data/cars.js';
+import { buildCarModel } from '../render/carModel.js';
+import { AIDriver, AI_PROFILES } from './ai.js';
+import { DriftScorer } from './drift.js';
+
+export const MODES = {
+  race: { id: 'race', name: 'Corrida em Circuito', desc: 'Voltas contra rivais com a mesma física. Posição final define a recompensa.', ai: true, laps: true, tag: 'corrida' },
+  drift: { id: 'drift', name: 'Drift Solo', desc: 'Pontue por ângulo, velocidade, transições e proximidade. Colisões zeram a cadeia.', ai: false, laps: true, tag: 'drift' },
+  timeattack: { id: 'timeattack', name: 'Contra-relógio', desc: 'Volta mais rápida possível. Setores e delta para o recorde.', ai: false, laps: true, tag: 'corrida' },
+  free: { id: 'free', name: 'Treino Livre', desc: 'Sem regras. Teste ajustes, telemetria e técnicas de drift.', ai: false, laps: false, tag: 'treino' },
+};
+
+const RIVAL_NAMES = ['RAVEN', 'FALCON', 'ZENITH', 'VIPER', 'NOVA', 'KAIJU', 'ORION', 'BLAZE'];
+
+export class RaceSession {
+  constructor(opts) {
+    // opts: { scene, track, mode, laps, opponents, difficulty, playerCar, playerCfg, settings, onEvent }
+    Object.assign(this, opts);
+    this.time = 0; this.state = 'countdown'; this.countdown = 3.2;
+    this.cars = [];
+    this.drift = new DriftScorer();
+    this.frameEvents = [];
+    this.hz = opts.settings.physicsHz || 120;
+    this.dt = 1 / this.hz;
+    this.acc = 0;
+    this.finishOrder = [];
+    this.track.wet = !!opts.wet; this.track.gripMul = opts.wet ? 0.82 : 1;
+    this.build();
+  }
+
+  build() {
+    const tr = this.track;
+    const add = (carDef, cfg, isPlayer, name, k) => {
+      const rt = buildRuntime(carDef, cfg);
+      const v = new Vehicle(rt, tr);
+      const slot = tr.gridSlot(k);
+      v.reset(slot.x, slot.y + rt.cgHeight + 0.05, slot.z, slot.heading);
+      if (isPlayer) Object.assign(v.assists, this.settings.assists);
+      else v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 0, stability: 1 };
+      const model = buildCarModel(carDef, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero | 0 });
+      this.scene.add(model.root);
+      const c = {
+        v, model, car: carDef, cfg, isPlayer, name, idx: k,
+        lap: 0, lastS: null, progress: 0, sectorFlags: 0, lapStart: 0, lapTimes: [], bestLap: Infinity, sectorTimes: [],
+        finished: false, finishTime: 0, proj: { i: -1, f: 0, d: 0, s: 0 },
+        prevPos: new THREE.Vector3(), prevQ: new THREE.Quaternion(), curPos: new THREE.Vector3(), curQ: new THREE.Quaternion(),
+        wrongWay: false, overtakes: 0, crashT: 0,
+      };
+      c.v.updateFrame();
+      this.syncPrev(c); this.syncCur(c);
+      this.cars.push(c);
+      return c;
+    };
+    // jogador sai por último no grid em corrida (desafio), primeiro nos demais modos
+    const nAI = MODES[this.mode].ai ? this.opponents : 0;
+    const playerSlot = nAI ? Math.min(nAI, 3 + Math.floor(nAI / 2)) : 0;
+    this.player = add(this.playerCar, this.playerCfg, true, 'VOCÊ', playerSlot);
+    let slot = 0;
+    const profiles = Object.keys(AI_PROFILES);
+    // rivais: carros de desempenho semelhante (mesmo carro ou vizinhos de catálogo)
+    const pIdx = CARS.findIndex((c) => c.id === this.playerCar.id);
+    for (let k = 0; k < nAI; k++) {
+      if (slot === playerSlot) slot++;
+      const pick = CARS[clamp(pIdx + [0, 1, -1, 0, 1, -1, 0][k % 7], 0, CARS.length - 1)];
+      const cfg = newBuildConfig(pick);
+      const hue = (k * 0.17 + 0.05) % 1;
+      cfg.paint.color = '#' + new THREE.Color().setHSL(hue, 0.65, 0.45).getHexString();
+      cfg.paint.number = 10 + k * 7;
+      // nível dos rivais acompanha preparação do jogador (sem vantagens impossíveis)
+      const pu = this.playerCfg.upgrades;
+      if (pick.id === this.playerCar.id) for (const key of ['engine', 'brakes', 'weight', 'transmission']) cfg.upgrades[key] = Math.max(0, (pu[key] | 0) - (k % 2));
+      const c = add(pick, cfg, false, RIVAL_NAMES[k % RIVAL_NAMES.length], slot++);
+      const skill = [0.86, 0.92, 0.97, 1.0][this.difficulty] ?? 0.92;
+      c.ai = new AIDriver(c.v, this.track, profiles[k % profiles.length], skill * (0.985 + Math.random() * 0.03));
+    }
+  }
+
+  syncPrev(c) { c.prevPos.set(c.v.pos.x, c.v.pos.y, c.v.pos.z); c.prevQ.set(c.v.q.x, c.v.q.y, c.v.q.z, c.v.q.w); }
+  syncCur(c) { c.curPos.set(c.v.pos.x, c.v.pos.y, c.v.pos.z); c.curQ.set(c.v.q.x, c.v.q.y, c.v.q.z, c.v.q.w); }
+
+  dispose() {
+    for (const c of this.cars) {
+      this.scene.remove(c.model.root);
+      c.model.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.map && m.map.dispose(); m.dispose(); }); } });
+    }
+    this.cars.length = 0;
+  }
+
+  emit(e) { this.frameEvents.push(e); }
+
+  // avanço por quadro com passo fixo; retorna alpha de interpolação
+  update(frameDt, input) {
+    this.frameEvents.length = 0;
+    frameDt = Math.min(frameDt, 0.1); // trata pausas / abas inativas
+    this.acc += frameDt;
+    let steps = 0;
+    const maxSteps = this.hz >= 120 ? 12 : 6;
+    while (this.acc >= this.dt && steps < maxSteps) {
+      for (const c of this.cars) this.syncPrev(c);
+      this.fixedStep(this.dt, input);
+      for (const c of this.cars) this.syncCur(c);
+      this.acc -= this.dt; steps++;
+    }
+    if (steps === maxSteps) this.acc = 0;
+    return this.acc / this.dt;
+  }
+
+  fixedStep(dt, input) {
+    const p = this.player.v;
+    // contagem regressiva: carros parados com freio, motor pode acelerar em ponto morto
+    if (this.state === 'countdown') {
+      const before = Math.ceil(this.countdown);
+      this.countdown -= dt;
+      const after = Math.ceil(this.countdown);
+      if (after !== before && after > 0) this.emit({ t: 'count', n: after });
+      if (this.countdown <= 0) { this.state = 'running'; this.time = 0; this.emit({ t: 'go' }); for (const c of this.cars) c.lapStart = 0; }
+    }
+    const running = this.state === 'running' || this.state === 'finished';
+    // entradas
+    const pi = p.input;
+    if (!this.player.finished || this.mode === 'free') {
+      pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
+      pi.nitro = input.nitro; pi.clutch = input.clutch;
+    } else { pi.throttle = 0; pi.brake = 0.4; pi.nitro = 0; pi.steer = 0; }
+    if (!running) { pi.brake = 1; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
+    for (const c of this.cars) {
+      if (c.ai) {
+        if (running && !c.finished) c.ai.update(dt, this.cars);
+        else if (running && c.finished) { c.v.input.throttle = 0.2; c.ai.update(dt, this.cars); c.v.input.nitro = 0; c.v.input.throttle *= 0.5; }
+        else { c.v.input.throttle = this.countdown < 1.2 ? 0.5 : 0; c.v.input.brake = 1; c.v.input.handbrake = 1; c.v.input.clutch = 1; }
+      }
+      c.v.step(dt);
+    }
+    this.collideCars();
+    if (running && this.state !== 'finished') this.time += dt;
+    // progresso, voltas, contramão
+    for (const c of this.cars) this.trackProgress(c, dt);
+    // drift do jogador + nitro
+    const pc = this.player;
+    const wallDist = pc.proj.i >= 0 ? this.track.hw[pc.proj.i] + this.track.runoff - Math.abs(pc.proj.d) : 10;
+    if (running) {
+      this.drift.update(dt, p, pc.lap * this.track.length + pc.proj.s, wallDist, pc.wrongWay);
+      for (const e of this.drift.events) this.emit({ t: 'drift', e });
+      if (this.drift.active && !p.nitroActive) p.nitro = Math.min(1, p.nitro + dt * 0.05 * clamp(this.drift.angle / 40, 0.3, 1.3));
+      if (p.airTime > 0.35) p.nitro = Math.min(1, p.nitro + dt * 0.15);
+      if (p.speed > 55 && !p.nitroActive && Math.abs(p.steerFiltered) < 0.1) p.nitro = Math.min(1, p.nitro + dt * 0.006);
+      for (const c of this.cars) if (c.ai && !c.v.nitroActive) c.v.nitro = Math.min(1, c.v.nitro + dt * 0.02);
+    }
+    // eventos físicos do jogador
+    for (const e of p.events) {
+      if (e.type === 'wall') { this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: true }); if (e.impulse > 2500) this.drift.crash(); }
+    }
+    for (const c of this.cars) if (!c.isPlayer) for (const e of c.v.events) if (e.type === 'wall' && e.impulse > 2000) this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: false });
+    // capotado por muito tempo: reposiciona
+    for (const c of this.cars) if (c.v.flipTime > 2.5 || (c.v.pos.y < -20)) this.respawn(c);
+  }
+
+  trackProgress(c, dt) {
+    const tr = this.track, L = tr.length;
+    const pr = tr.project(c.v.pos.x, c.v.pos.z, c.v.trackHint, c.proj);
+    if (pr.i < 0) return;
+    const s = pr.s;
+    if (c.lastS !== null && this.state !== 'countdown') {
+      let ds = s - c.lastS;
+      if (ds < -L / 2) { // cruzou a linha para frente
+        if ((c.sectorFlags & 3) === 3) this.completeLap(c);
+        c.sectorFlags = 0;
+        ds += L;
+      } else if (ds > L / 2) { ds -= L; c.lap -= 1; c.sectorFlags = 3; }
+      const sec = this.track.def.sectors;
+      if (s > sec[0] * L && !(c.sectorFlags & 1)) { c.sectorFlags |= 1; c.sectorTimes[0] = this.time - c.lapStart; if (c.isPlayer) this.emit({ t: 'sector', n: 1, time: c.sectorTimes[0] }); }
+      if (s > sec[1] * L && (c.sectorFlags & 1) && !(c.sectorFlags & 2)) { c.sectorFlags |= 2; c.sectorTimes[1] = this.time - c.lapStart; if (c.isPlayer) this.emit({ t: 'sector', n: 2, time: c.sectorTimes[1] }); }
+      // contramão
+      const h = tr.heading[pr.i];
+      const fx = Math.sin(h), fz = Math.cos(h);
+      const along = c.v.vel.x * fx + c.v.vel.z * fz;
+      c.wrongWay = along < -3;
+    }
+    c.lastS = s;
+    // primeira medição antes da linha (grid atrás da largada)
+    if (c.lap === 0 && c.sectorFlags === 0 && s > L * 0.9) c.sectorFlags = 3;
+    c.progress = c.lap * L + (s > L * 0.9 && c.lap === 0 ? s - L : s);
+  }
+
+  completeLap(c) {
+    const t = this.time - c.lapStart;
+    if (c.lap >= 1 || c.lapStartValid) {
+      c.lapTimes.push(t);
+      if (t < c.bestLap) c.bestLap = t;
+      if (c.isPlayer) this.emit({ t: 'lap', n: c.lapTimes.length, time: t, best: c.bestLap === t });
+    }
+    c.lap += 1; c.lapStart = this.time; c.lapStartValid = true;
+    const lapsTotal = MODES[this.mode].laps ? this.laps : Infinity;
+    if (c.lapTimes.length >= lapsTotal && !c.finished) {
+      c.finished = true; c.finishTime = this.time;
+      this.finishOrder.push(c);
+      if (c.isPlayer) { this.state = 'finished'; this.drift.bank(); this.emit({ t: 'finish', pos: this.finishOrder.length }); }
+    }
+  }
+
+  positions() {
+    const arr = [...this.cars];
+    arr.sort((a, b) => {
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished) return -1; if (b.finished) return 1;
+      return b.progress - a.progress;
+    });
+    return arr;
+  }
+
+  respawn(c, penalty = false) {
+    const tr = this.track;
+    const pr = tr.project(c.v.pos.x, c.v.pos.z, c.v.trackHint, c.proj);
+    const s = pr.i >= 0 ? pr.s : 0;
+    const p = tr.pointAt(s - 4, tr.lineOff[Math.max(0, pr.i)] * 0.5);
+    c.v.reset(p.x, p.y + c.v.rt.cgHeight + 0.4, p.z, p.heading);
+    c.v.trackHint = pr.i;
+    this.syncPrev(c); this.syncCur(c);
+    if (c.isPlayer) { this.drift.crash(); this.emit({ t: 'respawn' }); }
+  }
+
+  collideCars() {
+    const cs = this.cars;
+    for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+      const A = cs[a].v, B = cs[b].v;
+      const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z;
+      if (dx * dx + dz * dz > 49 || Math.abs(B.pos.y - A.pos.y) > 2) continue;
+      // cada carro como 3 círculos ao longo do comprimento
+      const circles = (V) => { const r = V.rt.box.x * 0.95, L = V.rt.box.z - r * 0.6, z0 = V.rt.box.z0; return [-1, 0, 1].map((k) => ({ x: V.pos.x + V.fwd.x * (z0 + k * L), z: V.pos.z + V.fwd.z * (z0 + k * L), r })); };
+      const ca = circles(A), cb = circles(B);
+      for (const p of ca) for (const q of cb) {
+        const ex = q.x - p.x, ez = q.z - p.z, d = Math.hypot(ex, ez), min = p.r + q.r;
+        if (d >= min || d < 1e-4) continue;
+        const nx = ex / d, nz = ez / d, pen = min - d;
+        const mA = A.rt.mass, mB = B.rt.mass, tot = mA + mB;
+        A.pos.x -= nx * pen * mB / tot; A.pos.z -= nz * pen * mB / tot;
+        B.pos.x += nx * pen * mA / tot; B.pos.z += nz * pen * mA / tot;
+        const rv = (B.vel.x - A.vel.x) * nx + (B.vel.z - A.vel.z) * nz;
+        if (rv < 0) {
+          const j = -(1.3) * rv / (1 / mA + 1 / mB);
+          A.vel.x -= j * nx / mA; A.vel.z -= j * nz / mA;
+          B.vel.x += j * nx / mB; B.vel.z += j * nz / mB;
+          // torque de guinada leve pelo ponto de contato
+          const cx = (p.x + q.x) / 2 - A.pos.x, cz = (p.z + q.z) / 2 - A.pos.z;
+          A.angVel.y += (cz * (-j * nx) - cx * (-j * nz)) / A.rt.inertia.y * 0.5;
+          const cx2 = (p.x + q.x) / 2 - B.pos.x, cz2 = (p.z + q.z) / 2 - B.pos.z;
+          B.angVel.y += (cz2 * (j * nx) - cx2 * (j * nz)) / B.rt.inertia.y * 0.5;
+          if (j > 1500) {
+            const pl = cs[a].isPlayer || cs[b].isPlayer;
+            this.emit({ t: 'carhit', impulse: j, x: (p.x + q.x) / 2, y: A.pos.y, z: (p.z + q.z) / 2, player: pl });
+            if (pl && j > 4000) this.drift.crash();
+          }
+        }
+      }
+    }
+  }
+
+  // aplica interpolação nos modelos e atualiza animações
+  render(alpha, frameDt, camPos) {
+    for (const c of this.cars) {
+      const r = c.model.root;
+      r.position.lerpVectors(c.prevPos, c.curPos, alpha);
+      r.quaternion.slerpQuaternions(c.prevQ, c.curQ, alpha);
+      c.model.update(c.v, frameDt, this.time);
+      if (camPos) {
+        const d = r.position.distanceTo(camPos);
+        const lod = c.isPlayer ? 0 : d < 25 ? 0 : d < 90 ? 1 : 2;
+        if (c.lod !== lod) { c.model.setLOD(lod); c.lod = lod; }
+      }
+    }
+  }
+
+  results() {
+    const order = this.positions();
+    const p = this.player;
+    return {
+      mode: this.mode, track: this.track.def.id, trackName: this.track.name,
+      position: order.indexOf(p) + 1, total: order.length,
+      time: p.finished ? p.finishTime : this.time, bestLap: p.bestLap, lapTimes: [...p.lapTimes],
+      drift: this.drift.total, driftBest: this.drift.best, damage: p.v.damage,
+      order: order.map((c) => ({ name: c.name, car: `${c.car.maker} ${c.car.name}`, time: c.finished ? c.finishTime : null, best: c.bestLap, player: c.isPlayer })),
+    };
+  }
+}

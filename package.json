@@ -1,0 +1,11 @@
+{
+  "name": "overdrive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OVERDRIVE — jogo de corrida 3D (HTML5/WebGL2/Three.js)",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node tests/run-tests.mjs"
+  }
+}
