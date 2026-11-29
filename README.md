@@ -102,6 +102,39 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Amistoso, online P2P, tela dividida e Tríplice Fronteira (v0.13)
+
+- **Modo Amistoso**, com duas variantes:
+
+  | Variante | Carros | 1º | 2º | 3º | Demais |
+  |---|---|---|---|---|---|
+  | Todos liberados | qualquer carro, de fábrica | R$ 5.000 | R$ 4.000 | R$ 2.500 | R$ 1.000 |
+  | Meus carros | os da sua garagem, com as peças | R$ 10.000 | R$ 8.000 | R$ 5.000 | R$ 2.000 |
+
+  Dá para correr contra a IA ou online.
+- **Online básico P2P (WebRTC)**, sem servidor:
+  - O anfitrião toca em **ONLINE → Criar sala** e envia o código de convite por mensagem.
+  - O convidado toca em **Entrar em sala**, cola o convite e devolve o código de resposta.
+  - O anfitrião cola a resposta e inicia; é possível convidar vários jogadores.
+  - Pista, voltas e variante são as do anfitrião.
+  - Os jogadores remotos aparecem como fantasmas (sem colisão), com a posição enviada a ~15 Hz.
+  - Cada aparelho paga o próprio prêmio pela posição de chegada.
+  - Limite: sem servidor TURN, algumas redes (NAT simétrico, alguns 4G) não conectam.
+- **Tela dividida**: com 2 controles, escolha "Jogadores: 2" na seleção de corrida.
+  - O jogador 2 usa o último controle conectado e escolhe o próprio carro.
+  - A tela divide em cima/embaixo, cada metade com seu HUD.
+  - Sem pós-processamento nesse modo, para manter o FPS.
+- **Pista Tríplice Fronteira** (~6,9 km), com três biomas:
+  - **Deserto**: dunas, rampas de salto e asfalto com areia.
+  - **Gelo**: aderência 0,6 e S de drift.
+  - **Floresta**: morros, rampa e trecho rápido com radar.
+  - Desafios mostrados no resultado: maior salto (deserto), drift no gelo e velocidade no radar.
+- **Drift**: o Arcade volta a ser o padrão, com ~30° sustentados.
+  - Durante o drift, a trajetória é puxada para o centro da curva, então o carro desliza menos para fora, rumo ao muro.
+  - Ângulo travado em ~45°.
+  - Acima de ~120 km/h, o drift só começa com o freio de mão.
+- **Botões de toque**: coluna FM/NITRO/MODO com a altura dos pedais, painel do modo acima do grupo da direita, velocímetro compacto no centro.
+
 ## Rivais e dificuldade (v0.12.5)
 
 - **Escolha dos rivais:** pelo desempenho real do seu carro (potência/massa, com as peças instaladas), e não pela ordem do catálogo. Nunca entram carros muito mais rápidos que o alvo da dificuldade; faltando candidatos, o grid é completado com o seu próprio carro.
@@ -176,7 +209,7 @@ Origem das artes: símbolos das fabricantes = imagens do autor; decalque do Kiri
 
 ## Limitações conhecidas (declaradas)
 
-- Online/multiplayer **não implementado** (exige servidor autoritativo); a tela informa isso.
+- Online: amistoso P2P básico, sem servidor autoritativo, ranking ou anticheat. Os jogadores remotos não colidem.
 - Três pistas (cidade, deserto, serra); horário fixo por pista. Porto industrial, litoral, aeroporto e tráfego: pendentes. Chuva reduz aderência e adiciona gotas, sem spray por roda.
 - Catálogo de 56 carros. Os carros do catálogo usam carrocerias procedurais escaladas de moldes (sem malhas GLB/PBR próprias nem portas/capô móveis). A física e as metas divergem em vários 0–100 de tração traseira e nas velocidades finais dos especiais V5/V6 (ver relatório).
 - Suspensão raycast sem massa não suspensa como grau de liberdade; eixo rígido modelado por cambagem acoplada e centro de rolagem alto; centro de rolagem aplicado como altura da força lateral.

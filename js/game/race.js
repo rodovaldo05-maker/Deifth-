@@ -74,9 +74,18 @@ export class RaceSession {
       { skill: 1.0, perf: 0.05, cap: 1, ease: null, grid: 'back' },
     ][this.difficulty] || null;
     this.diff = D || { skill: 0.78, perf: -0.08, cap: 0.9, ease: [120, 0.94], grid: 'middle' };
-    const nAI = MODES[this.mode].ai ? this.opponents : 0;
-    const playerSlot = !nAI ? 0 : this.diff.grid === 'front' ? 1 : this.diff.grid === 'middle' ? Math.floor(nAI / 2) : Math.min(nAI, 3 + Math.floor(nAI / 2));
+    // online amistoso: só jogadores humanos (sem IA), grid na ordem da sala
+    const netList = this.net ? this.net.players : null, netMe = netList ? Math.max(0, netList.findIndex((p) => p.pid === this.net.me)) : 0;
+    const nAI = this.net ? 0 : MODES[this.mode].ai ? this.opponents : 0;
+    const playerSlot = this.net ? netMe : !nAI ? 0 : this.diff.grid === 'front' ? 1 : this.diff.grid === 'middle' ? Math.floor(nAI / 2) : Math.min(nAI, 3 + Math.floor(nAI / 2));
     this.player = add(this.playerCar, this.playerCfg, true, this.player2Opts ? 'JOGADOR 1' : 'VOCÊ', playerSlot);
+    // jogadores remotos (online): carro sem física local; posição chega pela rede e é extrapolada
+    if (netList) netList.forEach((p, k) => {
+      if (k === netMe) return;
+      const cd = CAR_BY_ID[p.car]; if (!cd) return;
+      const c = add(cd, p.cfg || newBuildConfig(cd), false, p.name, k);
+      c.remote = { pid: p.pid, last: null, t: 0 }; c.v.engineOn = true;
+    });
     // tela dividida: segundo jogador humano (controle 2), larga ao lado do jogador 1
     if (this.player2Opts) {
       this.player2 = add(this.player2Opts.car, this.player2Opts.cfg, false, 'JOGADOR 2', playerSlot + 1);
@@ -188,6 +197,7 @@ export class RaceSession {
       if (i2.modePress) { if (running) this.player2.v.requestMode(); i2.modePress = false; }
     }
     for (const c of this.cars) {
+      if (c.remote) { this.stepRemote(c, dt); continue; }
       if (c.ai) {
         if (running && !c.finished) {
           // folga de decisão: rival muito à frente do jogador alivia o ritmo nas curvas (Fácil/Normal)
@@ -301,6 +311,38 @@ export class RaceSession {
     }
   }
 
+  // ---------- online ----------
+  applyRemote(m) {
+    const c = this.cars.find((x) => x.remote && x.remote.pid === m.pid); if (!c) return;
+    const r = c.remote; r.last = m; r.age = 0;
+    const v = c.v;
+    // erro grande (ex.: reposicionamento): teleporta; senão corrige suavemente em stepRemote
+    if (!r.init || Math.hypot(v.pos.x - m.p[0], v.pos.z - m.p[2]) > 12) { v.pos.set(m.p[0], m.p[1], m.p[2]); v.q.x = m.q[0]; v.q.y = m.q[1]; v.q.z = m.q[2]; v.q.w = m.q[3]; r.init = true; }
+    v.vel.set(m.v[0], m.v[1], m.v[2]);
+  }
+  stepRemote(c, dt) {
+    const r = c.remote, v = c.v, m = r.last; if (!m) return;
+    r.age += dt;
+    const k = Math.min(1, dt * 8), lead = Math.min(r.age, 0.25);       // extrapola até 250 ms
+    const tx = m.p[0] + m.v[0] * lead, ty = m.p[1] + m.v[1] * lead, tz = m.p[2] + m.v[2] * lead;
+    v.pos.x += (tx - v.pos.x) * k + m.v[0] * dt * (1 - k); v.pos.y += (ty - v.pos.y) * k; v.pos.z += (tz - v.pos.z) * k + m.v[2] * dt * (1 - k);
+    { // nlerp da orientação (menor arco)
+      const d = v.q.x * m.q[0] + v.q.y * m.q[1] + v.q.z * m.q[2] + v.q.w * m.q[3], sg = d < 0 ? -1 : 1;
+      const x = v.q.x + (sg * m.q[0] - v.q.x) * k, y = v.q.y + (sg * m.q[1] - v.q.y) * k, z = v.q.z + (sg * m.q[2] - v.q.z) * k, w = v.q.w + (sg * m.q[3] - v.q.w) * k, l = Math.hypot(x, y, z, w) || 1;
+      v.q.x = x / l; v.q.y = y / l; v.q.z = z / l; v.q.w = w / l;
+    }
+    v.speed = Math.hypot(m.v[0], m.v[1], m.v[2]); v.speedFwd = v.speed; v.engine.rpm = m.rpm || v.engine.rpm; v.engine.throttle = m.thr || 0; v.gear = m.gear || v.gear;
+    v.events.length = 0; v.updateFrame();
+  }
+  remoteFinish(m) {
+    const c = this.cars.find((x) => x.remote && x.remote.pid === m.pid); if (!c || c.finished) return;
+    c.finished = true; c.finishTime = m.time; this.finishOrder.push(c);
+  }
+  netState() {
+    const v = this.player.v;
+    return { t: 'st', pid: this.net.me, p: [v.pos.x, v.pos.y, v.pos.z], q: [v.q.x, v.q.y, v.q.z, v.q.w], v: [v.vel.x, v.vel.y, v.vel.z], rpm: Math.round(v.engine.rpm), thr: +v.engine.throttle.toFixed(2), gear: v.gear, lap: this.player.lap };
+  }
+
   positions() {
     const arr = [...this.cars];
     arr.sort((a, b) => {
@@ -325,6 +367,7 @@ export class RaceSession {
   collideCars() {
     const cs = this.cars;
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+      if (cs[a].remote || cs[b].remote) continue; // amistoso online: jogadores remotos não colidem (fantasmas)
       const A = cs[a].v, B = cs[b].v;
       const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z;
       if (dx * dx + dz * dz > 49 || Math.abs(B.pos.y - A.pos.y) > 2) continue;

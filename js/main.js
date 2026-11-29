@@ -14,6 +14,7 @@ import { CarFX, SpeedLines, Rain } from './render/effects.js';
 import { Post } from './render/post.js';
 import { Input, ACTIONS, DEFAULT_KEYS, keyLabel } from './game/input.js';
 import { ChaseCamera, CAM_MODES } from './game/camera.js';
+import { NetSession } from './net/p2p.js';
 import { AudioEngine, PLAYLIST } from './game/audio.js';
 import { RaceSession, MODES } from './game/race.js';
 import { measureCached } from './game/measure.js';
@@ -22,7 +23,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.12.6';
+const VERSION = '0.13.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -168,6 +169,8 @@ class App {
     $('#btn-continue').addEventListener('click', () => { this.unlockAudio(); this.quickRace(); });
     $('#btn-quick').addEventListener('click', () => this.quickRace());
     $('#btn-start').addEventListener('click', () => this.startFromSetup());
+    // Amistoso: botão do online P2P ao lado de LARGAR
+    { const b = document.createElement('button'); b.className = 'btn xl'; b.id = 'btn-online'; b.textContent = 'ONLINE'; b.hidden = true; $('#btn-start').insertAdjacentElement('beforebegin', b); b.addEventListener('click', () => this.openOnline()); }
     $('#p-resume').addEventListener('click', () => this.setPaused(false));
     $('#p-restart').addEventListener('click', () => { this.setPaused(false); this.restartRace(); });
     $('#p-settings').addEventListener('click', () => this.go('settings'));
@@ -325,6 +328,7 @@ class App {
     const surf = { 2: 'Grama', 3: 'Cascalho', 4: 'Concreto', 5: 'Areia' }[d.surfaceRunoff] || 'Concreto';
     $('#track-info').innerHTML = `${this.trackSvg(tr, 260, 150, true)}
       <div class="kv"><span>Tipo</span><b>Circuito fechado</b><span>Extensão</span><b class="num">${(tr.length / 1000).toFixed(2)} km</b><span>Curvas</span><b class="num">${curves}</b><span>Desnível</span><b class="num">${Math.round(ymax - ymin)} m</b><span>Horário</span><b>${esc(d.time || '')}</b><span>Fora da pista</span><b>${surf}</b><span>Recorde</span><b class="num">${rec ? (l.mode === 'drift' ? (rec.drift || 0).toLocaleString('pt-BR') + ' pts' : fmtTime(rec.lap)) : '—'}</b></div>`;
+    { const ob = $('#btn-online'); if (ob) ob.hidden = l.mode !== 'friendly'; }
     // configuração (steppers ‹ ›)
     const steppers = [];
     if (mode.laps) steppers.push(['laps', 'Nº de voltas', [1, 2, 3, 5, 8], (v) => String(v)]);
@@ -483,6 +487,93 @@ class App {
     this.fx.clear();
   }
 
+  // ================= online amistoso (P2P) =================
+  // carro conforme a variante: liberado = qualquer carro de fábrica; garagem = carro da garagem com as peças
+  setupCarChoice(variant) {
+    const l = this.save.last, freeAll = (variant || l.variant || 'liberado') === 'liberado';
+    const car = CAR_BY_ID[freeAll && CAR_BY_ID[l.freeCar] ? l.freeCar : this.save.selected];
+    return { car, cfg: freeAll ? newBuildConfig(car) : JSON.parse(JSON.stringify(this.save.owned[car.id])) };
+  }
+  openOnline() {
+    let m = $('#net-modal');
+    if (!m) { m = document.createElement('div'); m.id = 'net-modal'; m.className = 'net-modal'; document.body.appendChild(m); }
+    const l = this.save.last, name = (this.save.profile.name || 'PILOTO').toUpperCase();
+    m.classList.remove('hidden');
+    m.innerHTML = `<div class="net-box">
+      <div class="row"><h2>Amistoso online</h2><span class="spacer"></span><button class="btn" id="net-close">Fechar</button></div>
+      <p class="muted">Conexão direta entre aparelhos (sem servidor). Troque os códigos por mensagem. Pista, voltas e variante são as do anfitrião. Redes muito restritas (alguns 4G/NAT) podem não conectar.</p>
+      <div class="row"><label>Seu nome <input id="net-name" maxlength="14" value="${esc(name)}"></label></div>
+      <div class="net-tabs"><button class="btn" id="net-host">Criar sala</button><button class="btn" id="net-join">Entrar em sala</button></div>
+      <div id="net-body"></div><div id="net-lobby" class="net-lobby"></div></div>`;
+    $('#net-close').onclick = () => { m.classList.add('hidden'); if (this.net && !this.session) { this.net.close(); this.net = null; } };
+    const body = $('#net-body'), lobby = $('#net-lobby');
+    const showLobby = (players, info) => {
+      lobby.innerHTML = `<div class="group-title">Sala${info ? ` · ${esc(info.trackName || info.track)} · ${info.laps} voltas · ${info.variant === 'garagem' ? 'Meus carros (R$ 10k/8k/5k/2k)' : 'Todos liberados (R$ 5k/4k/2,5k/1k)'}` : ''}</div>
+        <ul>${(players || []).map((p) => `<li><b>${esc(p.name)}</b> · ${esc(CAR_BY_ID[p.car] ? CAR_BY_ID[p.car].maker + ' ' + CAR_BY_ID[p.car].name : p.car)}</li>`).join('')}</ul>`;
+    };
+    const copyBtn = (id) => `<button class="btn" data-copy="${id}">Copiar</button>`;
+    const wireCopy = () => $$('#net-body [data-copy]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.copy); t.select(); navigator.clipboard?.writeText(t.value).catch(() => {}); try { document.execCommand('copy'); } catch { /* */ } toast('Código copiado', 'ok'); }));
+    const startFrom = (msg) => {
+      m.classList.add('hidden');
+      const me = this.net.pid, mine = msg.players.find((p) => p.pid === me);
+      const car = CAR_BY_ID[mine?.car] || this.setupCarChoice(msg.variant).car;
+      const cfg = mine?.cfg || newBuildConfig(car);
+      this.startRace({ mode: 'friendly', track: msg.track, laps: msg.laps, opponents: 0, difficulty: 1, wet: false, car, cfg, returnTo: 'menu', variant: msg.variant, net: { session: this.net, me, players: msg.players } });
+    };
+    $('#net-host').onclick = async () => {
+      if (this.net) this.net.close();
+      const net = this.net = new NetSession('host', ($('#net-name').value || name).toUpperCase());
+      const { car, cfg } = this.setupCarChoice(l.variant);
+      net.setHostPlayer(car.id, cfg);
+      net.setLobby({ track: l.track, trackName: this.tracks[l.track]?.def.name, laps: l.laps, variant: l.variant || 'liberado' });
+      net.on((msg) => { if (msg.t === 'lobby') showLobby(msg.players, msg); if (msg.t === '_open') toast('Convidado conectado', 'ok'); if (msg.t === '_close') toast('Um convidado saiu', 'warn'); const sb = $('#net-start'); if (sb) sb.disabled = net.connected() < 1; });
+      const invite = async () => {
+        body.innerHTML = '<p>Gerando convite…</p>';
+        const code = await net.createInvite();
+        body.innerHTML = `<div class="opt"><label>1) Envie este convite</label><textarea id="net-inv" readonly rows="3">${code}</textarea>${copyBtn('net-inv')}</div>
+          <div class="opt"><label>2) Cole a resposta do convidado</label><textarea id="net-ans" rows="3" placeholder="código de resposta"></textarea><button class="btn primary" id="net-acc">Conectar</button></div>
+          <div class="row"><button class="btn" id="net-more" disabled>Convidar outro</button><span class="spacer"></span><button class="btn action" id="net-start" disabled>Iniciar corrida »</button></div>`;
+        wireCopy();
+        $('#net-acc').onclick = async () => { try { await net.acceptAnswer($('#net-ans').value); toast('Conectando…', 'ok'); $('#net-more').disabled = false; } catch (e) { toast('Resposta inválida: ' + e.message, 'err'); } };
+        $('#net-more').onclick = () => invite();
+        $('#net-start').disabled = net.connected() < 1;
+        $('#net-start').onclick = () => net.start({ trackName: this.tracks[l.track]?.def.name });
+      };
+      net.on((msg) => { if (msg.t === 'start') startFrom(msg); });
+      showLobby(net.players, net.lobbyInfo);
+      invite();
+    };
+    $('#net-join').onclick = () => {
+      if (this.net) this.net.close();
+      const net = this.net = new NetSession('guest', ($('#net-name').value || name).toUpperCase());
+      body.innerHTML = `<div class="opt"><label>1) Cole o convite do anfitrião</label><textarea id="net-inv" rows="3" placeholder="código de convite"></textarea><button class="btn primary" id="net-go">Gerar resposta</button></div><div id="net-ans-box"></div>`;
+      const hello = (variant) => { const { car, cfg } = this.setupCarChoice(variant); net.send({ t: 'hello', name: net.name, car: car.id, cfg }); };
+      net.on((msg) => {
+        if (msg.t === '_open') { toast('Conectado ao anfitrião', 'ok'); hello(net.lobbyInfo?.variant); }
+        if (msg.t === 'lobby') { showLobby(msg.players, msg); if (!net._sentVariant || net._sentVariant !== msg.variant) { net._sentVariant = msg.variant; hello(msg.variant); } }
+        if (msg.t === 'start') startFrom(msg);
+        if (msg.t === '_close' && !this.session) toast('Conexão encerrada', 'warn');
+      });
+      $('#net-go').onclick = async () => {
+        try {
+          const ans = await net.joinWithInvite($('#net-inv').value);
+          $('#net-ans-box').innerHTML = `<div class="opt"><label>2) Envie esta resposta ao anfitrião</label><textarea id="net-ans" readonly rows="3">${ans}</textarea>${copyBtn('net-ans')}</div><p class="muted">Aguardando o anfitrião iniciar a corrida…</p>`;
+          wireCopy();
+        } catch (e) { toast('Convite inválido: ' + e.message, 'err'); }
+      };
+    };
+  }
+  // envio do estado e recepção durante a corrida online
+  netFrame(S, dt) {
+    const N = S.net; if (!N) return;
+    if (!N.bound) {
+      N.bound = true;
+      N.off = N.session.on((msg) => { if (!this.session || this.session !== S) return; if (msg.t === 'st' && msg.pid !== N.me) S.applyRemote(msg); if (msg.t === 'fin' && msg.pid !== N.me) S.remoteFinish(msg); if (msg.t === 'bye') toast('Um jogador saiu', 'warn'); });
+    }
+    N.acc = (N.acc || 0) + dt;
+    if (N.acc >= 1 / 15) { N.acc = 0; N.session.send(S.netState()); }
+  }
+
   // HUD compacto do jogador 2 (metade de baixo)
   updateHud2(S) {
     let el = $('#hud2');
@@ -503,6 +594,7 @@ class App {
     this.renderer.toneMappingExposure = 1;
     this.hud.show(false);
     $('#touch').classList.add('hidden'); document.body.classList.remove('touch-ui');
+    if (this.net) { this.net.close(); this.net = null; }
     document.body.classList.remove('in-race'); document.body.classList.remove('split'); if (this.input) this.input.split = false;
     $('#hud2')?.classList.add('hidden');
     $$('.screen.active').forEach((e) => e.classList.remove('active'));
@@ -599,7 +691,7 @@ class App {
           if (e.best && (!rec || e.time < rec)) A.ui('record');
           break;
         }
-        case 'finish': hud.alert(S.mode === 'race' || S.mode === 'friendly' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = 2.5; break;
+        case 'finish': hud.alert(S.mode === 'race' || S.mode === 'friendly' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = S.net ? 6 : 2.5; if (S.net) S.net.session.send({ t: 'fin', pid: S.net.me, time: S.player.finishTime }); break;
         case 'wall': case 'carhit':
           this.fx.sparksAt(e.x, e.y, e.z, 0, 0, Math.min(40, (e.impulse / 400) | 0));
           if (e.player) { this.chase.addShake(Math.min(1, e.impulse / 15000)); if (e.t === 'carhit') A.impact(e.impulse); if (this.settings.vibration && navigator.vibrate && e.impulse > 5000) navigator.vibrate(30); }
@@ -660,6 +752,7 @@ class App {
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="r-garage">Garagem</button><button class="btn" id="r-menu">Menu</button><button class="btn primary" id="r-again">Repetir</button></div></div>`;
     $('#scr-results').classList.add('active');
     this.screen = 'results';
+    if (S.net) $('#r-again').hidden = true; // online: nova corrida pela sala
     $('#r-again').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.restartRace(); });
     $('#r-menu').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.endRace('menu'); });
     $('#r-garage').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.endRace('garage'); });
@@ -718,6 +811,7 @@ class App {
     const nb = document.querySelector('#touch [data-act="nitro"]');
     if (nb) nb.classList.toggle('latched', !!S.nitroLatch);
     if (running) this.handleRaceEvents();
+    if (S.net) this.netFrame(S, dt);
     if (!this.session) return; // encerrada por evento
     S.render(alpha, running ? dt : 0, this.camera.position);
     const pv = S.player.v;
