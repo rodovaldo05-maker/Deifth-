@@ -27,6 +27,7 @@ export class RaceSession {
     this.time = 0; this.state = 'countdown';
     // grid de largada: 10 s parados com motores desligados (corridas); test drive/livre começa direto (3 s, motor ligado)
     this.grid = opts.mode !== 'free';
+    this.player2Opts = opts.player2 || null;
     this.countdown = this.grid ? 10.2 : 3.2;
     this.cars = [];
     this.drift = new DriftScorer();
@@ -75,7 +76,12 @@ export class RaceSession {
     this.diff = D || { skill: 0.78, perf: -0.08, cap: 0.9, ease: [120, 0.94], grid: 'middle' };
     const nAI = MODES[this.mode].ai ? this.opponents : 0;
     const playerSlot = !nAI ? 0 : this.diff.grid === 'front' ? 1 : this.diff.grid === 'middle' ? Math.floor(nAI / 2) : Math.min(nAI, 3 + Math.floor(nAI / 2));
-    this.player = add(this.playerCar, this.playerCfg, true, 'VOCÊ', playerSlot);
+    this.player = add(this.playerCar, this.playerCfg, true, this.player2Opts ? 'JOGADOR 1' : 'VOCÊ', playerSlot);
+    // tela dividida: segundo jogador humano (controle 2), larga ao lado do jogador 1
+    if (this.player2Opts) {
+      this.player2 = add(this.player2Opts.car, this.player2Opts.cfg, false, 'JOGADOR 2', playerSlot + 1);
+      this.player2.human = true; Object.assign(this.player2.v.assists, this.settings.assists);
+    }
     let slot = 0;
     const profiles = Object.keys(AI_PROFILES);
     // rivais: carros de desempenho parecido com o do jogador (potência/massa com as peças instaladas), ajustado pela
@@ -86,7 +92,7 @@ export class RaceSession {
       .filter((x) => x.d > -0.3 && x.d < 0.12) // nunca muito mais rápidos que o alvo da dificuldade
       .sort((x, y) => Math.abs(x.d) - Math.abs(y.d)).slice(0, Math.max(6, nAI + 2));
     for (let k = 0; k < nAI; k++) {
-      if (slot === playerSlot) slot++;
+      while (slot === playerSlot || (this.player2 && slot === playerSlot + 1)) slot++;
       const same = k % 3 === 0 && this.diff.perf <= 0; // às vezes o mesmo carro do jogador
       const pick = same || !pool.length ? this.playerCar : pool.splice(Math.floor(Math.random() * Math.min(3, pool.length)), 1)[0]?.c || this.playerCar;
       const cfg = newBuildConfig(pick);
@@ -173,6 +179,14 @@ export class RaceSession {
       }
     } else { pi.throttle = 0; pi.brake = 0.4; pi.nitro = 0; pi.steer = 0; }
     if (!running) { pi.brake = 0; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
+    // jogador 2 (controle 2)
+    if (this.player2) {
+      const q = this.player2.v.input, i2 = input.p2 || {};
+      if (!this.player2.finished || this.mode === 'free') { q.throttle = i2.throttle || 0; q.brake = i2.brake || 0; q.steer = i2.steer || 0; q.handbrake = i2.handbrake || 0; q.clutch = i2.clutch || 0; q.nitro = i2.nitro || 0; }
+      else { q.throttle = 0; q.brake = 0.4; q.nitro = 0; q.steer = 0; }
+      if (!running) { q.brake = 0; q.handbrake = 1; if (this.state === 'countdown') q.clutch = 1; if (this.state === 'countdown' && (i2.throttle || 0) > 0.5 && !this.player2.v.engineOn) this.player2.v.ignite(); }
+      if (i2.modePress) { if (running) this.player2.v.requestMode(); i2.modePress = false; }
+    }
     for (const c of this.cars) {
       if (c.ai) {
         if (running && !c.finished) {
@@ -356,7 +370,7 @@ export class RaceSession {
       c.model.update(c.v, frameDt, this.time);
       if (camPos) {
         const d = r.position.distanceTo(camPos);
-        const lod = c.isPlayer ? 0 : d < 25 ? 0 : d < 90 ? 1 : 2;
+        const lod = c.isPlayer || c.human ? 0 : d < 25 ? 0 : d < 90 ? 1 : 2;
         if (c.lod !== lod) { c.model.setLOD(lod); c.lod = lod; }
       }
     }
@@ -370,7 +384,7 @@ export class RaceSession {
       position: order.indexOf(p) + 1, total: order.length,
       time: p.finished ? p.finishTime : this.time, bestLap: p.bestLap, lapTimes: [...p.lapTimes],
       drift: this.drift.total, driftBest: this.drift.best, damage: p.v.damage, challenges: this.challenges(),
-      order: order.map((c) => ({ name: c.name, car: `${c.car.maker} ${c.car.name}`, time: c.finished ? c.finishTime : null, best: c.bestLap, player: c.isPlayer })),
+      order: order.map((c) => ({ name: c.name, car: `${c.car.maker} ${c.car.name}`, time: c.finished ? c.finishTime : null, best: c.bestLap, player: c.isPlayer, player2: !!c.human })),
     };
   }
 }

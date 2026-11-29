@@ -627,3 +627,19 @@ body.touch-ui.in-race .tgroup.top .tbtn.mini { width: 42px; height: 34px; font-s
 /* avisos rápidos (música, instalação…) durante a corrida: canto superior esquerdo, abaixo de posição/volta */
 body.in-race #toasts { top: calc(124px + var(--safe-t)); bottom: auto; left: calc(14px + var(--safe-l)); right: auto; transform: none; align-items: flex-start; }
 body.in-race #toasts > * { font-size: 12px; padding: 4px 10px; opacity: .85; }
+/* ===== tela dividida (2 controles) ===== */
+body.split #hud { bottom: 50%; }
+body.split #hud .hud-br { transform: scale(calc(var(--hud-scale) * 0.7)); }
+body.split .hud-mode { display: none; }
+.hud2 { position: fixed; left: 0; right: 0; top: 50%; bottom: 0; pointer-events: none; z-index: 10; font-family: var(--font-display); font-style: italic; border-top: 2px solid rgba(255,255,255,.25); }
+.hud2.hidden { display: none; }
+.hud2 .h2-tl { position: absolute; left: 14px; top: 8px; display: grid; }
+.hud2 .h2-pos { font-size: 34px; }
+.hud2 .h2-lap { font-size: 13px; opacity: .85; }
+.hud2 .h2-br { position: absolute; right: 18px; bottom: 12px; display: grid; justify-items: end; }
+.hud2 .h2-spd { font-size: 44px; line-height: 1; }
+.hud2 .h2-gear { font-size: 22px; color: var(--cyan); }
+.hud2 .h2-nitro { width: 120px; height: 6px; background: rgba(255,255,255,.15); display: block; margin-top: 4px; }
+.hud2 .h2-nitro u { display: block; height: 100%; background: var(--orange); transform-origin: left; }
+.hud2 .h2-tag { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); font-size: 12px; letter-spacing: .2em; color: #ffc64a; }
+#race-car .rc-p2 { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); grid-column: 1 / -1; }

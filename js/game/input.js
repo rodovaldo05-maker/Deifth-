@@ -132,7 +132,15 @@ export class Input {
     // gamepad
     let padT = 0, padB = 0, padS = 0, padH = 0, padN = 0, padC = 0;
     this.padEdges = new Set();
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads0 = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : [];
+    this.padCount = pads0.length;
+    // tela dividida: o jogador 2 usa o último controle; o jogador 1 fica com teclado/toque e o primeiro controle
+    let pads = pads0;
+    if (this.split && pads0.length) {
+      const p2 = pads0[pads0.length - 1];
+      pads = pads0.length >= 2 ? [pads0[0]] : [];
+      this.readPad2(p2);
+    } else this.state2 = null;
     for (const p of pads) {
       if (!p || !p.connected) continue;
       const b = (i) => (p.buttons[i] ? p.buttons[i].value : 0);
@@ -174,6 +182,21 @@ export class Input {
     st.nitro = Math.max(this.held('nitro') ? 1 : 0, padN, this.touch.nitro);
     st.clutch = Math.max(this.held('clutch') ? 1 : 0, padC);
   }
+
+  // controle do jogador 2 (tela dividida): mesma configuração de zona morta e curva
+  readPad2(p) {
+    const s = this.settings, b = (i) => (p.buttons[i] ? p.buttons[i].value : 0);
+    const ax = p.axes[0] || 0, dz = s.deadzone ?? 0.12;
+    let x = Math.abs(ax) < dz ? 0 : Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz);
+    x = Math.sign(x) * Math.pow(Math.abs(x), s.steerCurve ?? 1.4);
+    const st = this.state2 || (this.state2 = {});
+    st.steer = clamp(x * (s.padSens ?? 1), -1, 1); st.throttle = b(7); st.brake = b(6); st.handbrake = b(0); st.nitro = b(2); st.clutch = b(1);
+    this.padEdges2 = this.padEdges2 || new Set(); this.padEdges2.clear(); this.padPrev2 = this.padPrev2 || {};
+    for (const [i, act] of Object.entries({ 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 8: 'reset', 10: 'mode', 11: 'mode', 9: 'pause' })) {
+      const v = b(+i) > 0.5; if (v && !this.padPrev2[i]) this.padEdges2.add(act); this.padPrev2[i] = v;
+    }
+  }
+  pressed2(act) { return !!this.padEdges2?.has(act); }
 
   endFrame() { this.edges.clear(); if (this.touchEdges) this.touchEdges.clear(); }
 }

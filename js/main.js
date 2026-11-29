@@ -330,11 +330,12 @@ class App {
     if (mode.laps) steppers.push(['laps', 'Nº de voltas', [1, 2, 3, 5, 8], (v) => String(v)]);
     if (l.mode === 'friendly') steppers.push(['variant', 'Variante', ['liberado', 'garagem'], (v) => (v === 'garagem' ? 'Meus carros' : 'Todos liberados')]);
     if (mode.ai) { steppers.push(['opponents', l.mode === 'friendly' ? 'Vagas com IA' : 'Oponentes IA', [1, 3, 5, 7], (v) => String(v)]); steppers.push(['difficulty', 'Dificuldade', [0, 1, 2, 3], (v) => DIFFS[v]]); }
+    if (l.mode !== 'free') steppers.push(['players', 'Jogadores', [1, 2], (v) => (v === 2 ? '2 · tela dividida' : '1')]);
     steppers.push(['wet', 'Clima', [false, true], (v) => (v ? 'Chuva' : 'Seco')]);
     $('#race-config').innerHTML = `<div class="cfg-title">Configuração da corrida</div><div class="steppers">${steppers.map(([k, label, vals, fmt]) => {
       const i = Math.max(0, vals.findIndex((v) => String(v) === String(l[k])));
       return `<div class="stepper" data-key="${k}"><label>${label}</label><div class="st-row"><button data-d="-1" aria-label="Diminuir ${label}" ${i === 0 ? 'disabled' : ''}>‹</button><output class="num">${fmt(vals[i])}</output><button data-d="1" aria-label="Aumentar ${label}" ${i === vals.length - 1 ? 'disabled' : ''}>›</button></div></div>`;
-    }).join('')}</div><p class="cfg-note">Chuva reduz a aderência (×0,82). Horário é definido pela pista.</p>`;
+    }).join('')}</div><p class="cfg-note">Chuva reduz a aderência (×0,82). Horário é definido pela pista.${l.players === 2 ? ` 2 jogadores: o jogador 2 usa o último controle conectado (${navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected).length : 0} conectado(s)); o carro dele é escolhido abaixo.` : ''}</p>`;
     $$('#race-config .stepper').forEach((st) => {
       const [k, , vals] = steppers.find((x) => x[0] === st.dataset.key);
       $$('button', st).forEach((b) => b.addEventListener('click', () => {
@@ -353,6 +354,11 @@ class App {
     $('#race-car').innerHTML = `<button class="rc-arrow" data-c="-1" aria-label="Carro anterior" ${owned.length < 2 ? 'disabled' : ''}>‹</button>
       <div class="rc-mid"><small>Carro</small><b>${BRAND_BY_ID[car.brand] ? symbolSvg(car.brand, 14, BRAND_BY_ID[car.brand].colors.primary, false) + ' ' : ''}${esc(car.maker)} ${esc(car.name)}</b><span><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span> PI ${r.PI}</span></div>
       <button class="rc-arrow" data-c="1" aria-label="Próximo carro" ${owned.length < 2 ? 'disabled' : ''}>›</button>`;
+    if (l.players === 2) {
+      const id2 = CAR_BY_ID[l.p2Car] && owned.includes(l.p2Car) ? l.p2Car : curId, car2 = CAR_BY_ID[id2];
+      $('#race-car').insertAdjacentHTML('beforeend', `<div class="rc-p2"><button class="rc-arrow" data-c2="-1" aria-label="Carro anterior do jogador 2">‹</button><div class="rc-mid"><small>Jogador 2</small><b>${esc(car2.maker)} ${esc(car2.name)}</b></div><button class="rc-arrow" data-c2="1" aria-label="Próximo carro do jogador 2">›</button></div>`);
+      $$('#race-car [data-c2]').forEach((b) => b.addEventListener('click', () => { const i = owned.indexOf(id2); l.p2Car = owned[(i + +b.dataset.c2 + owned.length) % owned.length]; this.persist(); this.audio.ui('focus'); this.renderSetup(); }));
+    }
     $$('#race-car [data-c]').forEach((b) => b.addEventListener('click', () => {
       const i = owned.indexOf(curId), nid = owned[(i + +b.dataset.c + owned.length) % owned.length];
       if (freeAll) l.freeCar = nid; else this.save.selected = nid;
@@ -393,7 +399,13 @@ class App {
     const freeAll = l.mode === 'friendly' && (l.variant || 'liberado') === 'liberado';
     const car = CAR_BY_ID[freeAll && CAR_BY_ID[l.freeCar] ? l.freeCar : this.save.selected];
     const cfg = freeAll ? newBuildConfig(car) : this.save.owned[car.id];
-    this.startRace({ mode: l.mode, track: l.track, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg, returnTo: 'menu', variant: l.mode === 'friendly' ? (l.variant || 'liberado') : undefined });
+    let player2 = null;
+    if (l.players === 2 && l.mode !== 'free') {
+      const c2 = CAR_BY_ID[l.p2Car] || car;
+      player2 = { car: c2, cfg: freeAll || !this.save.owned[c2.id] ? newBuildConfig(c2) : JSON.parse(JSON.stringify(this.save.owned[c2.id])) };
+      player2.cfg.paint.color = '#ffc64a';
+    }
+    this.startRace({ mode: l.mode, track: l.track, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg, returnTo: 'menu', variant: l.mode === 'friendly' ? (l.variant || 'liberado') : undefined, player2 });
   }
 
   testDrive(car, cfg, returnTo) {
@@ -429,7 +441,7 @@ class App {
     } else this.track = this.tracks[tid];
     this.raceOpts = o;
     const settings = this.settings;
-    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings, variant: o.variant, net: o.net || null });
+    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings, variant: o.variant, net: o.net || null, player2: o.player2 || null });
     const rec = this.save.records[this.recKey(this.track.def.id, o.mode)];
     this.session.recordLap = rec?.lap;
     const pm = this.session.player.model;
@@ -446,7 +458,10 @@ class App {
     this.hud.setTrack(this.track); this.hud.show(true);
     this.audio.startCar(o.car, this.session.player.v.rt, { engineOff: !this.session.player.v.engineOn }); // perfil sonoro segue o runtime; no grid o motor começa desligado
     { const db = document.querySelector('#touch [data-act="drive"]'); if (db) db.hidden = !this.session.player.v.cel; } // botão TRAÇÃO só nos CELESTE
-    const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
+    const split = !!this.session.player2;
+    this.input.split = split; document.body.classList.toggle('split', split);
+    if (split) { if (!this.camera2) { this.camera2 = new THREE.PerspectiveCamera(65, 1, 0.1, 6000); this.chase2 = new ChaseCamera(this.camera2, this.settings); } this.chase2.inited = false; }
+    const touch = !split && (settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches);
     $('#touch').classList.toggle('hidden', !touch);
     document.body.classList.toggle('touch-ui', !!touch); // layout compacto de HUD sempre que há controles na tela
     document.body.classList.add('in-race');
@@ -468,6 +483,19 @@ class App {
     this.fx.clear();
   }
 
+  // HUD compacto do jogador 2 (metade de baixo)
+  updateHud2(S) {
+    let el = $('#hud2');
+    if (!el) { el = document.createElement('div'); el.id = 'hud2'; el.className = 'hud2'; el.innerHTML = '<div class="h2-tl"><b class="h2-pos"></b><small class="h2-lap"></small></div><div class="h2-br"><b class="h2-spd num"></b><small>KM/H</small><span class="h2-gear"></span><i class="h2-nitro"><u></u></i></div><div class="h2-tag">JOGADOR 2</div>'; document.body.appendChild(el); }
+    el.classList.remove('hidden');
+    const c = S.player2, v = c.v, order = S.positions(), pos = order.indexOf(c) + 1;
+    el.querySelector('.h2-pos').textContent = `${pos}º/${order.length}`;
+    el.querySelector('.h2-lap').textContent = `VOLTA ${Math.min(S.laps, c.lap + 1)}/${S.laps}${c.finished ? ' · CHEGOU' : ''}`;
+    el.querySelector('.h2-spd').textContent = Math.round(Math.abs(v.speedFwd) * 3.6);
+    el.querySelector('.h2-gear').textContent = v.gear < 0 ? 'R' : v.gear === 0 ? 'N' : v.gear;
+    el.querySelector('.h2-nitro u').style.transform = `scaleX(${v.nitro.toFixed(2)})`;
+  }
+
   endRace(toScreen) {
     if (this.photo) { this.photo = null; document.body.classList.remove('photo'); $('#photo-ui').classList.add('hidden'); }
     const ret = toScreen || this.raceOpts?.returnTo || 'menu';
@@ -475,7 +503,8 @@ class App {
     this.renderer.toneMappingExposure = 1;
     this.hud.show(false);
     $('#touch').classList.add('hidden'); document.body.classList.remove('touch-ui');
-    document.body.classList.remove('in-race');
+    document.body.classList.remove('in-race'); document.body.classList.remove('split'); if (this.input) this.input.split = false;
+    $('#hud2')?.classList.add('hidden');
     $$('.screen.active').forEach((e) => e.classList.remove('active'));
     this.paused = false;
     this.post.setScene(this.showroom.scene, this.showroom.camera);
@@ -674,6 +703,16 @@ class App {
     if (running && inp.pressed('mode')) inp.state.modePress = true;
     if (running && inp.pressed('drive')) inp.state.drivePress = true;
     if (running && inp.pressed('ignition')) inp.state.ignitionPress = true;
+    // jogador 2 (controle 2, tela dividida)
+    if (S.player2) {
+      inp.state.p2 = inp.state2 || { throttle: 0, brake: 0, steer: 0 };
+      if (running && inp.pressed2('mode')) inp.state.p2.modePress = true;
+      if (running && inp.pressed2('camera')) this.chase2.cycle();
+      if (running && inp.pressed2('reset') && S.state !== 'countdown') S.respawn(S.player2);
+      if (running && inp.pressed2('shiftUp')) { S.player2.v.assists.autoGear = false; S.player2.v.input.shiftUp = true; }
+      if (running && inp.pressed2('shiftDown')) { S.player2.v.assists.autoGear = false; S.player2.v.input.shiftDown = true; }
+      if (inp.pressed2('pause')) this.setPaused(!this.paused);
+    }
     { const ib = document.querySelector('#touch [data-act="ignition"]'); if (ib && this.session) { const show = this.session.state === 'countdown' && !this.session.player.v.engineOn; if (ib.hidden === show) ib.hidden = !show; } }
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
     const nb = document.querySelector('#touch [data-act="nitro"]');
@@ -710,7 +749,18 @@ class App {
     const ft = this.frameTimes;
     const fps = this.settings.showFps ? `${Math.round(1000 / (ft.reduce((a, b) => a + b, 0) / ft.length))} FPS · p95 ${p95(ft).toFixed(1)} ms · ${this.renderer.info.render.calls} draws` : '';
     this.hud.update(dt, S, fps);
-    this.post.draw(Math.abs(pv.speedFwd) * 3.6, pv.nitroActive);
+    if (S.player2) {
+      // tela dividida: jogador 1 em cima, jogador 2 embaixo (sem pós-processamento para manter o desempenho)
+      this.chase2.update(dt, S.player2.model, S.player2.v, S.track, false);
+      const r = this.renderer, sz = r.getSize(new THREE.Vector2()), w = sz.x, h = sz.y, hh = Math.floor(h / 2);
+      r.setScissorTest(true);
+      for (const [cam, y] of [[this.camera, h - hh], [this.camera2, 0]]) {
+        cam.aspect = w / hh; cam.updateProjectionMatrix();
+        r.setViewport(0, y, w, hh); r.setScissor(0, y, w, hh); r.render(this.raceScene, cam);
+      }
+      r.setScissorTest(false); r.setViewport(0, 0, w, h);
+      this.updateHud2(S);
+    } else this.post.draw(Math.abs(pv.speedFwd) * 3.6, pv.nitroActive);
   }
 
   // ================= recordes =================
