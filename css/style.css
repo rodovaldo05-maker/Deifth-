@@ -604,3 +604,6 @@ body.photo #hud, body.photo #touch { display: none !important; }
 .photo-ui .ph-top span { font-family: inherit; font-size: 12px; font-style: normal; }
 .photo-ui .ph-bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; pointer-events: auto; }
 .photo-ui .ph-bar .btn { min-height: 44px; }
+
+/* indicador de controle de drift eletrônico */
+.hud-mode .hm-dc { position: absolute; left: 0; right: 0; top: -20px; text-align: center; font: 800 10px/16px var(--font, sans-serif); letter-spacing: .12em; color: #fff; background: color-mix(in srgb, var(--mc, #00d9ff) 55%, transparent); border-radius: 8px; font-style: normal; }

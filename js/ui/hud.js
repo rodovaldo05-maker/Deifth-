@@ -181,6 +181,8 @@ export class HUD {
     $('h-mode-bar').style.transform = `scaleX(${v.modeCharge().toFixed(3)})`;
     $('h-mode-heat').style.transform = `scaleX(${Math.min(1, st.heat).toFixed(3)})`;
     el.classList.toggle('hot', st.heat > 0.7);
+    // controle de drift eletrônico (Storm Balance TEMPEST / Hunter Traction): acende enquanto segura o ângulo
+    const dc = $('h-dc'); if (dc) { const on = !!v.driftCtl; if (dc.hidden === on) dc.hidden = !on; }
   }
 }
 

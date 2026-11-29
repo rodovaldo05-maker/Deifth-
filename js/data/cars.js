@@ -302,7 +302,7 @@ const BASE_CARS = [
   {
     id: 'tempest_trovoada', brand: 'tempest',
     armor: 1.15, // Storm Armor (fator de acúmulo de dano)
-    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
+    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 }, vector: 1.3, driftControl: 0.8 }, // largada + Storm Balance (vetorização de guinada e controle de drift TEMPEST)
     name: 'Trovoada', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Hipercupê',
     project: 'Velocidade do Relâmpago', price: 2950000, rarity: 'Lendária',
     blurb: 'Cupê de capô longo e cabine recuada, seis faróis redondos e V12 aspirado preparado. Grito agudo no corte, tração traseira brutal.',
@@ -357,7 +357,7 @@ const BASE_CARS = [
   {
     id: 'tempest_estrondo', brand: 'tempest',
     armor: 0.55, // Storm Armor (fator de acúmulo de dano)
-    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
+    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 }, vector: 1.6, driftControl: 0.7 }, // largada + Storm Balance (vetorização de guinada e controle de drift TEMPEST)
     name: 'Estrondo', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Sedã de luxo',
     project: 'Peso do Trovão', price: 2400000, rarity: 'Lendária',
     blurb: 'Sedã de luxo de quatro portas, grade monumental e V12 biturbo com tração integral. Pesado, estável e incansável.',
@@ -411,7 +411,7 @@ const BASE_CARS = [
   {
     id: 'tempest_exorcista', brand: 'tempest',
     armor: 0.75, // Storm Armor (fator de acúmulo de dano)
-    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 } }, // controle de largada próprio (só TEMPEST)
+    electronics: { tcs: { slip: 0.1, gain: 9, recover: 10 }, vector: 1.5, driftControl: 1.0 }, // largada + Storm Balance (vetorização de guinada e controle de drift TEMPEST)
     name: 'Exorcista', maker: 'Tempest', year: 2026, origin: 'Brasil (fictícia)', category: 'Muscle blindado',
     project: 'Domínio da Tempestade', price: 2750000, rarity: 'Lendária',
     blurb: 'Cupê largo e baixo com placas metálicas rebitadas e V8 com compressor. Arrancada brutal e estrutura reforçada — sem armas.',
@@ -524,7 +524,7 @@ const BASE_CARS = [
     name: 'Caçador', maker: 'Desordem', year: 2026, origin: 'Brasil (fictícia)', category: 'Hipercarro predador', rarity: 'Lendária', generation: '2ª geração',
     project: 'Abyss Predator', price: 3500000,
     blurb: 'Segunda geração da DESORDEM: monocoque de carbono e titânio, Abyss Fang V8 8.4 com compressor, aerofólio segmentado ativo (Predator Wings) e diferencial eletrônico Hunter Traction. Feito para perseguir e ultrapassar.',
-    electronics: { tcs: { slip: 0.085, gain: 9, recover: 10 } }, // Hunter Traction: largada e retomada de aderência após drift (sem anular o sobresterço)
+    electronics: { tcs: { slip: 0.085, gain: 9, recover: 10 }, driftControl: 1.0 }, // Hunter Traction: largada e retomada de aderência após drift (sem anular o sobresterço)
     armor: 0.8, // Symbiote Armor: dano acumula a 80 %
     dims: { length: 4.72, width: 2.04, height: 1.16, wheelbase: 2.76, trackF: 1.69, trackR: 1.71, ohF: 0.98, clearance: 0.1 },
     mass: 1580, weightFront: 0.49, cgHeight: 0.44,

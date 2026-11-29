@@ -656,15 +656,38 @@ export class Vehicle {
     const saNow = this.steerAngle || 0;
     if (this.driftIntent > 0 && Math.abs(this.beta) > 0.12 && Math.sign(saNow) === Math.sign(this.beta) && this.thr > 0.25 && this.speedFwd < 45) this.driftIntent = Math.max(this.driftIntent, 0.6);
     let escCut = 1;
+    // Storm Balance (TEMPEST) e outros controles de vetorização: rt.vector > 1 reforça a correção de guinada
+    const vec = rt.vector || 1;
+    this.driftCtl = 0;
     if (stab > 0 && this.speedFwd > 4 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
       const b = this.beta, vf = this.speedFwd;
       const drifting = this.driftIntent > 0 && vf < 45;
-      const cap = drifting ? [0, 1.05, 0.85, 0.7][stab] : lerp([0, 0.42, 0.3, 0.2][stab], [0, 0.16, 0.11, 0.08][stab], smoothstep(15, 55, vf));
+      const cap = drifting ? [0, 1.05, 0.85, 0.7][stab] : lerp([0, 0.36, 0.24, 0.16][stab], [0, 0.12, 0.075, 0.055][stab], smoothstep(12, 42, vf)) / Math.sqrt(vec);
       if (Math.abs(b) > cap) {
         const over = Math.abs(b) - cap;
-        torque.addScaled(up, Math.sign(b) * Math.min(over * Iy * 16, Iy * 6));
-        escCut = Math.min(escCut, clamp(1 - over * 3, 0.3, 1));
+        torque.addScaled(up, Math.sign(b) * Math.min(over * Iy * 16 * vec, Iy * 6 * vec));
+        escCut = Math.min(escCut, clamp(1 - over * 3 * vec, 0.3, 1));
       }
+      // recuperação: sem intenção de drift e sem o jogador esterçar para dentro do deslize, a deriva residual
+      // (abaixo do limite) é amortecida — o carro volta a alinhar em vez de seguir escorregando
+      if (!drifting && Math.abs(b) > 0.04 && Math.abs(this.input.steer) < 0.35 && vf > 12) {
+        const k = [0, 3, 5, 7][stab] * vec;
+        torque.addScaled(up, Math.sign(b) * Math.min((Math.abs(b) - 0.04) * Iy * k, Iy * 2.5 * vec));
+        escCut = Math.min(escCut, clamp(1 - (Math.abs(b) - 0.04) * 2.5, 0.55, 1));
+      }
+      // controle de drift (Storm Balance): em drift intencional, segura o ângulo numa faixa controlável
+      // (≈20–38° conforme o volante) e impede o giro, sem reduzir a potência
+      if (drifting && rt.driftControl) {
+        const sb = Math.sign(b) || 1, c = clamp(-this.input.steer * sb, -1, 1);
+        const target = sb * clamp(0.5 - 0.22 * c, 0.3, 0.68);
+        if (Math.abs(b) > 0.15) {
+          const dB = (b - (this.prevBetaDC ?? b)) / dt;
+          const tq = clamp(-Iy * 6 * rt.driftControl * (target - b) + Iy * 1.6 * dB, -Iy * 5, Iy * 5);
+          if (Math.sign(tq) === sb * -1 || Math.abs(b) > Math.abs(target)) torque.addScaled(up, Math.abs(b) > Math.abs(target) ? tq : tq * 0.5);
+          this.driftCtl = 1;
+        }
+      }
+      this.prevBetaDC = b;
       if (!drifting) {
         // guinada pretendida pelo volante (cinemática), limitada pela aderência disponível
         const rMax = 11 / Math.max(vf, 5);
