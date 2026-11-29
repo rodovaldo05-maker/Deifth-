@@ -682,3 +682,29 @@ body.touch-ui.in-race .hud-mode .hm-tech { left: auto; right: 0; }
 .net-box input { background: #070a0f; color: #fff; border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 4px 8px; }
 .net-tabs { display: flex; gap: 8px; }
 .net-lobby ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* ===== v0.13.1: velocímetro no canto superior esquerdo =====
+   PC: velocímetro no canto, posição/volta/tempo logo à direita · toque: posição/volta/tempo abaixo do velocímetro */
+body #hud .hud-br { top: calc(8px + var(--safe-t)); left: calc(10px + var(--safe-l)); right: auto; bottom: auto; width: 210px; height: 210px; opacity: .95; transform: scale(var(--hud-scale)); transform-origin: top left; }
+body #hud #gauge { width: 210px; height: 210px; opacity: 1; }
+body #hud .nitro { left: 28px; right: 28px; bottom: 2px; }
+body #hud .hud-tl { left: calc(232px * var(--hud-scale) + 14px + var(--safe-l)); top: calc(14px + var(--safe-t)); }
+body #hud .hud-mode { right: calc(14px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
+body.touch-ui.in-race #hud .hud-br { width: 132px; height: 132px; }
+body.touch-ui.in-race #hud #gauge { width: 132px; height: 132px; }
+body.touch-ui.in-race #hud .nitro { left: 18px; right: 18px; bottom: 0; }
+body.touch-ui.in-race #hud .nitro i { height: 5px; }
+body.touch-ui.in-race #hud .hud-tl { left: calc(12px + var(--safe-l)); top: calc(146px * var(--hud-scale) + 6px + var(--safe-t)); transform: scale(calc(var(--hud-scale) * .82)); }
+body.touch-ui.in-race #hud .hud-tl .pos b { font-size: 34px; }
+body.touch-ui.in-race #hud .hud-tl .time { font-size: 17px; margin-top: 0; }
+body.touch-ui.in-race #hud .hud-tl .lap b { font-size: 17px; }
+/* avisos rápidos: logo abaixo da barra superior, no centro */
+body.in-race #toasts { top: calc(50px + var(--safe-t)); left: 50%; right: auto; transform: translateX(-50%); align-items: center; }
+@media (max-width: 900px), (max-height: 520px) {
+  body:not(.touch-ui) #hud .hud-br { width: 150px; height: 150px; }
+  body:not(.touch-ui) #hud #gauge { width: 150px; height: 150px; }
+  body:not(.touch-ui) #hud .hud-tl { left: calc(168px * var(--hud-scale) + 12px + var(--safe-l)); }
+}
+/* tela dividida: velocímetro do jogador 1 menor no canto da metade de cima */
+body.split #hud .hud-br { transform: scale(calc(var(--hud-scale) * 0.7)); transform-origin: top left; }
+body.split #hud .hud-tl { left: calc(160px * var(--hud-scale) + 14px + var(--safe-l)); }
