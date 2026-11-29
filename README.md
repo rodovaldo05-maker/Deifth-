@@ -101,6 +101,16 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Sensação de velocidade (v0.12.2)
+
+- **FOV** abre mais cedo (81° a 100 km/h, 96° a 200 km/h, até 114°), com a aceleração e mais forte no nitro.
+- **Câmera** desce e se aproxima em alta velocidade, e vibra a partir de 90 km/h.
+- **Desfoque radial** começa em 70 km/h e é mais forte.
+- **Linhas de velocidade** na periferia a partir de 150 km/h (desligáveis em Configurações).
+- **Balizadores refletivos** a cada 15 m nas bordas de todas as pistas.
+- **Vento** mais presente no áudio.
+- **Celular sem fôlego:** se não aguentar 120 Hz de física, a corrida passa sozinha para 60 Hz para não rodar em câmera lenta.
+
 ## Carros por peças
 
 Todo carro é montado em **peças nomeadas** (`peça:carroceria`, `chassi`, `caixas_de_roda`, `para_choque_dianteiro`, `farois`, `lanternas`, `retrovisores`, `vidros`, `escapamentos`, `difusor`, `aero`, `cockpit`, `kit` com um grupo por componente, `roda_DE/DD/TE/TD` e `suspensao`), seguindo as etapas P01–P16 do manual. Para refazer uma peça, ela é trocada sem mexer nas outras, e um carro semelhante reaproveita o mesmo molde (`model.template`) e as mesmas peças da biblioteca.

@@ -8,7 +8,7 @@ const KEY = 'overdrive.save', BACKUP = 'overdrive.save.backup';
 
 export function defaultSettings() {
   return {
-    quality: 'alto', bloom: true, motionBlur: true, shadows: true, resScale: 1, physicsHz: 120,
+    quality: 'alto', bloom: true, motionBlur: true, speedLines: true, shadows: true, resScale: 1, physicsHz: 120,
     volume: { master: 0.8, engine: 0.8, fx: 0.8, ambient: 0.6, music: 0.5, ui: 0.6 }, reduceBass: false,
     fovOffset: 0, reduceMotion: false, shake: true,
     assists: { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 1, stability: 2 },

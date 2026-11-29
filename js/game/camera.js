@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { clamp, lerp, interpTable } from '../physics/math.js';
 
-export const FOV_TABLE = [[0, 65], [60, 72], [120, 80], [180, 88], [240, 96], [300, 103], [360, 110]];
+// v0.12.2: abre mais cedo (sensação de velocidade já em 80–150 km/h) e continua abrindo até ~400 km/h
+export const FOV_TABLE = [[0, 64], [50, 72], [100, 81], [150, 89], [200, 96], [260, 102], [330, 108], [420, 114]];
 export const CAM_MODES = ['Perseguição próxima', 'Perseguição distante', 'Capô', 'Para-choque', 'Cockpit'];
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
@@ -32,7 +33,9 @@ export class ChaseCamera {
     const speed = vehicle.speed, kmh = speed * 3.6;
     // FOV horizontal de referência -> vertical pelo aspecto
     let target = interpTable(FOV_TABLE, kmh) + (s.fovOffset || 0);
-    if (vehicle.nitroActive) target += 5;
+    if (vehicle.nitroActive) target += 8;
+    // empurrão de aceleração: o FOV abre com a aceleração longitudinal (e fecha um pouco na frenagem)
+    if (!s.reduceMotion) target += clamp(vehicle.lonAcc / 9.81, -0.8, 1.2) * 4;
     if (vehicle.rt?.mode?.fov && vehicle.modeRamp > 0) target += vehicle.rt.mode.fov * vehicle.modeRamp; // FOV gradual do modo especial (DESORDEM)
     if (this.mode >= 2) target = Math.min(target, 70 + kmh * 0.04 + (s.fovOffset || 0));
     if (s.reduceMotion) target = lerp(65 + (s.fovOffset || 0), target, 0.35);
@@ -74,10 +77,12 @@ export class ChaseCamera {
     const far = this.mode === 1;
     const baseDist = (far ? 8.6 : 6.1) + car.car.dims.length * 0.35;
     const accelLag = clamp(vehicle.lonAcc / 9.81, -1.2, 1.5);
-    const distT = baseDist + accelLag * 0.55 + kmh * 0.004;
+    // em alta a câmera desce e se aproxima (o FOV aberto compensa): mais chão passando perto da lente
+    const sp = clamp(kmh / 300, 0, 1);
+    const distT = baseDist + accelLag * 0.75 - sp * 0.9;
     this.dist += (distT - this.dist) * Math.min(1, dt * 3);
     if (!this.inited) this.dist = distT;
-    const height = (far ? 2.6 : 1.85) + car.car.dims.height * 0.25;
+    const height = (far ? 2.6 : 1.85) + car.car.dims.height * 0.25 - sp * 0.35;
     const desired = v1.copy(root.position).addScaledVector(this.dir, -this.dist);
     desired.y = root.position.y + height;
     // evita atravessar o solo
@@ -103,7 +108,7 @@ export class ChaseCamera {
     let sx = 0, sy = 0;
     if (!s.reduceMotion && s.shake !== false) {
       const surf = vehicle.wheels.reduce((m, w) => Math.max(m, w.contact && w.surf >= 1 ? (w.surf === 1 ? 0.35 : 0.6) : 0), 0);
-      const amp = this.shake * 0.25 + surf * clamp(kmh / 150, 0, 1) * 0.06 + clamp((kmh - 220) / 200, 0, 1) * 0.02;
+      const amp = this.shake * 0.25 + surf * clamp(kmh / 150, 0, 1) * 0.06 + clamp((kmh - 90) / 260, 0, 1) * 0.035 + (vehicle.nitroActive ? 0.02 : 0);
       sx = (Math.sin(this.t * 37.1) + Math.sin(this.t * 23.7)) * amp;
       sy = (Math.sin(this.t * 41.3) + Math.sin(this.t * 19.1)) * amp;
     }

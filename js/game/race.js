@@ -109,7 +109,13 @@ export class RaceSession {
       for (const c of this.cars) this.syncCur(c);
       this.acc -= this.dt; steps++;
     }
-    if (steps === maxSteps) this.acc = 0;
+    if (steps === maxSteps) {
+      this.acc = 0;
+      // aparelho sem fôlego para 120 Hz: o jogo entraria em câmera lenta. Depois de ~1,5 s nessa condição,
+      // passa a física para 60 Hz nesta corrida (mesma física, passo maior) para manter o tempo real.
+      this.slowFrames = (this.slowFrames || 0) + 1;
+      if (this.hz >= 120 && this.slowFrames > 45) { this.hz = 60; this.dt = 1 / 60; this.autoHz = true; }
+    } else this.slowFrames = Math.max(0, (this.slowFrames || 0) - 1);
     return this.acc / this.dt;
   }
 

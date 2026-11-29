@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.12.2';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -725,6 +725,7 @@ class App {
       tog('Sombras', () => s.shadows, (v) => (s.shadows = v));
       tog('Bloom (brilho neon)', () => s.bloom, (v) => (s.bloom = v));
       tog('Desfoque de movimento periférico', () => s.motionBlur, (v) => (s.motionBlur = v));
+      tog('Linhas de velocidade', () => s.speedLines !== false, (v) => (s.speedLines = v));
       tog('Mostrar FPS / frame time p95 / draw calls', () => s.showFps, (v) => (s.showFps = v));
       sel('Frequência da física', [[120, '120 Hz (padrão)'], [60, '60 Hz (econômico)']], () => s.physicsHz, (v) => (s.physicsHz = +v));
       B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">A física roda em passo fixo independente do FPS; a mudança de frequência vale a partir da próxima prova.</p>');

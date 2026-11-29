@@ -241,6 +241,28 @@ export function buildWorld(track, scene, opts = {}) {
     for (let k = 0; k < posts.length; k += 2) { const p = posts[k]; q.setFromAxisAngle(Yv, posts[k + 1]); m4.compose(new THREE.Vector3(p[0], p[1] + 0.25, p[2]), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(k / 2, m4); }
     root.add(im);
   }
+  // balizadores refletivos na borda da pista (a cada 15 m, dois lados): referência visual próxima da câmera
+  // que passa rápido pela tela e dá a sensação de velocidade (refletor âmbar à direita, branco à esquerda)
+  {
+    const step = 15, n = Math.floor(track.length / step), pt = {};
+    const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.08, 0.95, 6), new THREE.MeshStandardMaterial({ color: 0xe8eaee, roughness: 0.5 }), n * 2);
+    const band = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.065, 0.065, 0.12, 6), new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }), n * 2);
+    const refl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.14, 0.02), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), n * 2);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Yv = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+    let k = 0;
+    for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
+      const s0 = i * step + (sd > 0 ? 0 : step / 2);
+      track.pointAt(s0, 0, pt); const hw = track.hw[pt.i] ?? 7;
+      track.pointAt(s0, sd * (hw + 0.9), pt);
+      q.setFromAxisAngle(Yv, pt.heading);
+      m4.compose(new THREE.Vector3(pt.x, pt.y + 0.47, pt.z), q, one); body.setMatrixAt(k, m4);
+      m4.compose(new THREE.Vector3(pt.x, pt.y + 0.72, pt.z), q, one); band.setMatrixAt(k, m4);
+      m4.compose(new THREE.Vector3(pt.x - Math.sin(pt.heading) * 0.07, pt.y + 0.8, pt.z - Math.cos(pt.heading) * 0.07), q, one); refl.setMatrixAt(k, m4);
+      refl.setColorAt(k, col.set(sd > 0 ? 0xff9a1a : 0xf4f6ff).multiplyScalar(1.6));
+      k++;
+    }
+    for (const im of [body, band, refl]) { im.count = k; im.frustumCulled = false; root.add(im); }
+  }
   let natureInfo = null;
   if (!city) natureInfo = buildNature(track, root, { quality });
 

@@ -224,7 +224,7 @@ export class AudioEngine {
     const sp = v.speed;
     L.roll.g.gain.setTargetAtTime(clamp(sp / 40, 0, 1) * 0.12 + clamp(rough, 0, 1) * clamp(sp / 20, 0, 1) * 0.35, t, 0.05);
     L.gravel.g.gain.setTargetAtTime(clamp(rough, 0, 1) * clamp(sp / 15, 0, 1) * 0.3, t, 0.08);
-    L.wind.g.gain.setTargetAtTime(clamp(sp * sp / 9000, 0, 0.55), t, 0.1); L.wind.f.frequency.setTargetAtTime(300 + sp * 25, t, 0.1);
+    L.wind.g.gain.setTargetAtTime(clamp(sp * sp / 5500, 0, 0.65) * (interior ? 0.6 : 1), t, 0.1); L.wind.f.frequency.setTargetAtTime(350 + sp * 32, t, 0.1); // vento mais presente: sensação de velocidade
     L.rain.g.gain.setTargetAtTime(env.wet ? 0.08 + clamp(sp / 60, 0, 1) * 0.08 : 0, t, 0.4);
     // freios: chiado em baixa velocidade com disco quente; ABS em pulsos
     const hot = v.wheels.reduce((m, w) => Math.max(m, w.bTemp || 0), 0);
