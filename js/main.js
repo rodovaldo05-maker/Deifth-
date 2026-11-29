@@ -448,6 +448,7 @@ class App {
     { const db = document.querySelector('#touch [data-act="drive"]'); if (db) db.hidden = !this.session.player.v.cel; } // botão TRAÇÃO só nos CELESTE
     const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
     $('#touch').classList.toggle('hidden', !touch);
+    document.body.classList.toggle('touch-ui', !!touch); // layout compacto de HUD sempre que há controles na tela
     document.body.classList.add('in-race');
     $$('.screen.active').forEach((e) => e.classList.remove('active'));
     this.stack = [];
@@ -473,7 +474,7 @@ class App {
     if (this.session) this.disposeSession();
     this.renderer.toneMappingExposure = 1;
     this.hud.show(false);
-    $('#touch').classList.add('hidden');
+    $('#touch').classList.add('hidden'); document.body.classList.remove('touch-ui');
     document.body.classList.remove('in-race');
     $$('.screen.active').forEach((e) => e.classList.remove('active'));
     this.paused = false;

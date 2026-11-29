@@ -610,3 +610,20 @@ body.photo #hud, body.photo #touch { display: none !important; }
 .hud-mode .hm-tech { position: absolute; left: 0; bottom: calc(100% + 22px); white-space: nowrap; font: 700 10px/14px var(--font, sans-serif); letter-spacing: .06em; color: #f3e7c0; text-shadow: 0 1px 2px #000; font-style: normal; }
 .nitro.dual i:nth-child(5) { margin-right: 6px; }
 .nitro.dual { filter: drop-shadow(0 0 3px rgba(255,198,74,.5)); }
+
+/* ===== v0.13: HUD reorganizado com controles na tela (qualquer tamanho de tela) =====
+   esquerda-embaixo: volante · direita-embaixo: botões + pedais · centro-embaixo: velocímetro compacto
+   acima do velocímetro: painel do modo · topo: posição/volta/tempo (esq.), botões (centro), classificação/mapa (dir.) */
+body.touch-ui.in-race .hud-br { top: auto; right: auto; left: 50%; bottom: calc(4px + var(--safe-b)); transform: translateX(-50%) scale(var(--hud-scale)); transform-origin: bottom center; width: 150px; height: 150px; opacity: .95; }
+body.touch-ui.in-race #gauge { width: 150px; height: 150px; }
+body.touch-ui.in-race .nitro { left: 22px; right: 22px; bottom: 0; }
+body.touch-ui.in-race .nitro i { height: 6px; }
+body.touch-ui.in-race .hud-mode { left: auto; right: calc(50% + 82px); bottom: calc(8px + var(--safe-b)); transform: scale(var(--hud-scale)); transform-origin: bottom right; min-width: 0; max-width: 170px; padding: 3px 8px 3px 4px; }
+body.touch-ui.in-race .hud-mode img { width: 20px; height: 20px; }
+body.touch-ui.in-race .hud-mode .hm-tech { bottom: calc(100% + 18px); left: 0; }
+body.touch-ui.in-race .hud-alert, body.in-race .hud-alert { top: 24%; font-size: clamp(18px, 3.2vw, 34px); }
+body.touch-ui.in-race .tgroup.top { top: calc(6px + var(--safe-t)); gap: 6px; }
+body.touch-ui.in-race .tgroup.top .tbtn.mini { width: 42px; height: 34px; font-size: 12px; }
+/* avisos rápidos (música, instalação…) durante a corrida: canto superior esquerdo, abaixo de posição/volta */
+body.in-race #toasts { top: calc(124px + var(--safe-t)); bottom: auto; left: calc(14px + var(--safe-l)); right: auto; transform: none; align-items: flex-start; }
+body.in-race #toasts > * { font-size: 12px; padding: 4px 10px; opacity: .85; }
