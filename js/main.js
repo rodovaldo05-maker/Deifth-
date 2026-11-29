@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -58,7 +58,7 @@ class App {
       ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
       ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])) })],
-      ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'studio'); }],
+      ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'showroom'); }],
       ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
       ['Construindo o cenário', () => { this.initRaceScene(); this.loadWorld(this.track.def.id); }],
       ['Montando a garagem', () => this.initShowroom()],
@@ -141,7 +141,7 @@ class App {
   }
 
   initShowroom() {
-    this.showroom = new Showroom(this.renderer, this.envStudio);
+    this.showroom = new Showroom(this.renderer, this.envStudio, this.settings);
     this.showCar(this.save.selected);
   }
 
@@ -195,6 +195,7 @@ class App {
     this.renderer.setPixelRatio(Math.max(0.5, dpr * (s.resScale || 1)));
     this.renderer.shadowMap.enabled = s.shadows !== false;
     if (this.moon) this.moon.castShadow = s.shadows !== false;
+    this.showroom?.setQuality(s.quality);
     this.post?.apply();
     this.audio?.applyVolumes();
     const b = document.body.classList;
@@ -212,6 +213,7 @@ class App {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.post?.setSize(w, h);
+    if (this.showroom) this.layoutShowroom();
   }
 
   // ================= roteamento =================
@@ -227,7 +229,7 @@ class App {
     const r = { menu: () => this.renderMenu(), modes: () => this.renderModes(), setup: () => this.renderSetup(), garage: () => this.garage.open(), dealer: () => this.dealer.open(), records: () => this.renderRecords(), settings: () => this.renderSettings($('#settings-tabs .tab.on').dataset.tab) }[name];
     if (r) r();
     if (['menu', 'modes', 'setup', 'title'].includes(name)) { this.showCar(this.save.selected); this.showroom.focus('wide'); }
-    this.showroom.offsetX = name === 'menu' ? 0.12 : name === 'garage' || name === 'dealer' ? 0 : 0;
+    this.layoutShowroom(name);
     setTimeout(() => { const f = el && el.querySelector('.btn.primary, .nav-item, button'); if (f && !this.session) f.focus({ preventScroll: true }); }, 60);
   }
 
@@ -239,6 +241,17 @@ class App {
     if (this.screen === 'results') return;
     const prev = this.stack.pop();
     if (prev) this.go(prev, false);
+  }
+
+  // enquadramento do carro no espaço livre entre os painéis de cada tela
+  layoutShowroom(name = this.screen) {
+    const mob = innerWidth < 900 || innerHeight < 500;
+    const L = {
+      menu: mob ? [0.44, 0.2, 0.14] : [0.5, 0.14, 0],
+      garage: mob ? [0.37, -0.25, 0.02] : [0.4, -0.035, 0],
+      dealer: mob ? [0.37, -0.25, 0.02] : [0.4, -0.035, 0],
+    }[name] || [0.55, 0, 0];
+    this.showroom.layout(L[0], L[1], L[2]);
   }
 
   showCar(id) {
@@ -552,6 +565,7 @@ class App {
     else {
       this.showroom.active = true;
       this.showroom.update(dt, this.camera.aspect);
+      this.post.setMenu(true);
       this.post.draw(0, false);
     }
     this.input.endFrame();
@@ -560,6 +574,7 @@ class App {
   raceFrame(dt) {
     const S = this.session, inp = this.input;
     this.showroom.active = false;
+    this.post.setMenu(false);
     if (this.screen === 'race' && !this.paused) {
       if (inp.pressed('pause')) { this.setPaused(true); }
       if (inp.pressed('camera')) this.cycleCamera();

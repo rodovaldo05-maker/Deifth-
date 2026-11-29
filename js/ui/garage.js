@@ -24,7 +24,7 @@ export class Garage {
 
   open() {
     this.preview = null;
-    this.app.showroom.offsetX = 0;
+    this.app.layoutShowroom('garage');
     this.refreshModel();
     this.render();
   }

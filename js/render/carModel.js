@@ -913,7 +913,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     root, model, bodyMesh, paintMat, glass, wheels, headMats, tailMats, glows, flames, interior, mirrorParts, susVis, decalMeshes,
     car, rt,
     lightsOn: true,
-    setLights(on) { this.lightsOn = on; },
+    setLights(on, glow = 1) { this.lightsOn = on; this.glowK = glow; },
     setLOD(level) {
       // 0 = completo, 1 = médio (sem interior/suspensão), 2 = distante
       interior.visible = level === 0; susVis.visible = level === 0;
@@ -969,7 +969,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
       }
       const on = this.lightsOn;
       for (const mt of headMats) mt.emissiveIntensity = on ? 2.6 : 0.35;
-      glowMatHead.opacity = on ? 0.85 : 0;
+      glowMatHead.opacity = on ? 0.85 * (this.glowK ?? 1) : 0;
     },
   };
   api.setLOD(0);

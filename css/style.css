@@ -292,7 +292,7 @@ body.tilt .tgroup.left { display: none; }
   .setup-grid #setup-track { grid-column: 1 / -1; }
   .garage-left { display: none; }
   .garage-right { width: 52vw; top: 64px; }
-  .garage-cars { left: calc(12px + var(--safe-l)); transform: none; max-width: 42vw; flex-wrap: wrap; }
+  .garage-cars { left: calc(12px + var(--safe-l)); transform: none; max-width: 42vw; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .hud-tl .pos b { font-size: 40px; }
   #minimap { width: 120px; height: 120px; }
   .standings { display: none; }
@@ -505,3 +505,13 @@ body.tilt .tgroup.left { display: none; }
 .brand-card.soon { cursor: default; opacity: .8; }
 .brand-card:not(.soon):hover, .brand-card:not(.soon):focus-visible { border-color: var(--bc); outline: none; transform: translateY(-2px); }
 .brand-sym { object-fit: contain; }
+
+/* ---- concessionária: cabeçalho numa linha só (filtros rolam na horizontal) ---- */
+#scr-dealer .pagehead { flex-wrap: nowrap; }
+#scr-dealer .pagehead h1 { flex: none; }
+#scr-dealer .brand-filters { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); padding-right: 18px; }
+#scr-dealer .brand-filters::-webkit-scrollbar { display: none; }
+#scr-dealer .brand-filters .chip { flex: none; white-space: nowrap; }
+#btn-brands { flex: none; white-space: nowrap; }
+#scr-dealer .pagehead .wallet { flex: none; }
+@media (max-width: 1100px) { #btn-brands { font-size: 0; padding: 0 12px; } #btn-brands::before { content: '☰'; font-size: 16px; } }

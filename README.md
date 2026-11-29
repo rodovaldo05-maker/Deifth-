@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 25 testes automatizados (física, suspensão, aero, pista, drift, saves)
+npm test           # 45 testes automatizados (física, suspensão, aero, pista, drift, saves)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -59,9 +59,13 @@ Teclas remapeáveis em Configurações → Controles. No celular: botões multit
 - **Áudio**: motor sintetizado por camadas de RPM/carga, turbo, estouros, pneus, vento, nitro, rival com Doppler; **trilha sonora** com as 5 faixas do projeto em `assets/music/` tocando em ordem aleatória (volume e próxima faixa em Configurações → Áudio).
 - **Persistência**: save local versionado com migração, backup automático, exportação/importação.
 
+## Vitrine (menu, garagem, concessionária)
+
+Estúdio escuro sem luminárias de teto (`js/render/showroom.js`): piso espelhado com reflexo real e desfocado do carro (Reflector a meia resolução; desligado nas qualidades "baixo"/"muito baixo"), plataforma embutida com anel de LED, parede de painéis com frisos e sanca de LED, halo que fica sempre atrás do carro para recortar a silhueta, luz principal e contraluzes que acompanham a órbita da câmera, sombra de contato e poeira em suspensão. A cor de destaque da sala muda para a cor da fabricante do carro exibido (TEMPEST azul, Corvara vermelho, Aurex dourado…). O enquadramento é calculado pelo tamanho do carro e pelo espaço livre entre os painéis de cada tela (PC e celular). Nos menus o bloom é mais contido e a vinheta mais forte.
+
 ## Fabricantes
 
-Seis fabricantes fictícias com símbolo autoral em SVG (`js/data/brands.js`): Atlas, Grandal, Kaze, Corvara, Aurex e **TEMPEST**. Os símbolos aparecem nos filtros da concessionária, na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
+18 fabricantes fictícias com os símbolos oficiais enviados pelo autor (`assets/brands/<id>/symbol.webp`, `js/data/brands.js`); 6 delas têm carros no catálogo: Atlas, Grandal, Kaze, Corvara, Aurex e **TEMPEST**. Os símbolos aparecem nos filtros da concessionária, no painel "Todas as fabricantes", na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
 
 **TEMPEST** (18ª fabricante do guia, independente da Aurex Tempesta) — três modelos jogáveis feitos a partir das referências do autor:
 
@@ -79,7 +83,7 @@ Origem das artes: brasão TEMPEST = imagem do autor (`assets/brands/tempest/cres
 
 - Online/multiplayer **não implementado** (exige servidor autoritativo); a tela informa isso.
 - Três pistas (cidade, deserto, serra); horário fixo por pista. Porto industrial, litoral, aeroporto e tráfego: pendentes. Chuva reduz aderência e adiciona gotas, sem spray por roda.
-- Catálogo de 8 carros (5 originais + 3 TEMPEST); marcas reais não são usadas. As outras 12 fabricantes propostas no guia não têm carros no catálogo e ficaram de fora.
+- Catálogo de 8 carros (5 originais + 3 TEMPEST); marcas reais não são usadas. As outras 12 fabricantes do guia aparecem só no painel de fabricantes (símbolo e modelos propostos), ainda sem carros.
 - Suspensão raycast sem massa não suspensa como grau de liberdade; eixo rígido modelado por cambagem acoplada e centro de rolagem alto; centro de rolagem aplicado como altura da força lateral.
 - Danos apenas numéricos (sem deformação visual); replay, foto, tandem/drift da IA, editor de envelopamento por camadas, editor de posição dos botões de toque, vista explodida e animações de instalação: pendentes.
 - Fonte OVERDRIVE VECTOR não foi criada; usa-se fallback do sistema.

@@ -53,6 +53,13 @@ export class Post {
     this.bloom.enabled = s.bloom !== false;
     this.speed.enabled = true;
   }
+  // menus: bloom contido (só LEDs e faróis brilham) e vinheta mais forte para destacar o carro
+  setMenu(on) {
+    if (this.menu === on) return;
+    this.menu = on;
+    this.bloom.strength = on ? 0.32 : 0.42; this.bloom.threshold = on ? 1.0 : 0.92; this.bloom.radius = on ? 0.35 : 0.5;
+    this.speed.uniforms.vignette.value = on ? 0.5 : 0.35;
+  }
   setScene(scene, camera) { this.render.scene = scene; this.render.camera = camera; }
   setSize(w, h) { this.composer.setSize(w, h); this.bloom.resolution.set(w / 2, h / 2); }
   draw(speedKmh, nitro) {

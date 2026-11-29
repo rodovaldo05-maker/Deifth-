@@ -19,7 +19,18 @@ export function buildEnvMap(renderer, mode = 'night') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide }));
     m.position.set(x, y, z); m.lookAt(0, y * 0.3, 0); scene.add(m);
   };
-  if (mode === 'studio') {
+  if (mode === 'showroom') {
+    // estúdio escuro: tiras longas nas laterais (linhas de reflexo na lataria), teto apagado
+    sky.material.uniforms.top.value.set(0x05070b); sky.material.uniforms.mid.value.set(0x0d121b); sky.material.uniforms.bot.value.set(0x07090d);
+    const strip = (c, i, w, h, x, y, z, rx = 0) => { add(c, i, w, h, x, y, z); const m = scene.children[scene.children.length - 1]; if (rx) m.rotation.x = rx; };
+    strip(0xffffff, 2.4, 36, 1.4, 0, 7, -24);
+    strip(0xffffff, 2.4, 36, 1.4, 0, 7, 24);
+    strip(0xeaf2ff, 1.6, 1.4, 30, 26, 6, 0);
+    strip(0xfff1e2, 1.3, 1.4, 30, -26, 6, 0);
+    strip(0x9fb8ff, 0.35, 40, 10, 0, 26, 0, Math.PI / 2); // teto bem fraco: só um gradiente no capô/teto
+    strip(0x39d8ff, 0.8, 60, 0.5, 0, 0.6, 30);
+    strip(0x39d8ff, 0.8, 60, 0.5, 0, 0.6, -30);
+  } else if (mode === 'studio') {
     add(0xffffff, 3.2, 30, 3, 0, 22, 0); // softbox superior
     scene.children[scene.children.length - 1].rotation.x = Math.PI / 2;
     add(0xffffff, 1.8, 14, 6, 0, 6, -28);
