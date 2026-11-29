@@ -99,6 +99,16 @@ export const SEDAN = {
   cabin: { rwBase: 0.92, roofRear: 1.4, wsTop: 3.0, wsBase: 3.55, bPillar: 2.18, rearQuarterGlass: false, pillar: 'black' },
   doors: [[1.38, 2.15], [2.2, 3.22]], hoodRear: 3.6, trunkFront: 0.95, mirrors: { z: 3.35, y: 1.0 },
 };
+// hatch moderno de 5 portas (Vértice, Metro RS, Frost Rally): capô mais longo, para-brisa inclinado, teto arqueado
+export const HATCH5 = {
+  L: 4.02, H: 1.46, W: 1.73, c: 0.15,
+  profile: [[0, 0.98, 0.94, 0.36, 0.8, 0.66], [0.06, 1.1, 1.0, 0.3, 0.85, 0.7], [0.3, 1.27, 1.03, 0.28, 0.865, 0.66], [0.75, 1.42, 1.02, 0.27, 0.865, 0.62],
+    [1.3, 1.46, 1.0, 0.27, 0.865, 0.62], [2.0, 1.44, 0.97, 0.27, 0.865, 0.64], [2.85, 1.0, 0.92, 0.28, 0.86, 0.8], [3.55, 0.9, 0.86, 0.3, 0.845, 0.8],
+    [3.88, 0.8, 0.76, 0.33, 0.79, 0.73], [4.02, 0.68, 0.65, 0.37, 0.72, 0.66]],
+  cabin: { rwBase: 0.22, roofRear: 0.8, wsTop: 2.05, wsBase: 2.85, bPillar: 1.6, rearQuarterGlass: false, pillar: 'black' },
+  doors: [[1.05, 1.6], [1.64, 2.75]], hoodRear: 2.88, trunkFront: 0, mirrors: { z: 2.62, y: 0.98 },
+  lights: { head: { y: 0.74, x: 0.6, w: 0.36, h: 0.12 }, tail: { y: 1.02, x: 0.62, w: 0.28, h: 0.14 }, grille: { y: 0.55, w: 0.7, h: 0.13 } },
+};
 export const SUV = {
   L: 4.9, H: 1.75, W: 2.0, c: 0.22,
   profile: [[0, 1.25, 1.12, 0.42, 0.92, 0.84], [0.1, 1.45, 1.15, 0.38, 0.97, 0.86], [0.3, 1.68, 1.15, 0.36, 0.98, 0.84], [0.7, 1.74, 1.15, 0.35, 0.98, 0.8], [2.7, 1.75, 1.14, 0.35, 0.98, 0.8], [3.25, 1.62, 1.13, 0.36, 0.98, 0.84], [3.7, 1.2, 1.12, 0.37, 0.98, 0.92], [4.5, 1.12, 1.06, 0.38, 0.97, 0.92], [4.8, 1.02, 0.96, 0.42, 0.92, 0.86], [4.9, 0.9, 0.86, 0.46, 0.86, 0.8]],
@@ -212,7 +222,9 @@ export function buildCar(s, templates) {
   const [fF, fR] = s.freq || c.f;
   const tire = s.tire || c.tire;
   const look = LOOK[s.brand] || LOOK.atlas, pal = PAL[s.brand] || ['#c5ccd3', '#333'];
-  const tplCar = c.tpl === 'SEDAN' ? SEDAN : c.tpl === 'SUV' ? SUV : templates[c.tpl] ? tplFrom(templates[c.tpl]) : SEDAN;
+  const sedanByManual = /sedã/i.test(man?.concept || '') && s.cat === 'hatch';
+  const tplName = sedanByManual ? 'SEDAN' : s.cat === 'hatch' || (s.cat === 'rally' && feat?.doors === 4) ? 'HATCH5' : c.tpl;
+  const tplCar = tplName === 'HATCH5' ? HATCH5 : tplName === 'SEDAN' ? SEDAN : tplName === 'SUV' ? SUV : templates[tplName] ? tplFrom(templates[tplName]) : SEDAN;
   const sc = scaleTemplate(tplCar, dims);
   const ky = sc.ky, kw = sc.kw;
   const tl = tplCar.lights || { head: { y: 0.66, x: 0.62, w: 0.4, h: 0.13 }, tail: { y: 0.82, x: 0.62, w: 0.36, h: 0.12 }, grille: { y: 0.55, w: 0.7, h: 0.14 } };
@@ -259,7 +271,7 @@ export function buildCar(s, templates) {
       style: s.cat, livery: 'brand', liveryStyle: look.style,
       profile: sc.profile, cabin: sc.cabin,
       shoulder: tplCar.shoulder ?? 0.04, tumble: 1, flare: s.cat === 'super' || s.cat === 'track' || s.cat === 'muscle' ? 0.03 : 0.012, archGap: s.cat === 'offroad' ? 0.07 : 0.045, boxy: s.cat === 'offroad' || s.cat === 'muscle' ? 0.9 : tplCar.boxy ?? 0.7,
-      doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront, template: c.tpl, kit: 'pecas', accessories: feat?.accessories || [], manual: man ? man.n : undefined,
+      doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront, template: tplName, kit: 'pecas', accessories: feat?.accessories || [], manual: man ? man.n : undefined,
       paint: s.paint || pal[0], finish: s.finish || (s.cv > 600 ? 'metallic' : 'pearl'), accent: '#14161a', stripeHex: pal[1],
       lights: {
         head: { kind: look.head, y: headY, x: +((tl.head?.x ?? 0.6) * kw).toFixed(3), w: +((tl.head?.w ?? 0.4) * kw).toFixed(3), h: tl.head?.h ?? 0.13 },

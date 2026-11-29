@@ -162,14 +162,31 @@ export function buildCelesteKit(ctx) {
 // ======================================================================= PINTURAS ORIGINAIS
 // asa lateral desenhada (penas afiladas) apontando para trás; Underworld com asa demoníaca e estrela
 function sideWing(g, U, V, side, z0, len, k0, col, demon, K3) {
-  g.save(); g.shadowColor = col; g.shadowBlur = 10; g.fillStyle = col;
-  for (let i = 0; i < 6; i++) {
-    const zz = z0 - i * len * 0.08, k = k0 + i * 0.55, l = len * (1 - i * 0.11);
-    g.beginPath(); g.moveTo(U(zz), V(k, side));
-    if (demon) { g.lineTo(U(zz - l * 0.55), V(k + 1.6, side)); g.lineTo(U(zz - l * 0.7), V(k + 0.6, side)); g.lineTo(U(zz - l), V(k + 1.9, side)); g.lineTo(U(zz - l * 0.5), V(k + 0.2, side)); }
-    else { g.quadraticCurveTo(U(zz - l * 0.5), V(k + 1.3, side), U(zz - l), V(k + 2.2, side)); g.quadraticCurveTo(U(zz - l * 0.55), V(k + 0.4, side), U(zz - 0.05), V(k - 0.35, side)); }
+  // asa em leque: raiz perto da porta dianteira; penas curvas e afiladas abrem para trás e para cima
+  const root = [U(z0), V(k0, side)];
+  const N = demon ? 7 : 9;
+  g.save(); g.shadowColor = col; g.shadowBlur = 12;
+  for (let i = 0; i < N; i++) {
+    const a = i / (N - 1);                                   // 0 = pena de baixo (longa), 1 = de cima
+    const l = len * (1 - a * 0.45);
+    const tipZ = z0 - l, tipK = k0 + 0.8 + a * 4.2;           // ponta
+    const tip = [U(tipZ), V(tipK, side)];
+    const ctrl = [U(z0 - l * 0.55), V(k0 + 0.2 + a * 2.6 - (demon ? 0.6 : 0), side)];
+    const w = (demon ? 0.5 : 0.36) * (1 - a * 0.3);           // largura da pena (em unidades de k)
+    const back = [U(z0 - l * 0.45), V(k0 + 0.2 + a * 2.6 + w * 2.2, side)];
+    const grad = g.createLinearGradient(root[0], root[1], tip[0], tip[1]);
+    grad.addColorStop(0, col); grad.addColorStop(1, demon ? '#ffffff' : '#fff6d8');
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(root[0], root[1]);
+    g.quadraticCurveTo(ctrl[0], ctrl[1], tip[0], tip[1]);
+    if (demon) { const notch = [U(z0 - l * 0.8), V(tipK - 0.5, side)]; g.lineTo(notch[0], notch[1]); }
+    g.quadraticCurveTo(back[0], back[1], root[0] - (U(0.04) - U(0)), V(k0 + w * 3, side));
     g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.stroke();
   }
+  // braço da asa (osso superior) em arco
+  g.strokeStyle = col; g.lineWidth = 9; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(root[0], root[1]); g.quadraticCurveTo(U(z0 - len * 0.25), V(k0 + 5.2, side), U(z0 - len * 0.58), V(k0 + 5.1, side)); g.stroke();
   g.restore();
 }
 export function drawCelesteLivery(g, car, paint, U, V, h) {
@@ -183,7 +200,7 @@ export function drawCelesteLivery(g, car, paint, U, V, h) {
     poly([[U(L - 0.2), V(1.0, side)], [U(L - 0.9), V(1.0, side)], [U(L - 1.4), V(2.6, side)], [U(L - 0.5), V(2.0, side)]]); g.fill();
     poly([[U(1.2), V(0.9, side)], [U(0.2), V(1.2, side)], [U(0.25), V(3.2, side)], [U(0.9), V(2.0, side)]]); g.fill();
     g.globalAlpha = 1;
-    sideWing(g, U, V, side, L * 0.62, L * 0.42, 2.8, lv === 'underworld' ? second : trim, lv === 'underworld', K3);
+    sideWing(g, U, V, side, L * 0.64, L * 0.4, 1.6, lv === 'underworld' ? second : trim, lv === 'underworld', K3);
     if (lv === 'underworld') { // estrela de quatro pontas no centro da asa
       const cx = U(L * 0.45), cy = V(4.3, side), r = 34; g.fillStyle = '#ffffff'; g.beginPath();
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.28 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fill();

@@ -71,6 +71,7 @@ export class HUD {
     const segs = Math.round(v.nitro * 10);
     this.nitroBars.forEach((b, i) => b.classList.toggle('on', i < segs));
     $('h-nitro').classList.toggle('active', v.nitroActive);
+    $('h-nitro').classList.toggle('dual', !!v.rt.nitro.dual); // nitro duplo CELESTE: reserva única mostrada em dois cilindros
     // drift
     const dr = session.drift;
     const show = dr.active || dr.chain > 0 || mode === 'drift';

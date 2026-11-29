@@ -333,7 +333,7 @@ export function buildRuntime(car, cfg) {
     brakes: { maxTorque: car.brakes.maxTorque * bL.torque, bias: tune.brakeBias / 100, handbrake: car.brakes.handbrake, thermalMass: car.brakes.thermalMass * bL.thermal, fadeTemp: car.brakes.fadeTemp + bL.fade, cooling: car.brakes.cooling },
     steer: { ...car.steer, maxAngle: tune.steerMax * DEG, ackermann: tune.ackermann / 100, caster: tune.caster * DEG },
     aero,
-    nitro: { power: car.nitro.power * nL.pow * (1 + (eL.torque - 1) * 0.5), duration: car.nitro.duration * nL.dur },
+    nitro: { power: car.nitro.power * nL.pow * (1 + (eL.torque - 1) * 0.5), duration: car.nitro.duration * nL.dur, ramp: car.nitro.ramp || 0, dual: !!car.nitro.dual },
     speedLimit: car.speedLimit || 0,
     tcs: car.electronics?.tcs || null,
     celeste: car.celeste || null,

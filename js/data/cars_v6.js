@@ -41,7 +41,7 @@ function celeste(o, T) {
     // Celestial Wings: recolhe em reta, eleva em curva, frenagem e drift
     aero: { Cd: o.cd, A: o.A, ClAf: 0.28, ClAr: 0.46, groundEffect: 0.45,
       active: true, curveRaise: true, wingBase: 2, wingHigh: 12, wingLow: 0, wingBrake: 44, wingRate: 45, activeSpeed: 40, wingClPerDeg: 0.03, wingCdPerDeg: 0.008, drs: true },
-    nitro: { power: Math.round(o.cv * CV * o.nitro[0]), duration: o.nitro[1], dual: true },
+    nitro: { power: Math.round(o.cv * CV * o.nitro[0]), duration: o.nitro[1], ramp: o.nitro[2] || 0, dual: true },
     model: {
       profile: sc.profile, cabin: sc.cabin, doors: sc.doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront, mirrors: sc.mirrors, template: 'desordem_cacador',
       style: 'celeste', kit: 'celeste', livery: o.kind === 'golden' ? 'golden_sky' : o.kind === 'black' ? 'black_sky' : 'underworld',
@@ -70,7 +70,7 @@ export function buildV6(baseCars) {
       blurb: 'CELESTE Golden Sky: V12 6.8 biturbo de 2250 cv e 3900 N·m, tração padrão traseira (selecionável FWD/RWD/AWD), Golden Ascension (proteção e potência crescem com a velocidade), Celestial Wings e nitro duplo. Domina drift e resistência em velocidade; arrancada limitada em RWD e proteção baixa em baixa velocidade.',
       redline: 9500, final: 3.7, curve: [[900, 400], [1000, 450], [2000, 1200], [3000, 2600], [4000, 3900], [5000, 3160], [6000, 2630], [7500, 2100], [9500, 1500], [9700, 1400]],
       tF: [295, 30, 20], tR: [345, 30, 21], dims: { length: 4.8, width: 2.08, height: 1.16, wheelbase: 2.8, trackF: 1.72, trackR: 1.74, ohF: 1.0, clearance: 0.11 }, stroke: 0.11, freq: 2.3,
-      cd: 0.46, A: 2.15, steer: 48, lock: 0.5, vector: 1.2, driftControl: 1.2, boostCap: 0.2, armor: 0.75, nitro: [0.2, 12], grit: 0.6,
+      cd: 0.46, A: 2.15, steer: 48, lock: 0.5, vector: 1.2, driftControl: 1.2, boostCap: 0.2, armor: 0.75, nitro: [0.2, 12, 1], grit: 0.6,
       paint: '#eef0f2', finish: 'matte', accent: '#1a1a1c', trim: '#e3b341', glow: 0xffc64a, headColor: 0xffd27a, rim: '#c9962c', rimGlow: '#ffc64a', caliper: '#e3b341', led: '#ffc64a',
     }, T),
     celeste({

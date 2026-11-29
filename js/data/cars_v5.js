@@ -37,7 +37,7 @@ export function buildV5(baseCars) {
       electronics: { tcs: { slip: 0.08, gain: 10, recover: 10 } }, // Abyss Torque Guard: limitação de torque por aderência na saída
       armor: 0.85, // resistência abaixo do Apocalipse e acima do Caçador (dano acumula a 85 %)
       dims, mass: 1950, weightFront: 0.44, cgHeight: 0.43,
-      wheelF: { R: tireR(305, 30, 21), width: 0.305 }, wheelR: { R: tireR(385, 25, 22), width: 0.385 }, tire: 'semislick', // 305/30 R21 e 385/25 R22
+      wheelF: { R: tireR(305, 30, 21), width: 0.305 }, wheelR: { R: tireR(385, 25, 22), width: 0.385 }, tire: 'slick', // slick de pista: paridade X com tração traseira // 305/30 R21 e 385/25 R22
       engine: {
         layout: 'Abyss Void V16 16.0 quadriturbo', cyl: 16, idle: 900, redline: 8500, limiter: 8700, inertia: 0.32, friction: 120,
         torque: baseTorque([[900, 560], [1000, 600], [2000, 1100], [3500, 2100], [4500, 2400], [5500, 2400], [6500, 2160], [7500, 1870], [8500, 1550], [8700, 1450]], turbo),

@@ -35,11 +35,12 @@ export const BALANCE_V6 = {
   corvara_taurion: { cv: 640, nm: 600, note: 'V2: 640 cv / 600 N·m' },
   aurex_tempesta: { cv: 1500, nm: 1600, mass: 1990, note: 'V2: 1500 cv / 1600 N·m, 1990 kg, 420 km/h' },
   tempest_trovoada: {
-    cv: 1850, nm: 1650, price: 9800000, classTarget: 'X', top: 450, layout: 'Thunder Sovereign V12 8.0 biturbo',
+    cv: 1850, nm: 1650, tire: 'slick', price: 9800000, classTarget: 'X', top: 450, layout: 'Thunder Sovereign V12 8.0 biturbo',
     turbo: { maxBoost: 1.0, gain: 0.5, spoolStart: 1800, spoolFull: 4600, lagRate: 4 }, speedLimit: 0, final: 3.35, cd: 0.36,
     blurb: 'Cupê de capô longo e cabine recuada, seis faróis redondos e V12 8.0 biturbo de 1850 cv. Relâmpagos rápidos, tração traseira brutal; o mais rápido em velocidade sustentada da TEMPEST.',
     note: 'V3: V12 8.0 biturbo, 1850 cv / 1650 N·m, 1550 kg, RWD, 450 km/h, classe X, R$ 9,8 mi',
   },
+  desordem_cacador: { cv: 1250, nm: 1380, tire: 'slick', note: 'V3 (ficha mantida); pneu slick de pista pela paridade S+ (tração traseira), pior na chuva' },
   tempest_estrondo: { cv: 1250, nm: 1850, price: 2800000, classTarget: 'S', top: 355, speedLimit: 0, final: null, cd: null, note: 'V3: 1250 cv / 1850 N·m, 2450 kg, AWD, 355 km/h, classe S, R$ 2,8 mi' },
   tempest_exorcista: { cv: 1200, nm: 1400, mass: 1750, price: 3500000, classTarget: 'S+', top: 390, speedLimit: 0, final: null, cd: null, note: 'V3: 1200 cv / 1400 N·m, 1750 kg, AWD adaptativa, 390 km/h, classe S+, R$ 3,5 mi' },
 };
@@ -59,6 +60,7 @@ export function applyBalanceV6(cars, cal = {}) {
     if (b.layout) e.layout = b.layout;
     if (b.cyl) e.cyl = b.cyl;
     if (b.mass) car.mass = b.mass;
+    if (b.tire) car.tire = b.tire; // paridade: composto de pista nos especiais de tração traseira (contrapartida: chuva)
     if (b.price) car.price = b.price;
     if (b.classTarget) car.classTarget = b.classTarget;
     if (b.blurb) car.blurb = b.blurb;

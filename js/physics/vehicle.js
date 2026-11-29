@@ -389,6 +389,7 @@ export class Vehicle {
     if (nitroOn !== this.nitroActive) this.events.push({ type: nitroOn ? 'nitroOn' : 'nitroOff' });
     this.nitroActive = nitroOn;
     if (nitroOn) this.nitro = Math.max(0, this.nitro - dt / rt.nitro.duration);
+    this.nitroRamp = nitroOn ? Math.min(1, (this.nitroRamp || 0) + (rt.nitro.ramp ? dt / rt.nitro.ramp : 1)) : 0; // rampa de entrada (Golden Sky: 1 s)
 
     // TCS
     let maxSlip = 0;
@@ -466,7 +467,7 @@ export class Vehicle {
     for (let s = 0; s < SUBSTEPS; s++) {
       // motor livre
       let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK * (this.cel && thrEff > 0.05 ? 1 + this.cel.boost : 1);
-      if (nitroOn) Te += rt.nitro.power / Math.max(eng.omega, 250) * this.tcsFactor;
+      if (nitroOn) Te += rt.nitro.power * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(eng.omega, 250) * this.tcsFactor;
       engTorqueAcc += Te;
       eng.omega += Te * h / e.inertia;
       eng.omega = Math.max(eng.omega, e.electric ? 0 : idleW * 0.6);
