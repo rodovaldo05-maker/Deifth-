@@ -183,6 +183,21 @@ export class HUD {
     el.classList.toggle('hot', st.heat > 0.7);
     // controle de drift eletrônico (Storm Balance TEMPEST / Hunter Traction): acende enquanto segura o ângulo
     const dc = $('h-dc'); if (dc) { const on = !!v.driftCtl; if (dc.hidden === on) dc.hidden = !on; }
+    // CELESTE: tração atual (transição), posição da asa, reserva do Lamento e bônus ativo
+    const te = $('h-tech');
+    if (te) {
+      if (!v.cel) { if (!te.hidden) te.hidden = true; }
+      else {
+        const c = v.cel, kind = v.rt.celeste.kind;
+        let t = `TRAÇÃO ${v.driveSel}${Math.abs(v.split - (v.driveSel === 'FWD' ? 1 : v.driveSel === 'RWD' ? 0 : v.rt.celeste.awdFront)) > 0.02 ? '…' : ''} · ASA ${Math.round(v.wingAngle || 0)}°`;
+        if (kind === 'golden') t += ` · PROTEÇÃO ${Math.round(c.prot * 100)}%`;
+        if (kind === 'underworld') t += c.discharge > 0 ? ` · LAMENTO ${c.discharge.toFixed(1)} s` : ` · LAMENTO ${((20000 - c.dist) / 1000).toFixed(1)} km`;
+        if (kind === 'black') t += c.cleaveCd > 0 ? ` · CLEAVER ${Math.ceil(c.cleaveCd)} s` : ' · CLEAVER PRONTO';
+        if (c.boost > 0) t += ` · +${Math.round(c.boost * 100)}%`;
+        if (te.hidden) te.hidden = false;
+        if (this._techTxt !== t) { this._techTxt = t; te.textContent = t; }
+      }
+    }
   }
 }
 

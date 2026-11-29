@@ -58,6 +58,12 @@ export const BRANDS = [
     concept: 'Cristal facetado laranja em forma de chama (emblema único da marca)', decal: 'assets/brands/minogon/flames_side.webp',
     decals: { minotauro: 'assets/brands/minogon/minotaur_side.webp', dragao: 'assets/brands/minogon/dragon_side.webp', brasa: 'assets/brands/minogon/flames_side.webp' },
   },
+  {
+    proposed: ['Golden Sky', 'Black Sky', 'Underworld'],
+    id: 'celeste', image: 'assets/brands/celeste/symbol.webp', displayName: 'CELESTE', segment: 'Hipercarros celestiais — drift, aerodinâmica e explosão', personality: 'Céu, asas e inferno',
+    colors: { primary: '#E3B341', secondary: '#E8ECF2', dark: '#0B0B0D', wine: '#5A0F1C', silver: '#C9D0D8' },
+    concept: 'Asas abertas com estrela de quatro pontas dourada ao centro (desenho original)',
+  },
   // ---- fabricantes do guia ainda sem modelos no catálogo (símbolos oficiais enviados pelo autor) ----
   { id: 'navor', image: 'assets/brands/navor/symbol.webp', displayName: 'Navor', segment: 'Sedãs esportivos japoneses', personality: 'Tração e precisão', colors: { primary: '#1E5BFF', secondary: '#9AA3AD' }, concept: 'Três chevrons interligados assimetricamente', proposed: ['Raiden 6T', 'Riku AWD', 'Nami RS'] },
   { id: 'rotek', image: 'assets/brands/rotek/symbol.webp', displayName: 'Rotek', segment: 'Esportivos de motor rotativo', personality: 'Alta rotação', colors: { primary: '#7B3FD1', secondary: '#C9D0D8' }, concept: 'Triângulo vazado de lados côncavos com corte lateral', proposed: ['Vortex R2', 'Vortex R3'] },

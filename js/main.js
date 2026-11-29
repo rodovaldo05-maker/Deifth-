@@ -438,6 +438,7 @@ class App {
     this.post.setScene(this.raceScene, this.camera);
     this.hud.setTrack(this.track); this.hud.show(true);
     this.audio.startCar(o.car, this.session.player.v.rt); // perfil sonoro segue o runtime (turbo só soa se instalado)
+    { const db = document.querySelector('#touch [data-act="drive"]'); if (db) db.hidden = !this.session.player.v.cel; } // botão TRAÇÃO só nos CELESTE
     const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
     $('#touch').classList.toggle('hidden', !touch);
     document.body.classList.add('in-race');
@@ -655,6 +656,7 @@ class App {
     const running = !this.paused && this.screen !== 'results';
     if (running && inp.pressed('nitro')) inp.state.nitroPress = true;
     if (running && inp.pressed('mode')) inp.state.modePress = true;
+    if (running && inp.pressed('drive')) inp.state.drivePress = true;
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
     const nb = document.querySelector('#touch [data-act="nitro"]');
     if (nb) nb.classList.toggle('latched', !!S.nitroLatch);

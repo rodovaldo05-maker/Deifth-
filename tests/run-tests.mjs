@@ -15,6 +15,8 @@ import { BRANDS } from '../js/data/brands.js';
 import { createHash } from 'node:crypto';
 import { audioProfileFor } from '../js/data/audioProfiles.js';
 import { readFileSync } from 'node:fs';
+import { requestDrive, onCarContact, LAMENTO_M } from '../js/physics/celeste.js';
+import { MANUAL } from '../js/data/modelManual.js';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '—', e.message); } };
@@ -103,7 +105,7 @@ t('TEMPEST: potência, torque e velocidade final dentro de ±6% da tabela do gui
 t('Estrondo é o mais pesado entre os cupês/hipercarros (o SUV Minotauro, 3480 kg, fica de fora)', () => {
   const rt = (id) => buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id]));
   const e = rt('tempest_estrondo');
-  for (const c of CARS) if (c.id !== 'tempest_estrondo' && c.id !== 'minogon_minotauro' && !c.generated) { const r = rt(c.id); ok(e.mass > r.mass && e.inertia.y > r.inertia.y, c.id); }
+  for (const c of CARS) if (c.id !== 'tempest_estrondo' && c.id !== 'minogon_minotauro' && !c.generated && !c.v6) { const r = rt(c.id); ok(e.mass > r.mass && e.inertia.y > r.inertia.y, c.id); }
 });
 t('determinismo: mesma entrada, mesmo resultado', () => near(measure(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).t0_100, M.kaze_sora.t0_100, 1e-9));
 
@@ -208,8 +210,8 @@ function modeRun(id, on, v0 = 80, secs = 3, enabled = true, gear = 0) {
   while (t < secs) { v.step(DTm); t += DTm; drag += v.aero.drag / (v.speed * v.speed); down += (v.aero.downF + v.aero.downR) / Math.max(1, v.speed * v.speed); n++; }
   return { acc: (v.speed - s0) / secs, v, cd: drag / n, cl: down / n };
 }
-t('20 fabricantes (18 do guia + DESORDEM + MINOGON) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
-  ok(BRANDS.length === 20);
+t('21 fabricantes (18 do guia + DESORDEM + MINOGON + CELESTE) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
+  ok(BRANDS.length === 21);
   for (const b of BRANDS) { const d = BRAND_DNA[b.id]; ok(d && d.tech && d.mode && d.division && d.weakness, b.id); ok(TECHNOLOGIES[d.mode], d.mode); ok(/^[a-z_]+$/.test(d.mode), d.mode); }
   for (const c of CARS) ok(VEHICLE_DNA[c.id], c.id);
 });
@@ -218,7 +220,7 @@ for (const car of CARS) {
     const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && (!m.unavailable || VEHICLE_DNA[car.id].modeExempt), m.unavailable); // exceções documentadas na ficha do carro
     // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
     // fichas exclusivas DESORDEM e TEMPEST: até 15 s / 45 s / +30 %, sempre com limite de torque e reserva de nitro
-    const des = car.brand === 'desordem' || car.brand === 'tempest' || car.brand === 'minogon';
+    const des = ['desordem', 'tempest', 'minogon', 'celeste'].includes(car.brand);
     ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 60 : 35), 'faixas do guia'); // V5: Desintegração 55 s, Brasa 60 s
     if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.3 : 0.12), 'torque');
     if (des) ok(m.fx.cap > 0 && m.fx.tq <= m.fx.cap + 1e-9 && m.nitroMin > 0 && m.nitroCost > 0, 'limite de torque e reserva de nitro');
@@ -356,6 +358,59 @@ t('áudio: assinaturas — TEMPEST trovão (seco/longo/relâmpago), DESORDEM lob
 t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
   const s = migrate({ version: 4, settings: { keys: { throttle: ['KeyW'] } }, owned: { atlas_mille: {} }, selected: 'atlas_mille' });
   ok(s.version === SAVE_VERSION && s.settings.brandModes === true && s.settings.keys.mode[0] === 'KeyM');
+});
+
+// ---------------------------------------------------------------- V5 / V6 / manual modular
+const mkV = (id) => { const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
+t('catálogo: 56 carros, 21 fabricantes, IDs únicos; V5 (4) e CELESTE (3) presentes', () => {
+  ok(CARS.length === 56, CARS.length); ok(new Set(CARS.map((c) => c.id)).size === 56);
+  for (const id of ['desordem_desintegracao', 'minogon_minotauro', 'minogon_dragao', 'minogon_brasa', 'celeste_golden_sky', 'celeste_black_sky', 'celeste_underworld']) ok(CAR_BY_ID[id], id);
+  ok(CAR_BY_ID.grandal_brasa && CAR_BY_ID.minogon_brasa && CAR_BY_ID.grandal_brasa.brand === 'grandal'); // Grandal Brasa V8 ≠ MINOGON Brasa
+});
+t('V5/V6: potência e torque de pico das fichas (±2 %) pela curva com pressão em regime', () => {
+  const spec = { desordem_desintegracao: [2000, 2400], minogon_minotauro: [1950, 3100], minogon_dragao: [1920, 2780], minogon_brasa: [2150, 3650], celeste_golden_sky: [2250, 3900], celeste_black_sky: [2320, 3950], celeste_underworld: [2380, 4000] };
+  for (const [id, [cv, nm]] of Object.entries(spec)) { const st = buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id])).stats; near(st.peakPower / 735.49875, cv, cv * 0.02, id + ' cv'); near(st.peakTorque, nm, nm * 0.01, id + ' Nm'); }
+});
+t('CELESTE: tração selecionável interpolada (0,8 s) com intervalo mínimo de 1,5 s', () => {
+  const v = mkV('celeste_golden_sky'); ok(v.driveSel === 'RWD' && v.split === 0);
+  ok(requestDrive(v, 'FWD')); for (let i = 0; i < 48; i++) v.step(1 / 120); ok(v.split > 0.4 && v.split < 0.6, v.split);
+  ok(!requestDrive(v, 'AWD'), 'troca repetida antes de 1,5 s'); for (let i = 0; i < 60; i++) v.step(1 / 120); near(v.split, 1, 1e-6);
+});
+t('CELESTE Golden Ascension: proteção pela velocidade (≤ 40 %, 50 % com Overdrive) e bônus ≤ teto 20 %', () => {
+  const v = mkV('celeste_golden_sky'); v.input.throttle = 1; let t0 = 0; while (v.speed * 3.6 < 250 && t0 < 40) { v.step(1 / 120); t0 += 1 / 120; } for (let i = 0; i < 120; i++) v.step(1 / 120);
+  ok(v.cel.prot > 0.15 && v.cel.prot <= 0.4, v.cel.prot); ok(v.cel.boost <= 0.2 + 1e-9);
+});
+t('CELESTE Lamento das Almas: a cada 20 000 m uma descarga de 5 s (+35 %), excedente preservado, sem nitro', () => {
+  const v = mkV('celeste_underworld'); v.cel.dist = LAMENTO_M - 20; v.input.throttle = 1; let n = 0;
+  for (let i = 0; i < 900; i++) { v.step(1 / 120); if (v.events.some((e) => e.type === 'lamento')) n++; }
+  ok(n === 1, n); ok(v.cel.dist > 0 && v.cel.dist < 400, v.cel.dist); // excedente + distância percorrida depois
+});
+t('CELESTE contatos: Rejeição (cooldown 5 s, repulsão limitada) e Wind Cleaver (altura ≤ 1,5 m, cooldown 8 s)', () => {
+  const A = mkV("celeste_underworld"), B = mkV("aurex_tempesta"); A.vel.set(0, 0, 30); B.vel.set(0, 0, 0);
+  onCarContact(A, B, 20000, 0, 1, 20); ok(A.cel.rejectCd === 5 && A.cel.reject === 2 && Math.abs(B.vel.z) <= 3.5 + 1e-9);
+  const z = A.vel.z; onCarContact(A, B, 20000, 0, 1, 20); ok(A.vel.z === z, 'sem segunda Rejeição no cooldown');
+  const C = mkV('celeste_black_sky'), D = mkV('minogon_minotauro'); C.vel.set(0, 0, 45); C.speed = 45;
+  onCarContact(C, D, 15000, 0, 1, 20); const h = D.vel.y ** 2 / (2 * 9.81); ok(h > 0 && h <= 1.5, h); ok(C.cel.cleaveCd === 8);
+  const E = mkV('celeste_black_sky'), F = mkV('kaze_sora'); E.vel.set(0, 0, 20); E.speed = 20; onCarContact(E, F, 15000, 0, 1, 20); ok(F.vel.y === 0 || F.vel.y < 0.5, 'abaixo de 120 km/h não ergue');
+});
+t('áudio V5/V6: Fire Engine MINOGON (pesado/rápido/intenso), lobo no V16 Desintegração, assinaturas CELESTE', () => {
+  const sig = (id) => audioProfileFor(CAR_BY_ID[id], null);
+  ok(sig('minogon_minotauro').signature.timbre === 'heavy' && sig('minogon_dragao').signature.timbre === 'fast' && sig('minogon_brasa').signature.timbre === 'intense');
+  ok(sig('desordem_desintegracao').signature.type === 'wolf' && sig('desordem_desintegracao').arch === 'V16');
+  ok(sig('celeste_golden_sky').signature.type === 'celestial' && sig('celeste_black_sky').signature.type === 'wind' && sig('celeste_underworld').signature.type === 'spectral');
+});
+t('manual modular: 44 gabaritos; os 39 do catálogo usam as dimensões do manual e peças da biblioteca', () => {
+  ok(Object.keys(MANUAL).length === 44);
+  for (const c of CARS.filter((x) => x.generated)) { const m = MANUAL[c.id]; ok(m, c.id); near(c.dims.length, m.L, 1e-9, c.id); near(c.dims.wheelbase, m.wb, 1e-9); ok(Array.isArray(c.model.accessories)); }
+  ok(CAR_BY_ID.terravox_ridge.model.accessories.includes('roofRack') && CAR_BY_ID.terravox_canyon.model.accessories.includes('spareTire'));
+  ok(CAR_BY_ID.elytron_pulse.model.exhaust.length === 0 && CAR_BY_ID.corvara_taurion_v12.model.exhaust.length === 6);
+});
+t('estabilidade: sem deriva residual após soltar o volante a 120 km/h (TEMPEST e DESORDEM)', () => {
+  for (const id of ['tempest_trovoada', 'desordem_cacador', 'desordem_apocalipse']) {
+    const v = mkV(id); v.input.throttle = 1; while (v.speed * 3.6 < 120) v.step(1 / 120);
+    v.input.steer = 1; for (let i = 0; i < 180; i++) v.step(1 / 120); v.input.steer = 0; v.input.throttle = 0.3; for (let i = 0; i < 240; i++) v.step(1 / 120);
+    ok(Math.abs(v.beta) < 0.12, id + ' β=' + v.beta.toFixed(3));
+  }
 });
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

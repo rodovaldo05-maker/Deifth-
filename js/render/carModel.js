@@ -11,10 +11,11 @@ import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
 import { BRAND_DNA } from '../data/dna.js';
 import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemLivery, drawCacadorLivery, drawDesintegracaoLivery } from './kits/desordem.js';
 import { buildCommonKit } from './kits/common.js';
+import { buildCelesteKit, drawCelesteLivery } from './kits/celeste.js';
 import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
-const KITS = { pecas: buildCommonKit, desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
+const KITS = { pecas: buildCommonKit, celeste: buildCelesteKit, desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -248,6 +249,7 @@ function drawBrandLivery(g, car, paint, U, V) {
   const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
   if (m.livery === 'desordem') return drawDesordemLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'cacador') return drawCacadorLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'golden_sky' || m.livery === 'black_sky' || m.livery === 'underworld') return drawCelesteLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'desintegracao') return drawDesintegracaoLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'minotauro' || m.livery === 'dragao' || m.livery === 'brasa') return drawMinogonLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'brand') return drawCatalogLivery(g, car, paint, U, V, poly);

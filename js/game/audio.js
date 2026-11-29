@@ -192,6 +192,7 @@ export class AudioEngine {
   }
 
   stopCar() {
+    if (this.player?.sigL) { const S = this.player.sigL; try { S.n.stop(); } catch (e) { /* */ } S.osc.forEach((q) => { try { q.o.stop(); } catch (e) { /* */ } }); S.g.disconnect(); this.player.sigL = null; }
     if (this.player) {
       const P = this.player.P;
       if (P.signature?.type === 'thunder') this.thunder(0.25, 0.8, P.signature.timbre); // último pulso
@@ -241,6 +242,7 @@ export class AudioEngine {
     // assinaturas contínuas
     const sig = P.signature;
     if (sig?.type === 'thunder') this.thunderEngine(v, sig.timbre, x, load, od, sp);
+    if (sig && ['fire', 'celestial', 'wind', 'spectral'].includes(sig.type)) this.sigEngine(v, sig, x, load, od, sp);
     // eventos do veículo
     for (const ev of v.events) {
       if (ev.type === 'blowoff') this.burst(3200, 0.35 * ev.amount, 0.35, 'highpass');
@@ -259,7 +261,11 @@ export class AudioEngine {
         if (sig?.type === 'thunder') { this.thunder(0.6, sig.timbre === 'long' ? 3 : 1.4, sig.timbre); this.crack(0.35); }
         else if (v.rt.mode?.flames) this.roar(v.rt.mode.flames);
       }
-      else if (ev.type === 'nitroOn') { if (sig?.type === 'wolf') this.roar('nitro'); if (sig?.type === 'thunder') this.discharge(); }
+      else if (ev.type === 'nitroOn') { if (sig?.type === 'wolf') this.roar('nitro'); if (sig?.type === 'thunder') this.discharge(); if (sig?.type === 'fire') this.flameJet(sig.timbre, 0.9); }
+      else if (ev.type === 'lamento') this.souls(1.6, 0.4);                       // CELESTE Underworld: descarga (transiente único)
+      else if (ev.type === 'rejeicao' && this.ok('reject', 1)) { this.souls(0.5, 0.25); this.impact(9000); }
+      else if (ev.type === 'cleaver' && this.ok('cleave', 1)) this.windCut(0.45);
+      else if (ev.type === 'drive') this.click(0.2);
     }
     this.prev.nitro = v.nitroActive;
     // rival mais próximo com Doppler
@@ -303,6 +309,64 @@ export class AudioEngine {
     n.connect(f); f.connect(g); g.connect(this.bus.fx); n.start(t, Math.random()); n.stop(t + 0.85);
     for (let i = 0; i < 4; i++) setTimeout(() => this.crack(0.2), 120 + i * 110);
   }
+
+  // ---------- MINOGON (fogo) e CELESTE: camadas contínuas fundidas ao motor + transientes ----------
+  // fire: crepitação de brasas (estalos aleatórios pela carga/RPM) + sopro de chama (ruído filtrado); largada: uma explosão
+  //       quando o carro sai do estado "largada armada" (parado, acelerador cheio por ≥0,3 s) e de fato se move (histerese + cooldown)
+  // celestial: harmônicos agudos dourados acompanhando o RPM; wind: vento cortado (ruído com varredura pela velocidade);
+  // spectral: lamento grave e sopros espectrais em carga alta. Nada disso altera a física.
+  sigEngine(v, sig, x, load, od, sp) {
+    const ctx = this.ctx, t = ctx.currentTime, P = this.player;
+    if (!P.sigL) {
+      const n = this.noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = sig.type === 'wind' ? 0.8 : 1.4; g.gain.value = 0;
+      n.connect(f); f.connect(g); g.connect(this.bus.engine);
+      const osc = []; if (sig.type === 'celestial' || sig.type === 'spectral') for (let i = 0; i < 3; i++) { const o = ctx.createOscillator(); o.type = sig.type === 'spectral' ? 'sawtooth' : 'sine'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; o.connect(of); of.connect(og); og.connect(this.bus.engine); o.start(); osc.push({ o, og, of }); }
+      P.sigL = { n, f, g, osc, armed: 0, launchCd: 0, lastT: t };
+    }
+    const S = P.sigL, dt = Math.min(0.1, t - S.lastT); S.lastT = t;
+    if (sig.type === 'fire') {
+      const k = { heavy: [180, 0.6, 5], fast: [420, 0.9, 11], intense: [650, 1.0, 16] }[sig.timbre] || [400, 0.8, 10];
+      S.f.frequency.setTargetAtTime(k[0] + x * 1400, t, 0.08); S.g.gain.setTargetAtTime((0.02 + 0.07 * load * (0.4 + x)) * k[1] * (1 + od * 0.6), t, 0.08);
+      // crepitação: taxa cresce com carga e RPM (lenta no Minotauro, rápida no Dragão, intensa no Brasa)
+      if (Math.random() < dt * k[2] * (0.2 + load * x + od)) this.burst(1500 + Math.random() * 3000, 0.05 + Math.random() * 0.08 * k[1], 0.015 + Math.random() * 0.02, 'highpass');
+      // largada: arma parado com acelerador cheio; dispara uma vez ao mover-se; rearma só depois de parar de novo
+      S.launchCd = Math.max(0, S.launchCd - dt);
+      if (sp < 0.6 && load > 0.85) S.armed = Math.min(1, S.armed + dt); else if (sp < 0.6) S.armed = 0;
+      if (S.armed >= 0.3 && sp > 2 && S.launchCd <= 0) { this.launchBlast(sig.timbre); S.armed = 0; S.launchCd = 4; }
+    } else if (sig.type === 'celestial') {
+      const f0 = v.engine.rpm / 120 * 12;
+      S.osc.forEach((q, i) => { q.o.frequency.setTargetAtTime(f0 * (4 + i * 2), t, 0.05); q.of.frequency.setTargetAtTime(f0 * (4 + i * 2), t, 0.05); q.og.gain.setTargetAtTime((0.004 + 0.01 * x * load + 0.02 * (v.cel?.prot || 0) + 0.01 * od) / (i + 1), t, 0.1); });
+      S.f.frequency.setTargetAtTime(5000, t, 0.2); S.g.gain.setTargetAtTime(0.006 * x, t, 0.2);
+    } else if (sig.type === 'wind') {
+      S.f.frequency.setTargetAtTime(400 + sp * 40 + x * 1500, t, 0.08); S.g.gain.setTargetAtTime(clamp(sp / 90, 0, 1) * 0.06 + load * x * 0.03 + od * 0.03, t, 0.1);
+    } else if (sig.type === 'spectral') {
+      const f0 = 180 + x * 420;
+      S.osc.forEach((q, i) => { q.o.frequency.setTargetAtTime(f0 * (1 + i * 0.51) + Math.sin(t * (2 + i)) * 12, t, 0.08); q.of.frequency.setTargetAtTime(700 + i * 600 + x * 900, t, 0.1); q.og.gain.setTargetAtTime((load > 0.8 && x > 0.5 ? 0.008 : 0) + (v.cel?.discharge > 0 ? 0.03 : 0) + od * 0.01, t, 0.15); });
+      S.f.frequency.setTargetAtTime(260 + x * 500, t, 0.1); S.g.gain.setTargetAtTime(0.012 * load * x, t, 0.1);
+    }
+  }
+  launchBlast(timbre = 'fast') {
+    const [g, dur, lp] = { heavy: [0.9, 1.6, 420], fast: [0.8, 0.6, 900], intense: [1.0, 1.0, 1300] }[timbre] || [0.8, 0.8, 900];
+    this.burst(lp, g, dur, 'lowpass'); this.burst(lp * 3, g * 0.5, dur * 0.5, 'bandpass'); this.thump(g * 0.8);
+    this.flameJet(timbre, g * 0.7);
+  }
+  flameJet(timbre, amp) { // sopro/jato de chama: ruído com varredura ascendente
+    const ctx = this.ctx, t = ctx.currentTime, n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(timbre === 'heavy' ? 200 : 350, t); f.frequency.exponentialRampToValueAtTime(timbre === 'heavy' ? 1200 : 2600, t + 0.5);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * amp, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
+    n.connect(f); f.connect(g); g.connect(this.bus.fx); n.start(t, Math.random()); n.stop(t + 0.95);
+  }
+  souls(dur, amp) { // grito espectral sintetizado: dente-de-serra com formantes varrendo (Underworld)
+    const ctx = this.ctx, t = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(320 + i * 140, t); o.frequency.exponentialRampToValueAtTime(900 + i * 260, t + dur * 0.4); o.frequency.exponentialRampToValueAtTime(240 + i * 80, t + dur);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 8; f.frequency.setValueAtTime(900 + i * 700, t); f.frequency.linearRampToValueAtTime(2200 + i * 900, t + dur * 0.5);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp / (i + 1.5), t + 0.15); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      const rv = ctx.createGain(); rv.gain.value = 0.5;
+      o.connect(f); f.connect(g); g.connect(this.bus.fx); g.connect(rv); rv.connect(this.revIn); o.start(t + i * 0.05); o.stop(t + dur + 0.1);
+    }
+  }
+  windCut(amp) { const ctx = this.ctx, t = ctx.currentTime, n = ctx.createBufferSource(); n.buffer = this.noiseBuf; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(600, t + 0.5); const g = ctx.createGain(); g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.6); n.connect(f); f.connect(g); g.connect(this.bus.fx); n.start(t, Math.random()); n.stop(t + 0.65); }
 
   // ---------- DESORDEM: lobo ----------
   growl(gain, dur, dir = 0) { // dir: -1 descendente, 0 neutro

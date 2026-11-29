@@ -191,6 +191,14 @@ export function headlightCanvases(kind) {
       poly(ge, pts); ge.fillStyle = '#ccc'; ge.fill();
     }
     lensShine(g, W, H);
+  } else if (kind === 'celesteBlade') {
+    // CELESTE: lâmina estreita e afiada com sobrancelha de LED (cor pela luz do farol) e três refletores
+    const blade = [[6, 176], [140, 112], [W - 8, 46], [W - 40, 104], [300, 170], [110, 200]];
+    poly(g, blade); g.fillStyle = '#060607'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2a2a30'; g.stroke();
+    const led = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(18, 172); ctx.lineTo(142, 118); ctx.lineTo(W - 20, 54); ctx.stroke(); ctx.beginPath(); ctx.moveTo(150, 186); ctx.lineTo(300, 160); ctx.stroke(); };
+    led(g, '#fff2c8', 12); led(ge, '#ffffff', 14);
+    for (const [cx, cy] of [[250, 140], [330, 118], [405, 96]]) { const lg = g.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 22); lg.addColorStop(0, '#fff'); lg.addColorStop(1, '#3a3a40'); g.fillStyle = lg; g.beginPath(); g.ellipse(cx, cy, 24, 14, -0.35, 0, 7); g.fill(); ge.fillStyle = '#999'; ge.beginPath(); ge.ellipse(cx, cy, 18, 10, -0.35, 0, 7); ge.fill(); }
+    lensShine(g, W, H);
   } else if (kind === 'wolfEye') {
     // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
     const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
@@ -278,6 +286,12 @@ export function taillightCanvases(kind) {
     for (let x = 60; x < W - 40; x += 46) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 96, 4, 60); }
     g.fillStyle = '#ff8a1a'; g.beginPath(); g.moveTo(W - 60, 84); g.lineTo(W - 18, 78); g.lineTo(W - 24, 104); g.closePath(); g.fill();
     ge.fillStyle = '#fff'; ge.beginPath(); ge.moveTo(W - 60, 84); ge.lineTo(W - 18, 78); ge.lineTo(W - 24, 104); ge.closePath(); ge.fill();
+  } else if (kind === 'celesteTail') {
+    // CELESTE: lanterna em asa (traço afilado vermelho com penas segmentadas)
+    poly(g, [[0, 120], [W, 60], [W - 20, 150], [30, 190]]); g.fillStyle = '#120406'; g.fill();
+    const wing = (ctx, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(20, 150); ctx.quadraticCurveTo(250, 70, W - 14, 70); ctx.lineTo(W - 40, 104); ctx.quadraticCurveTo(250, 120, 40, 172); ctx.closePath(); ctx.fill(); };
+    wing(g, '#ff1a2a'); wing(ge, '#ffffff');
+    for (let x = 120; x < W - 60; x += 56) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, 70, 5, 90); }
   } else if (kind === 'wolfTail') {
     // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
     poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();

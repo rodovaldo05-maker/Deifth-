@@ -285,7 +285,7 @@ export function buildRuntime(car, cfg) {
       front, left, x: (left ? 1 : -1) * track / 2, /* +x = lado esquerdo */ z: front ? a : -b, mountY,
       R: wdef.R, width: wdef.width * widthF, Lmax, Lmin, travel: Lmax - Lmin, Lstatic: Lst, k, preload, cStatic,
       cBump: tune.bump * cc, cReb: tune.reb * cc, cBumpHS: tune.bump * cc * 0.5, cRebHS: tune.reb * cc * 0.5, knee: 0.12,
-      driven: car.drive === 'AWD' || (car.drive === 'FWD' ? front : !front),
+      driven: car.drive === 'AWD' || !!car.celeste || (car.drive === 'FWD' ? front : !front),
       steer: front,
       camberStatic: (front ? tune.camberF : tune.camberR) * DEG,
       camberGain: (front ? s.camberGainF : s.camberGainR) * DEG, // °/m -> rad/m
@@ -334,6 +334,7 @@ export function buildRuntime(car, cfg) {
     nitro: { power: car.nitro.power * nL.pow * (1 + (eL.torque - 1) * 0.5), duration: car.nitro.duration * nL.dur },
     speedLimit: car.speedLimit || 0,
     tcs: car.electronics?.tcs || null,
+    celeste: car.celeste || null,
     vector: car.electronics?.vector || 1, driftControl: car.electronics?.driftControl || 0,
     armor: car.armor ?? 1, // blindagem: fator de acúmulo de dano (1 = normal)
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },

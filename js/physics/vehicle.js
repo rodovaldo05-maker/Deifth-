@@ -4,6 +4,7 @@
 // simplificadas (cambagem dinâmica linear por curso), centro de rolagem por eixo como altura de aplicação
 // das forças laterais. Sem flexão de chassi. Unidades SI.
 import { V3, Quat, clamp, lerp, smoothstep, interpTable, ackermannAngles, G, RHO_AIR } from './math.js';
+import { celesteInit, celesteStep, celesteReset, damageFactor } from './celeste.js';
 import { tireForce, longStiffness, tempGrip, SURFACES } from './tire.js';
 
 const V_MIN = 3.0;          // regularização de baixa velocidade (m/s)
@@ -55,6 +56,8 @@ export class Vehicle {
     this.mode = { state: 'unavailable', t: 0, heat: 0, reason: '', uses: 0, activeTime: 0 };
     this.modesEnabled = true;
     this.initMode();
+    this.contacts = 4;
+    celesteInit(this); // CELESTE: tração selecionável e tecnologias exclusivas (só se rt.celeste)
   }
 
   initMode() {
@@ -126,6 +129,7 @@ export class Vehicle {
     for (const w of this.wheels) { w.omega = 0; w.c = 0; w.cPrev = 0; w.alphaState = 0; w.contact = false; }
     this.engine.omega = this.rt.engine.idle * Math.PI / 30; this.engine.boost = 0;
     this.gear = 1; this.shiftT = 0; this.steerFiltered = 0; this.flipTime = 0; this.airTime = 0;
+    celesteReset(this);
     this.trackHint = -1;
     if (this.mode) this.cancelMode('reposicionado');
     this.updateFrame();
@@ -235,7 +239,7 @@ export class Vehicle {
 
   drivenWheelRpm() {
     let s = 0, n = 0;
-    for (const w of this.wheels) if (w.def.driven) { s += w.omega; n++; }
+    for (const w of this.wheels) if (w.def.driven) { const k = this.cel ? (w.def.front ? this.split : 1 - this.split) : 1; s += w.omega * k; n += k; }
     return Math.abs((s / Math.max(n, 1)) * this.gearRatio()) * 30 / Math.PI;
   }
 
@@ -247,6 +251,7 @@ export class Vehicle {
     this.updateFrame();
     this.processInput(dt);
     this.updateMode(dt);
+    if (this.cel) celesteStep(this, dt);
     const up = this.up, fwd = this.fwd, right = this.right;
     this.prevVel.copy(this.vel);
 
@@ -433,7 +438,7 @@ export class Vehicle {
 
     // diferencial / divisão de torque
     const drive = rt.drive;
-    const axleSplit = drive === 'FWD' ? [1, 0] : drive === 'RWD' ? [0, 1] : [rt.awdFront, 1 - rt.awdFront];
+    const axleSplit = this.cel ? [this.split, 1 - this.split] : drive === 'FWD' ? [1, 0] : drive === 'RWD' ? [0, 1] : [rt.awdFront, 1 - rt.awdFront];
     const sumS2 = axleSplit[0] * axleSplit[0] + axleSplit[1] * axleSplit[1];
 
     // freios
@@ -460,7 +465,7 @@ export class Vehicle {
     let engTorqueAcc = 0;
     for (let s = 0; s < SUBSTEPS; s++) {
       // motor livre
-      let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK;
+      let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK * (this.cel && thrEff > 0.05 ? 1 + this.cel.boost : 1);
       if (nitroOn) Te += rt.nitro.power / Math.max(eng.omega, 250) * this.tcsFactor;
       engTorqueAcc += Te;
       eng.omega += Te * h / e.inertia;
@@ -584,13 +589,15 @@ export class Vehicle {
       let tgt = aero.wingBase;
       if (this.brk > 0.6 && vf > 30) tgt = aero.wingBrake;            // freio aerodinâmico
       else if (vf > aero.activeSpeed) tgt = aero.wingHigh;
+      // Celestial Wings: eleva em curva e drift (histerese pelo filtro do volante)
+      if (aero.curveRaise && vf > 15 && (Math.abs(this.steerFiltered) > 0.25 || Math.abs(this.beta) > 0.12)) tgt = Math.max(tgt, aero.wingHigh);
       if (aero.drs && this.thr > 0.95 && Math.abs(this.steerFiltered) < 0.1 && this.brk < 0.05 && Math.abs(this.beta) < 0.05 && vf > 50) tgt = aero.wingLow;
       this.wingTarget = tgt;
       this.wingAngle += clamp(tgt - this.wingAngle, -aero.wingRate * dt, aero.wingRate * dt);
     }
     const wingDelta = aero.active ? (this.wingAngle - aero.wingBase) : 0;
     const fxa = this.modeFx, safe = !fxa.cdSafe || (Math.abs(this.steerFiltered) < 0.12 && this.brk < 0.05 && Math.abs(this.beta) < 0.06);
-    const clMul = fxa.clMul || 1, cdMul = safe ? 1 + ((fxa.cdMul || 1) - 1) * this.modeRamp : 1;
+    const clMul = fxa.clMul || 1, cdMul = (safe ? 1 + ((fxa.cdMul || 1) - 1) * this.modeRamp : 1) * (this.cel?.cdMul || 1);
     const ClAr = (aero.ClAr + (aero.active ? wingDelta * aero.wingClPerDeg : 0)) * clMul;
     const CdA = (aero.CdA + (aero.active ? Math.abs(wingDelta) * aero.wingCdPerDeg : 0)) * cdMul;
     // efeito solo: perde eficiência muito perto do chão ou com o carro inclinado/de lado
@@ -805,7 +812,7 @@ export class Vehicle {
     }
     if (wallHit > 300) {
       this.events.push({ type: 'wall', impulse: wallHit, x: hitX, y: hitY, z: hitZ });
-      this.damage = Math.min(1, this.damage + wallHit / 3.0e5 * (this.rt.armor ?? 1) * (this.modeFx.armorMul && this.overdriveArmor !== false ? this.modeFx.armorMul : 1));
+      this.damage = Math.min(1, this.damage + wallHit / 3.0e5 * damageFactor(this) * (this.rt.armor ?? 1) * (this.modeFx.armorMul && this.overdriveArmor !== false ? this.modeFx.armorMul : 1));
     }
   }
 

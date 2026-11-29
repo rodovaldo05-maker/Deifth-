@@ -2,6 +2,7 @@
 // reposicionamento, resultados. Física em passo fixo (120 Hz ou 60 Hz) com interpolação visual.
 import * as THREE from 'three';
 import { Vehicle } from '../physics/vehicle.js';
+import { onCarContact, damageFactor, cycleDrive } from '../physics/celeste.js';
 import { clamp } from '../physics/math.js';
 import { buildRuntime, newBuildConfig } from '../data/parts.js';
 import { CARS, CAR_BY_ID } from '../data/cars.js';
@@ -129,6 +130,7 @@ export class RaceSession {
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
       pi.clutch = input.clutch;
       if (input.modePress) { if (running) p.requestMode(); input.modePress = false; }
+      if (input.drivePress) { if (running && p.cel) cycleDrive(p); input.drivePress = false; } // CELESTE: FWD/RWD/AWD
       // nitro: modo "tocar" (padrão) liga/desliga; modo "segurar" exige manter o botão
       if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
       else {
@@ -262,6 +264,9 @@ export class RaceSession {
           A.angVel.y += (cz * (-j * nx) - cx * (-j * nz)) / A.rt.inertia.y * 0.5;
           const cx2 = (p.x + q.x) / 2 - B.pos.x, cz2 = (p.z + q.z) / 2 - B.pos.z;
           B.angVel.y += (cz2 * (j * nx) - cx2 * (j * nz)) / B.rt.inertia.y * 0.5;
+          // dano funcional por contato forte (blindagem e proteções CELESTE reduzem; não anulam o impulso)
+          if (j > 3000) { A.damage = Math.min(1, A.damage + j / 9e5 * (A.rt.armor ?? 1) * damageFactor(A, true)); B.damage = Math.min(1, B.damage + j / 9e5 * (B.rt.armor ?? 1) * damageFactor(B, true)); }
+          onCarContact(A, B, j, nx, nz, -rv);
           if (j > 1500) {
             const pl = cs[a].isPlayer || cs[b].isPlayer;
             this.emit({ t: 'carhit', impulse: j, x: (p.x + q.x) / 2, y: A.pos.y, z: (p.z + q.z) / 2, player: pl });

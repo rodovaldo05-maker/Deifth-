@@ -21,6 +21,11 @@ function spectrum(arch, cyl, brightness) {
   if (arch === 'W16') { peak(f / 2, 0.8, 0.3); peak(f / 4, 0.6, 0.25); }                               // W16: massa densa
   if (arch === 'I6') { peak(f / 2, 0.6, 0.22); peak(f * 1.5, 0.8, 0.2); }
   if (arch === 'I4') { peak(f / 2, 0.6, 0.3); }
+  if (arch === 'V16') { peak(f / 2, 0.7, 0.35); peak(f / 4, 0.6, 0.2); for (let k = 5; k <= 6; k++) peak(k * f, 2.4, 0.08 * brightness); } // V16: massa grave e densa
+  if (arch === 'V6') { peak(f / 2, 0.6, 0.35); peak(f * 1.5, 0.8, 0.3); }
+  if (arch === 'boxer') { peak(f / 2, 0.5, 0.55); peak(f / 4, 0.5, 0.25); }                        // boxer: batida irregular (rumble)
+  if (arch === 'rotary') { peak(f * 0.75, 0.8, 0.4); peak(f * 1.5, 0.8, 0.35); peak(3 * f, 1.4, 0.3 * brightness); } // rotativo: zumbido
+  if (arch === 'electric') { a.fill(0); for (let i = 1; i <= N; i++) a[i] = 0.02 / i; peak(8, 1, 0.6); peak(16, 1.4, 0.35 * brightness); peak(24, 2, 0.2 * brightness); } // inversor: tons limpos
   // ruído de fundo harmônico (evita som de "apito")
   for (let i = 1; i <= N; i++) a[i] += 0.04 / Math.sqrt(i);
   return a;
@@ -40,6 +45,13 @@ const BASE = {
   tempest_trovoada: { arch: 'V12', note: 'V12 aspirado agudo e crescente, descargas rápidas, estrondos consecutivos e corte de giro elétrico. Sem turbo.', exhaust: { grit: 0.55, pops: 0.6, weight: 0.6 }, bright: [0.75, 1.2, 1.75], signature: { type: 'thunder', timbre: 'lightning' } },
   desordem_apocalipse: { arch: 'V8x', note: 'Rosnado áspero, profundo e prolongado; uivo baixo e pesado; compressor grave.', exhaust: { grit: 0.95, pops: 0.8, weight: 1.0 }, bright: [0.45, 0.8, 1.05], signature: { type: 'wolf', timbre: 'apocalipse' } },
   desordem_cacador: { arch: 'V8x', note: 'Rosnado curto e responsivo, uivo agudo crescente, trocas rápidas.', exhaust: { grit: 0.8, pops: 0.75, weight: 0.75 }, bright: [0.6, 1.0, 1.35], signature: { type: 'wolf', timbre: 'cacador' } },
+  desordem_desintegracao: { arch: 'V16', note: 'V16 grave com rosnado de lobo em lenta, rosnado crescente e spool nos médios, uivo longo e agudo sobre a combustão em alta.', exhaust: { grit: 0.85, pops: 0.7, weight: 1.0 }, bright: [0.45, 0.9, 1.3], signature: { type: 'wolf', timbre: 'apocalipse' } },
+  minogon_minotauro: { arch: 'V16', note: 'Fire Engine: V16 grave, fogo pesado e lento, estalos profundos; largada como explosão abafada e prolongada.', exhaust: { grit: 0.8, pops: 0.6, weight: 1.0 }, bright: [0.4, 0.7, 0.95], signature: { type: 'fire', timbre: 'heavy' } },
+  minogon_dragao: { arch: 'V12', note: 'Fire Engine: V12 harmônico, sopro de fornalha crescente, crepitação rápida; largada como erupção curta.', exhaust: { grit: 0.6, pops: 0.7, weight: 0.7 }, bright: [0.6, 1.05, 1.45], signature: { type: 'fire', timbre: 'fast' } },
+  minogon_brasa: { arch: 'V10', note: 'Fire Engine: V10 áspero, fogo acelerado, estalos metálicos; a explosão de largada mais intensa, seguida de rugido contínuo.', exhaust: { grit: 0.9, pops: 0.85, weight: 0.8 }, bright: [0.65, 1.15, 1.6], signature: { type: 'fire', timbre: 'intense' } },
+  celeste_golden_sky: { arch: 'V12', note: 'V12 com harmônicos celestiais dourados que crescem com a rotação e com a proteção da Ascensão.', exhaust: { grit: 0.55, pops: 0.6, weight: 0.65 }, bright: [0.6, 1.05, 1.5], signature: { type: 'celestial', timbre: 'golden' } },
+  celeste_black_sky: { arch: 'V12', note: 'V12 com vento cortado e pressão aerodinâmica; corte de ar no Wind Cleaver.', exhaust: { grit: 0.5, pops: 0.55, weight: 0.6 }, bright: [0.65, 1.1, 1.55], signature: { type: 'wind', timbre: 'black' } },
+  celeste_underworld: { arch: 'V12', note: 'V12 grave com gritos espectrais sintetizados em carga alta e na descarga do Lamento; estrondos de escape.', exhaust: { grit: 0.85, pops: 0.85, weight: 0.85 }, bright: [0.5, 0.9, 1.25], signature: { type: 'spectral', timbre: 'underworld' } },
 };
 
 // arquitetura a partir do motor cadastrado (para carros sem perfil explícito)
@@ -47,6 +59,10 @@ function archOf(e) {
   const L = (e.layout || '').toUpperCase();
   if (e.electric) return 'electric';
   if (L.includes('W16')) return 'W16';
+  if (L.includes('V16')) return 'V16';
+  if (/rotativo|rotary/i.test(e.layout || '') || e.arch === 'rotary') return 'rotary';
+  if (/boxer/i.test(e.layout || '') || e.arch === 'boxer') return 'boxer';
+  if (L.includes('V6')) return 'V6';
   if (L.includes('V12')) return 'V12';
   if (L.includes('V10')) return 'V10';
   if (L.includes('V8')) return 'V8x';
@@ -69,7 +85,7 @@ export function audioProfileFor(car, rt) {
     exhaust: b.exhaust || { grit: snd.grit ?? 0.6, pops: 0.5, weight: snd.sub ?? 0.5 },
     filter: (snd.filter ?? 1) * (0.85 + 0.15 * (snd.base ?? 1)), pitch: 1, // fundamental física: ignição = cyl·RPM/120 (sem fator de tom)
     seq: /sequencial|dct/i.test(car.gearbox.type || ''),
-    shiftPop: !!snd.shiftPop || car.brand === 'tempest' || car.brand === 'desordem',
+    shiftPop: !!snd.shiftPop || ['tempest', 'desordem', 'minogon', 'celeste'].includes(car.brand),
     signature: b.signature || null,
     note: b.note || `${e.layout}: perfil derivado da arquitetura cadastrada.`,
   };

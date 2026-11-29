@@ -4,13 +4,13 @@ import { clamp } from '../physics/math.js';
 
 export const ACTIONS = [
   ['throttle', 'Acelerar'], ['brake', 'Frear / Ré'], ['left', 'Esquerda'], ['right', 'Direita'],
-  ['handbrake', 'Freio de mão'], ['nitro', 'Nitro'], ['mode', 'Modo da fabricante'], ['clutch', 'Embreagem'], ['shiftUp', 'Marcha +'], ['shiftDown', 'Marcha −'],
+  ['handbrake', 'Freio de mão'], ['nitro', 'Nitro'], ['mode', 'Modo da fabricante'], ['drive', 'Tração (CELESTE)'], ['clutch', 'Embreagem'], ['shiftUp', 'Marcha +'], ['shiftDown', 'Marcha −'],
   ['camera', 'Câmera'], ['reset', 'Reposicionar'], ['pause', 'Pausa'], ['lookBack', 'Olhar para trás'],
 ];
 
 export const DEFAULT_KEYS = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'], nitro: ['ShiftLeft', 'KeyN'], mode: ['KeyM'], clutch: ['KeyC'], shiftUp: ['KeyE'], shiftDown: ['KeyQ'],
+  handbrake: ['Space'], nitro: ['ShiftLeft', 'KeyN'], mode: ['KeyM'], drive: ['KeyT'], clutch: ['KeyC'], shiftUp: ['KeyE'], shiftDown: ['KeyQ'],
   camera: ['KeyV'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], lookBack: ['KeyB'],
 };
 
