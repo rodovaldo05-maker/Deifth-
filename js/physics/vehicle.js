@@ -104,7 +104,7 @@ export class Vehicle {
       angle = Math.sign(this.steerFiltered) * Math.min(Math.abs(this.steerFiltered) * Math.max(csLimit, maxA * speedFactor), maxA);
     }
     // assistência de contraesterço (drift assist): soma parcela proporcional ao beta
-    const assistGain = [0, 0.18, 0.22, 0.32][a.driftAssist] || 0;
+    const assistGain = [0, 0.18, 0.22, 0.32][a.driftAssist] || 0; // 1 = Profissional (padrão): só ajuda no contraesterço
     if (assistGain > 0 && vLocalZ > 4 && Math.abs(this.beta) > 0.06) {
       angle += this.beta * assistGain * (1 - Math.abs(this.steerFiltered) * 0.6);
     }
@@ -305,7 +305,7 @@ export class Vehicle {
     let maxSlip = 0;
     for (const w of wheels) if (w.def.driven && w.contact) maxSlip = Math.max(maxSlip, w.sx);
     this.maxDrivenSlip = maxSlip;
-    if (this.assists.tcs && this.speed > 1 && Math.abs(this.beta) < 0.1 && !(this.driftFactor > 0.3)) {
+    if (this.assists.tcs && this.speed > 1 && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3))) {
       const target = clamp(1 - (maxSlip - 0.14) * 5, 0.15, 1);
       this.tcsFactor += (target - this.tcsFactor) * Math.min(1, dt * (target < this.tcsFactor ? 25 : 6));
     } else this.tcsFactor = 1;

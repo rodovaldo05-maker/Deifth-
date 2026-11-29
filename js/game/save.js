@@ -3,7 +3,7 @@ import { CARS, CAR_BY_ID } from '../data/cars.js';
 import { newBuildConfig, sanitizeTune } from '../data/parts.js';
 import { DEFAULT_KEYS } from './input.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const KEY = 'overdrive.save', BACKUP = 'overdrive.save.backup';
 
 export function defaultSettings() {
@@ -11,7 +11,7 @@ export function defaultSettings() {
     quality: 'alto', bloom: true, motionBlur: true, shadows: true, resScale: 1, physicsHz: 120,
     volume: { master: 0.8, engine: 0.8, fx: 0.8, music: 0.5, ui: 0.6 },
     fovOffset: 0, reduceMotion: false, shake: true,
-    assists: { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 2, stability: 2 },
+    assists: { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 1, stability: 2 },
     nitroMode: 'toggle',
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), deadzone: 0.12, steerCurve: 1.4, padSens: 1, kbSteerRate: 6,
     touchMode: 'buttons', touchScale: 1, touchOpacity: 0.6, leftHanded: false, vibration: true,
@@ -35,6 +35,8 @@ export function defaultSave() {
 
 // migrações: cada função leva da versão n para n+1
 const MIGRATIONS = {
+  // v0.4.1: drift volta ao comportamento anterior (Profissional); Arcade fica opcional
+  3: (s) => { const a = s.settings?.assists; if (a && a.driftAssist === 2) a.driftAssist = 1; return s; },
   // v0.3: drift arcade passa a ser o padrão (antes 'Profissional') e nitro vira tocar-para-ligar
   2: (s) => { const a = s.settings?.assists; if (a && (a.driftAssist ?? 1) <= 1) a.driftAssist = 2; if (s.settings && !s.settings.nitroMode) s.settings.nitroMode = 'toggle'; return s; },
   1: (s) => { s.presets = s.presets || {}; s.stats = s.stats || { races: 0, wins: 0, driftBest: 0, distance: 0 }; return s; },

@@ -20,7 +20,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -659,8 +659,8 @@ class App {
       tog('ABS', () => a.abs, (v) => (a.abs = v));
       tog('Controle de tração (TCS)', () => a.tcs, (v) => (a.tcs = v));
       tog('Câmbio automático', () => a.autoGear, (v) => (a.autoGear = v), 'Manual: Q/E (LB/RB). C = embreagem.');
-      sel('Assistência de drift', [[0, 'Simulação (desligada)'], [1, 'Profissional (só contraesterço)'], [2, 'Arcade (padrão)'], [3, 'Iniciante']], () => a.driftAssist, (v) => (a.driftAssist = +v));
-      B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">Arcade/Iniciante: o freio de mão inicia a rotação (também em AWD/FWD), o ângulo é mantido sozinho (~30°; direção para dentro da curva abre até ~40°, contraesterço fecha) e tirar o pé alinha o carro. Inclui proteção anti-capotamento.</p>');
+      sel('Assistência de drift', [[0, 'Simulação (desligada)'], [1, 'Profissional (padrão)'], [2, 'Arcade (drift automático)'], [3, 'Iniciante (drift automático)']], () => a.driftAssist, (v) => (a.driftAssist = +v));
+      B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">Profissional: o drift depende de você (freio de mão, acelerador e contraesterço); a assistência só ajuda um pouco no contraesterço. Arcade/Iniciante: o freio de mão inicia a rotação (também em AWD/FWD), o ângulo é mantido sozinho (~30°; direção para dentro da curva abre até ~40°, contraesterço fecha) e tirar o pé alinha o carro. Inclui proteção anti-capotamento.</p>');
       sel('Nitro', [['toggle', 'Tocar para ligar/desligar'], ['hold', 'Segurar o botão']], () => s.nitroMode || 'toggle', (v) => (s.nitroMode = v));
       sel('Controle de estabilidade', [[0, 'Desligado'], [1, 'Profissional'], [2, 'Arcade'], [3, 'Iniciante']], () => a.stability, (v) => (a.stability = +v));
       tog('Redução do esterço com a velocidade', () => a.steerAssist > 0, (v) => (a.steerAssist = v ? 1 : 0));

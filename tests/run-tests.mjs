@@ -161,9 +161,12 @@ t(`save v1 migra para v${SAVE_VERSION} preservando dados`, () => {
   const s = migrate({ version: 1, profile: { credits: 1234 }, owned: { kaze_sora: { upgrades: { engine: 2 } } }, selected: 'kaze_sora' });
   ok(s.version === SAVE_VERSION && s.profile.credits === 1234 && s.owned.kaze_sora.upgrades.engine === 2 && s.owned.kaze_sora.tune.freqF > 0);
 });
-t('save v2 recebe drift arcade e nitro por toque', () => {
-  const s = migrate({ version: 2, settings: { assists: { driftAssist: 1 } }, owned: { kaze_sora: {} }, selected: 'kaze_sora' });
-  ok(s.settings.assists.driftAssist === 2 && s.settings.nitroMode === 'toggle');
+t('save v3 volta o drift para Profissional e mantém nitro por toque', () => {
+  const s = migrate({ version: 3, settings: { assists: { driftAssist: 2 }, nitroMode: 'toggle' }, owned: { kaze_sora: {} }, selected: 'kaze_sora' });
+  ok(s.settings.assists.driftAssist === 1 && s.settings.nitroMode === 'toggle');
+});
+t('padrão: drift não é automático (toque no freio de mão não sustenta o deslize)', () => {
+  const r = driftRun('atlas_mille', 1); ok(r.frac < 0.6, 'sustentou ' + (r.frac * 100).toFixed(0) + '%');
 });
 t('save com carro inexistente é saneado', () => {
   const s = migrate({ version: 2, owned: { naoexiste: {} }, selected: 'naoexiste' });
