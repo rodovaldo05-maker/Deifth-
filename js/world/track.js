@@ -288,12 +288,13 @@ export class Track {
     for (let i = 0; i < N; i++) { lx[i] = this.px[i] + (-this.tz[i]) * off[i]; lz[i] = this.pz[i] + this.tx[i] * off[i]; }
     const lk = new Float64Array(N);
     for (let i = 0; i < N; i++) {
-      const a = (i - 3 + N) % N, b = (i + 3) % N;
+      const a = (i - 6 + N) % N, b = (i + 6) % N;
       const ax = lx[i] - lx[a], az = lz[i] - lz[a], bx = lx[b] - lx[i], bz = lz[b] - lz[i];
       const cr = ax * bz - az * bx;
       const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(lx[b] - lx[a], lz[b] - lz[a]);
       lk[i] = 2 * Math.abs(cr) / (la * lb * lc + 1e-9);
     }
+    for (let r = 0; r < 3; r++) { const c = Float64Array.from(lk); for (let i = 0; i < N; i++) { let m = 0; for (let q = -3; q <= 3; q++) m += c[(i + q + N) % N]; lk[i] = m / 7; } }
     this.lineCurv = lk;
   }
 

@@ -41,7 +41,7 @@ export class Showroom {
     };
     neon(0x00d9ff, 1.2, 0, Math.PI * 2); neon(0xa878ff, 4.2, 0.5, 2.5); neon(0xff6533, 4.2, 3.6, 2.2);
     for (let i = 0; i < 3; i++) {
-      const sb = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.6) }));
+      const sb = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.1) }));
       sb.position.set((i - 1) * 7.5, 8, 0); sb.rotation.x = Math.PI / 2; s.add(sb);
     }
     // luzes
@@ -50,7 +50,7 @@ export class Showroom {
     key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = -5; key.shadow.camera.right = 5; key.shadow.camera.top = 5; key.shadow.camera.bottom = -5; key.shadow.bias = -0.0005;
     s.add(key);
     const rim = new THREE.DirectionalLight(0x7fd6ff, 1.2); rim.position.set(-6, 3, -6); s.add(rim);
-    const spot = new THREE.SpotLight(0xffe2c4, 30, 30, 0.5, 0.6); spot.position.set(0, 10, 0); spot.target.position.set(0, 0, 0); s.add(spot, spot.target);
+    const spot = new THREE.SpotLight(0xffe2c4, 12, 30, 0.5, 0.6); spot.position.set(0, 10, 0); spot.target.position.set(0, 0, 0); s.add(spot, spot.target);
   }
 
   setCar(car, rt, paint, aeroLevel) {

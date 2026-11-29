@@ -1,0 +1,138 @@
+// OVERDRIVE — testes automatizados (Node 18+): física, suspensão, aerodinâmica, pista, peças, pontuação e saves.
+// Uso: npm test
+import { CARS, CAR_BY_ID } from '../js/data/cars.js';
+import { buildRuntime, newBuildConfig } from '../js/data/parts.js';
+import { Vehicle } from '../js/physics/vehicle.js';
+import { FlatWorld } from '../js/world/flatWorld.js';
+import { Track } from '../js/world/track.js';
+import { TRACKS } from '../js/world/trackDefs.js';
+import { springRateFromFreq, criticalDamping, ackermannAngles } from '../js/physics/math.js';
+import { measure } from '../js/game/measure.js';
+import { DriftScorer } from '../js/game/drift.js';
+import { migrate, SAVE_VERSION } from '../js/game/save.js';
+
+let pass = 0, fail = 0;
+const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '—', e.message); } };
+const ok = (c, msg) => { if (!c) throw new Error(msg || 'falhou'); };
+const near = (a, b, tol, msg) => ok(Math.abs(a - b) <= tol, `${msg || ''} esperado ${b}±${tol}, obtido ${a}`);
+
+const settle = (car, hz = 120, secs = 3, world = new FlatWorld()) => {
+  const rt = buildRuntime(car, newBuildConfig(car));
+  const v = new Vehicle(rt, world);
+  v.reset(0, rt.cgHeight + 0.05, 0, 0);
+  for (let i = 0; i < hz * secs; i++) v.step(1 / hz);
+  return v;
+};
+
+console.log('Suspensão');
+t('calibração: 300 kg, 2 Hz -> 47,4 kN/m e 5,28 kN·s/m (ζ=0,7)', () => {
+  const k = springRateFromFreq(300, 2);
+  near(k / 1000, 47.37, 0.05); near(0.7 * criticalDamping(k, 300) / 1000, 5.28, 0.01);
+});
+for (const car of CARS) {
+  t(`${car.id}: carga estática soma ≈ m·g e é simétrica`, () => {
+    const v = settle(car);
+    const sum = v.wheels.reduce((s, w) => s + w.Fz, 0);
+    near(sum / (v.rt.mass * 9.81), 1, 0.01, 'ΣFz/mg');
+    near(v.wheels[0].Fz, v.wheels[1].Fz, 5, 'esq/dir dianteira');
+    near(v.wheels[2].Fz, v.wheels[3].Fz, 5, 'esq/dir traseira');
+  });
+}
+t('convergência 60 Hz x 120 Hz (compressão estática < 2 mm)', () => {
+  const car = CAR_BY_ID.kaze_sora;
+  const a = settle(car, 120), b = settle(car, 60);
+  for (let i = 0; i < 4; i++) near(a.wheels[i].c, b.wheels[i].c, 0.002);
+});
+t('sem energia artificial: queda de 15 cm amortece (oscilação decrescente)', () => {
+  const car = CAR_BY_ID.grandal_ss6, rt = buildRuntime(car, newBuildConfig(car));
+  const v = new Vehicle(rt, new FlatWorld()); v.reset(0, rt.cgHeight + 0.15, 0, 0);
+  const ys = []; for (let i = 0; i < 480; i++) { v.step(1 / 120); ys.push(v.pos.y); }
+  const late = ys.slice(300), amp = Math.max(...late) - Math.min(...late);
+  ok(amp < 0.004, 'amplitude final ' + amp.toFixed(4));
+});
+t('lombada em uma roda comprime só aquele lado', () => {
+  const car = CAR_BY_ID.kaze_sora;
+  const world = new FlatWorld({ bumps: [{ z: 8, len: 1.2, h: 0.06, side: 1 }] });
+  const rt = buildRuntime(car, newBuildConfig(car));
+  const v = new Vehicle(rt, world); v.reset(0, rt.cgHeight + 0.02, 0, 0);
+  v.vel.z = 8;
+  let maxL = 0, maxR = 0;
+  for (let i = 0; i < 240; i++) { v.input.throttle = 0.2; v.step(1 / 120); maxL = Math.max(maxL, v.wheels[0].c); maxR = Math.max(maxR, v.wheels[1].c); }
+  ok(maxL > maxR + 0.02, `esq ${maxL.toFixed(3)} dir ${maxR.toFixed(3)}`);
+});
+
+console.log('Geometria e aerodinâmica');
+t('Ackermann ideal: cot(δe) − cot(δi) = bitola/entre-eixos', () => {
+  const [i, o] = ackermannAngles(0.5, 2.6, 1.5);
+  near(1 / Math.tan(o) - 1 / Math.tan(i), 1.5 / 2.6, 1e-9);
+});
+t('aero: carga zero a 0 km/h e ×4 ao dobrar a velocidade', () => {
+  const car = CAR_BY_ID.corvara_taurion, rt = buildRuntime(car, newBuildConfig(car));
+  const df = (sp) => { const v = new Vehicle(rt, new FlatWorld()); v.reset(0, rt.cgHeight, 0, 0); v.vel.z = sp; v.step(1 / 120); return v.aero.downF + v.aero.downR; };
+  near(df(0), 0, 1e-9);
+  near(df(60) / df(30), 4, 0.15);
+});
+t('asa GT aumenta carga traseira e arrasto e reduz velocidade final', () => {
+  const car = CAR_BY_ID.kaze_sora;
+  const a = newBuildConfig(car), b = newBuildConfig(car); b.upgrades.aero = 3;
+  const ra = buildRuntime(car, a), rb = buildRuntime(car, b);
+  ok(rb.aero.ClAr > ra.aero.ClAr && rb.aero.CdA > ra.aero.CdA);
+  ok(measure(car, b).top < measure(car, a).top, 'final menor com asa');
+});
+
+console.log('Desempenho medido');
+const M = Object.fromEntries(CARS.map((c) => [c.id, measure(c, newBuildConfig(c))]));
+t('plataformas distintas: ordem de velocidade final', () => ok(M.aurex_tempesta.top > M.corvara_taurion.top && M.corvara_taurion.top > M.kaze_sora.top && M.kaze_sora.top > M.atlas_mille.top));
+t('0–100 plausível (Atlas 7–12 s, Corvara 2,5–4 s)', () => { ok(M.atlas_mille.t0_100 > 7 && M.atlas_mille.t0_100 < 12); ok(M.corvara_taurion.t0_100 > 2.5 && M.corvara_taurion.t0_100 < 4); });
+t('motor Extreme reduz o 0–100 do Atlas', () => { const c = newBuildConfig(CAR_BY_ID.atlas_mille); c.upgrades.engine = 4; ok(measure(CAR_BY_ID.atlas_mille, c).t0_100 < M.atlas_mille.t0_100 - 0.3); });
+t('limitador do hipercarro respeitado (≤ 421 km/h)', () => ok(M.aurex_tempesta.top <= 421));
+t('determinismo: mesma entrada, mesmo resultado', () => near(measure(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).t0_100, M.kaze_sora.t0_100, 1e-9));
+
+console.log('Pista');
+const tr = new Track(TRACKS[0]);
+t('projeção lateral consistente (erro < 1 cm)', () => {
+  const o = {}; let err = 0;
+  for (let i = 0; i < tr.N; i += 3) { const p = tr.pointAt(i * tr.ds + 0.5, 2.7); tr.project(p.x, p.z, -1, o); err = Math.max(err, Math.abs(o.d - 2.7)); }
+  ok(err < 0.01, 'erro ' + err);
+});
+t('malha contínua: sem saltos de altura no eixo', () => {
+  const g = {}; let prev = null, mx = 0;
+  for (let s = 0; s < tr.length; s += 0.5) { const p = tr.pointAt(s, 0); tr.groundAt(p.x, p.z, -1, g); if (prev !== null) mx = Math.max(mx, Math.abs(g.h - prev)); prev = g.h; }
+  ok(mx < 0.05, 'salto ' + mx);
+});
+t('sem sobreposição de trechos', () => {
+  for (let i = 0; i < tr.N; i += 3) for (let j = 0; j < tr.N; j += 3) {
+    const di = Math.min(Math.abs(i - j), tr.N - Math.abs(i - j)); if (di < 40) continue;
+    ok(Math.hypot(tr.px[i] - tr.px[j], tr.pz[i] - tr.pz[j]) > tr.hw[i] + tr.hw[j] + 2 * tr.runoff, `amostras ${i}/${j}`);
+  }
+});
+t('muro detecta e aponta para dentro da pista', () => {
+  const p = tr.pointAt(100, tr.hw[50] + tr.runoff + 0.3), o = {};
+  ok(tr.wallCheck(p.x, p.z, -1, o)); ok(o.pen > 0 && o.pen < 0.5);
+});
+
+console.log('Drift e saves');
+t('drift: pontua com ângulo/velocidade e zera em colisão', () => {
+  const d = new DriftScorer();
+  const v = { beta: 0.6, speedFwd: 20, contacts: 4 };
+  let prog = 0;
+  for (let i = 0; i < 240; i++) { prog += 20 / 120; d.update(1 / 120, v, prog, 5, false); }
+  ok(d.pending > 200, 'pendente ' + d.pending);
+  d.crash(); ok(d.pending === 0);
+});
+t('drift: círculo parado não pontua (anti-exploração)', () => {
+  const d = new DriftScorer(); const v = { beta: 0.6, speedFwd: 20, contacts: 4 };
+  for (let i = 0; i < 240; i++) d.update(1 / 120, v, 0, 5, false);
+  ok(d.pending === 0);
+});
+t(`save v1 migra para v${SAVE_VERSION} preservando dados`, () => {
+  const s = migrate({ version: 1, profile: { credits: 1234 }, owned: { kaze_sora: { upgrades: { engine: 2 } } }, selected: 'kaze_sora' });
+  ok(s.version === SAVE_VERSION && s.profile.credits === 1234 && s.owned.kaze_sora.upgrades.engine === 2 && s.owned.kaze_sora.tune.freqF > 0);
+});
+t('save com carro inexistente é saneado', () => {
+  const s = migrate({ version: 2, owned: { naoexiste: {} }, selected: 'naoexiste' });
+  ok(s.owned[s.selected]);
+});
+
+console.log(`\n${pass} passaram, ${fail} falharam`);
+process.exit(fail ? 1 : 0);

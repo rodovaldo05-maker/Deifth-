@@ -119,7 +119,7 @@ export class RaceSession {
       this.countdown -= dt;
       const after = Math.ceil(this.countdown);
       if (after !== before && after > 0) this.emit({ t: 'count', n: after });
-      if (this.countdown <= 0) { this.state = 'running'; this.time = 0; this.emit({ t: 'go' }); for (const c of this.cars) c.lapStart = 0; }
+      if (this.countdown <= 0) { this.state = 'running'; this.time = 0; this.emit({ t: 'go' }); for (const c of this.cars) { c.lapStart = 0; c.v.input.clutch = 0; if (c.v.gear < 1) c.v.gear = 1; } }
     }
     const running = this.state === 'running' || this.state === 'finished';
     // entradas
@@ -128,12 +128,12 @@ export class RaceSession {
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
       pi.nitro = input.nitro; pi.clutch = input.clutch;
     } else { pi.throttle = 0; pi.brake = 0.4; pi.nitro = 0; pi.steer = 0; }
-    if (!running) { pi.brake = 1; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
+    if (!running) { pi.brake = 0; pi.handbrake = 1; if (this.state === 'countdown') pi.clutch = 1; }
     for (const c of this.cars) {
       if (c.ai) {
         if (running && !c.finished) c.ai.update(dt, this.cars);
         else if (running && c.finished) { c.v.input.throttle = 0.2; c.ai.update(dt, this.cars); c.v.input.nitro = 0; c.v.input.throttle *= 0.5; }
-        else { c.v.input.throttle = this.countdown < 1.2 ? 0.5 : 0; c.v.input.brake = 1; c.v.input.handbrake = 1; c.v.input.clutch = 1; }
+        else { c.v.input.throttle = this.countdown < 1.2 ? 0.5 : 0; c.v.input.brake = 0; c.v.input.handbrake = 1; c.v.input.clutch = 1; }
       }
       c.v.step(dt);
     }

@@ -41,7 +41,7 @@ export class Post {
     this.render = new RenderPass(scene, camera);
     this.composer.addPass(this.render);
     const size = renderer.getSize(new THREE.Vector2());
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.7, 0.55, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.42, 0.5, 0.92);
     this.composer.addPass(this.bloom);
     this.speed = new ShaderPass(SpeedShader);
     this.composer.addPass(this.speed);

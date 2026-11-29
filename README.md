@@ -1,0 +1,49 @@
+# OVERDRIVE
+
+Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico, velocidade e preparação. Funciona offline, sem build, em PC e celular (paisagem).
+
+## Como rodar
+
+```bash
+npm start          # servidor estático em http://localhost:8080
+npm test           # 25 testes automatizados (física, suspensão, aero, pista, drift, saves)
+```
+
+Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
+Para APK: empacote a pasta inteira com Capacitor/Cordova (WebView com WebGL2); não há dependências externas em tempo de execução.
+
+## Controles
+
+| Ação | Teclado | Gamepad |
+|---|---|---|
+| Acelerar / Frear-ré | W / S (setas) | RT / LT |
+| Direção | A / D (setas) | Analógico esquerdo |
+| Freio de mão | Espaço | A |
+| Nitro | Shift / N | X |
+| Embreagem (clutch kick) | C | B |
+| Marchas (ativa câmbio manual) | Q / E | LB / RB |
+| Câmera / olhar para trás | V / B | Y |
+| Reposicionar / Pausa | R / Esc | Select / Start |
+
+Teclas remapeáveis em Configurações → Controles. No celular: botões multitoque (pointerId) ou giroscópio.
+
+## O que está implementado
+
+- **Física** (`js/physics`): corpo rígido 6DOF a 120 Hz fixos (60 Hz no modo econômico) com interpolação visual; suspensão raycast por roda (mola, amortecedor compressão/retorno com faixas lenta/rápida, batente progressivo, barras estabilizadoras, pré-carga); pneus com curva de pico e queda, elipse de atrito, sensibilidade à carga, relaxação, temperatura, pressão e compostos; motor com curva de torque, turbo com lag e válvula de alívio, embreagem por fricção implícita (clutch kick), câmbio auto/manual, diferencial aberto/autoblocante/soldado, FWD/RWD/AWD; freios com balanço, temperatura e fadiga; ABS/TCS/estabilidade/assistência de contraesterço configuráveis; arrasto `0,5·ρ·CdA·v²`, carga aerodinâmica por eixo, asa ativa com freio aerodinâmico; Ackermann, convergência, cambagem estática/dinâmica e cáster; nitro limitado.
+- **Carros** (`js/render/carModel.js`): 5 plataformas fictícias com proporções e comportamento próprios — Atlas Mille Turbo (hatch BR), Grandal SS6 4.1 (cupê clássico, eixo rígido), Kaze Sora RS (JDM drift), Corvara Taurion V10 (supercarro AWD), Aurex Tempesta W16 (hipercarro). Carroceria gerada por loft de seções com caixas de roda recortadas, vidros/colunas por região, linhas de painel e maçanetas, faróis/lanternas/grades/placas projetados na superfície (decalques), rodas com raios extrudados, pneus com banda e flanco, discos que aquecem, pinças, molas/amortecedores e braços animados pela física, interior, retrovisores, escapes, difusores, asa ativa animada, chamas de nitro.
+- **Pista** Distrito Neon (3,6 km): spline com largura, elevação, inclinação transversal, zebras, muros com neon, túnel, viaduto com pilares, cidade com prédios iluminados, letreiros, postes e poças de luz; linha ideal e velocidade-alvo para a IA.
+- **Modos**: corrida em circuito (até 7 rivais com 6 perfis de IA usando a mesma física), drift solo (ângulo, velocidade, transições, proximidade do muro, cadeia e anti-exploração), contra-relógio e treino livre.
+- **Garagem/oficina**: peças por nível (motor, turbo, transmissão, freios, peso, suspensão, aero, nitro, pneus, diferencial) com prévia, comparação medida e instalação transacional com rollback; ajustes com unidades, faixa, valor original e valores derivados (N/mm, N·s/m, afundamento, Ackermann, carga aero); pintura (8 acabamentos, faixas, número, rodas, pinças, neon, película); dinamômetro e testes medidos (0–100, 0–200, 402 m, final, 100–0, g lateral); presets.
+- **Classe/PI e especializações** calculadas a partir dos testes físicos, não de etiquetas.
+- **Áudio**: motor sintetizado por camadas de RPM/carga, turbo, estouros, pneus, vento, nitro, rival com Doppler; **trilha sonora** com as 5 faixas do projeto em `assets/music/` tocando em ordem aleatória (volume e próxima faixa em Configurações → Áudio).
+- **Persistência**: save local versionado com migração, backup automático, exportação/importação.
+
+## Limitações conhecidas (declaradas)
+
+- Online/multiplayer **não implementado** (exige servidor autoritativo); a tela informa isso.
+- Uma pista (Distrito Neon). Montanha, rodovia, deserto etc.: pendentes. Só horário noturno; chuva reduz aderência e adiciona gotas, sem spray por roda.
+- Catálogo inicial de 5 carros; marcas reais não são usadas (nomes fictícios).
+- Suspensão raycast sem massa não suspensa como grau de liberdade; eixo rígido modelado por cambagem acoplada e centro de rolagem alto; centro de rolagem aplicado como altura da força lateral.
+- Danos apenas numéricos (sem deformação visual); replay, foto, tandem/drift da IA, editor de envelopamento por camadas, editor de posição dos botões de toque, vista explodida e animações de instalação: pendentes.
+- Fonte OVERDRIVE VECTOR não foi criada; usa-se fallback do sistema.
+- Desempenho medido apenas em renderização por software (headless); não houve teste em Android físico.

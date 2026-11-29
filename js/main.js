@@ -1,0 +1,645 @@
+// OVERDRIVE — aplicação: carregamento real por etapas, roteamento de telas, laço de jogo, corrida e menus.
+import * as THREE from 'three';
+import { CARS, CAR_BY_ID } from './data/cars.js';
+import { buildRuntime, newBuildConfig } from './data/parts.js';
+import { Track } from './world/track.js';
+import { TRACKS, TRACK_BY_ID } from './world/trackDefs.js';
+import { buildWorld } from './render/world.js';
+import { buildEnvMap } from './render/env.js';
+import { Showroom, disposeTree } from './render/showroom.js';
+import { CarFX, SpeedLines, Rain } from './render/effects.js';
+import { Post } from './render/post.js';
+import { Input, ACTIONS, DEFAULT_KEYS, keyLabel } from './game/input.js';
+import { ChaseCamera, CAM_MODES } from './game/camera.js';
+import { AudioEngine, PLAYLIST } from './game/audio.js';
+import { RaceSession, MODES } from './game/race.js';
+import { measureCached } from './game/measure.js';
+import { loadSave, writeSave, exportSave, importSave, defaultSave, defaultSettings, addXP, xpForLevel } from './game/save.js';
+import { HUD, fmtTime } from './ui/hud.js';
+import { Garage, Dealer } from './ui/garage.js';
+import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
+
+const VERSION = '0.1.0';
+const TIPS = [
+  'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
+  'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
+  'Mola traseira mais rígida que a dianteira solta a traseira.',
+  'Asas geram carga e arrasto: mais aderência em curva, menos velocidade final.',
+  'Clutch kick (C): pise na embreagem, acelere e solte para dar um tranco nas rodas.',
+  'Pressão traseira alta reduz a aderência traseira — útil para drift, ruim para corrida.',
+  'O nitro recarrega com drift, saltos e velocidade alta sustentada.',
+  'V troca a câmera, B olha para trás, R reposiciona o carro.',
+];
+const QUALITY = {
+  'muito baixo': { resScale: 0.6, shadows: false, bloom: false, motionBlur: false, physicsHz: 60 },
+  baixo: { resScale: 0.75, shadows: false, bloom: false, motionBlur: true, physicsHz: 60 },
+  'médio': { resScale: 0.9, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
+  alto: { resScale: 1, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
+  ultra: { resScale: 1.25, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
+};
+const DIFFS = ['Fácil', 'Normal', 'Difícil', 'Lenda'];
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+class App {
+  constructor() {
+    this.stack = []; this.screen = 'loading'; this.paused = false; this.session = null;
+    this.frameTimes = []; this.last = performance.now();
+  }
+
+  // ================= carregamento real por etapas =================
+  async boot() {
+    $('#ver').textContent = VERSION;
+    $('#load-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+    const steps = [
+      ['Verificando WebGL2', () => this.initRenderer()],
+      ['Carregando dados salvos', () => this.initSave()],
+      ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'studio'); }],
+      ['Construindo pista (spline, linha ideal)', () => { this.track = new Track(TRACKS[0]); }],
+      ['Construindo a cidade', () => this.initRaceScene()],
+      ['Montando a garagem', () => this.initShowroom()],
+      ['Preparando interface e áudio', () => this.initUI()],
+    ];
+    try {
+      for (let i = 0; i < steps.length; i++) {
+        $('#load-step').textContent = `${steps[i][0]} (${i + 1}/${steps.length})`;
+        await nextFrame();
+        await steps[i][1]();
+        $('#load-bar').style.width = ((i + 1) / steps.length * 100).toFixed(0) + '%';
+      }
+    } catch (e) {
+      console.error(e);
+      $('#load-error').classList.remove('hidden');
+      $('#load-error-msg').textContent = 'Falha ao iniciar: ' + e.message;
+      return;
+    }
+    requestAnimationFrame((t) => this.frame(t));
+    this.go('title', false);
+    if (this.recovered) toast('Save principal corrompido: recuperado do backup.', 'warn', 5000);
+    window.__overdrive = this;
+  }
+
+  initRenderer() {
+    const canvas = $('#gl');
+    const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('WebGL2 indisponível neste dispositivo/navegador.');
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.camera = new THREE.PerspectiveCamera(65, 1, 0.1, 6000);
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  initSave() {
+    const { save, recovered } = loadSave();
+    this.save = save; this.recovered = recovered;
+    this.settings = save.settings;
+  }
+
+  initRaceScene() {
+    const s = this.raceScene = new THREE.Scene();
+    s.environment = this.envNight;
+    s.fog = new THREE.FogExp2(0x0d0b1c, 0.0016);
+    s.add(new THREE.HemisphereLight(0x7a86c8, 0x1a1422, 0.75));
+    const moon = this.moon = new THREE.DirectionalLight(0xa9bcff, 0.9);
+    moon.position.set(-60, 120, -90); moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048);
+    const sc = moon.shadow.camera; sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 400;
+    moon.shadow.bias = -0.0004;
+    s.add(moon, moon.target);
+    this.world = buildWorld(this.track, s, { quality: 2 });
+    this.fx = new CarFX(s, 2);
+    this.speedLines = new SpeedLines(s);
+    this.rain = new Rain(s);
+    this.headlight = new THREE.SpotLight(0xeaf2ff, 60, 90, 0.42, 0.55, 1.6);
+    this.headlight.target = new THREE.Object3D();
+  }
+
+  initShowroom() {
+    this.showroom = new Showroom(this.renderer, this.envStudio);
+    this.showCar(this.save.selected);
+  }
+
+  initUI() {
+    this.input = new Input(this.settings);
+    this.input.bindTouch($('#touch'));
+    this.audio = new AudioEngine(this.settings);
+    this.audio.onTrack = (t) => { if (this.settings.musicOn !== false) toast('♪ ' + t.title, '', 2400); };
+    this.chase = new ChaseCamera(this.camera, this.settings);
+    this.hud = new HUD();
+    this.post = new Post(this.renderer, this.showroom.scene, this.showroom.camera, this.settings);
+    this.garage = new Garage(this);
+    this.dealer = new Dealer(this);
+    this.nav = new FocusNav(this);
+    this.applySettings();
+    this.resize();
+    // navegação por data-go / data-back
+    document.addEventListener('click', (e) => {
+      const go = e.target.closest('[data-go]');
+      if (go) { this.unlockAudio(); this.audio.ui('ok'); this.go(go.dataset.go); }
+      if (e.target.closest('[data-back]')) { this.audio.ui('back'); this.back(); }
+    });
+    $('#btn-continue').addEventListener('click', () => { this.unlockAudio(); this.quickRace(); });
+    $('#btn-quick').addEventListener('click', () => this.quickRace());
+    $('#btn-start').addEventListener('click', () => this.startFromSetup());
+    $('#p-resume').addEventListener('click', () => this.setPaused(false));
+    $('#p-restart').addEventListener('click', () => { this.setPaused(false); this.restartRace(); });
+    $('#p-settings').addEventListener('click', () => this.go('settings'));
+    $('#p-quit').addEventListener('click', async () => { if (await confirmModal('Abandonar prova', 'O progresso desta prova será perdido.', 'Abandonar', true)) this.endRace(); });
+    $('#t-cam').addEventListener('click', () => this.cycleCamera());
+    $('#t-pause').addEventListener('click', () => this.setPaused(true));
+    $$('#settings-tabs .tab').forEach((t) => t.addEventListener('click', () => { $$('#settings-tabs .tab').forEach((x) => x.classList.toggle('on', x === t)); this.renderSettings(t.dataset.tab); }));
+    $$('#mode-filters .chip').forEach((c) => c.addEventListener('click', () => { $$('#mode-filters .chip').forEach((x) => x.classList.toggle('on', x === c)); this.modeFilter = c.dataset.f; this.renderModes(); }));
+    window.addEventListener('keydown', (e) => {
+      if (this.screen === 'title' && e.key === 'Enter') { this.unlockAudio(); this.go('menu'); }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.paused) this.setPaused(true); });
+  }
+
+  unlockAudio() {
+    this.audio.init();
+    if (this.settings.musicOn !== false) this.audio.startPlaylist();
+  }
+
+  persist() { this.save.settings = this.settings; return writeSave(this.save); }
+
+  // ================= configurações =================
+  applySettings() {
+    const s = this.settings;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(Math.max(0.5, dpr * (s.resScale || 1)));
+    this.renderer.shadowMap.enabled = s.shadows !== false;
+    if (this.moon) this.moon.castShadow = s.shadows !== false;
+    this.post?.apply();
+    this.audio?.applyVolumes();
+    const b = document.body.classList;
+    b.toggle('reduce-motion', !!s.reduceMotion); b.toggle('left-handed', !!s.leftHanded); b.toggle('hud-min', !!s.hudMinimal); b.toggle('tilt', s.touchMode === 'tilt');
+    const r = document.documentElement.style;
+    r.setProperty('--hud-scale', s.hudScale || 1); r.setProperty('--touch-scale', s.touchScale || 1); r.setProperty('--touch-opacity', s.touchOpacity ?? 0.6);
+    this.input?.enableTilt(s.touchMode === 'tilt');
+    if (this.audio?.ready) { if (s.musicOn === false) this.audio.pausePlaylist(); else this.audio.startPlaylist(); }
+    this.resize();
+  }
+
+  resize() {
+    if (!this.renderer) return;
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.post?.setSize(w, h);
+  }
+
+  // ================= roteamento =================
+  go(name, push = true) {
+    if (name === this.screen) return;
+    const overlay = this.session && ['settings'].includes(name);
+    if (push && this.screen && this.screen !== 'loading') this.stack.push(this.screen);
+    $$('.screen.active').forEach((el) => { if (!(overlay && el.id === 'scr-pause')) el.classList.remove('active'); });
+    if (overlay) $('#scr-pause').classList.remove('active');
+    this.screen = name;
+    const el = $('#scr-' + name);
+    if (el) el.classList.add('active');
+    const r = { menu: () => this.renderMenu(), modes: () => this.renderModes(), setup: () => this.renderSetup(), garage: () => this.garage.open(), dealer: () => this.dealer.open(), records: () => this.renderRecords(), settings: () => this.renderSettings($('#settings-tabs .tab.on').dataset.tab) }[name];
+    if (r) r();
+    if (['menu', 'modes', 'setup', 'title'].includes(name)) { this.showCar(this.save.selected); this.showroom.focus('wide'); }
+    this.showroom.offsetX = name === 'menu' ? 0.12 : name === 'garage' || name === 'dealer' ? 0 : 0;
+    setTimeout(() => { const f = el && el.querySelector('.btn.primary, .nav-item, button'); if (f && !this.session) f.focus({ preventScroll: true }); }, 60);
+  }
+
+  back() {
+    if (!$('#modal').classList.contains('hidden')) return;
+    if (this.session && !this.paused && this.screen === 'race') { this.setPaused(true); return; }
+    if (this.session && this.paused && this.screen === 'settings') { $('#scr-settings').classList.remove('active'); this.screen = 'race'; $('#scr-pause').classList.add('active'); return; }
+    if (this.session && this.paused) { this.setPaused(false); return; }
+    if (this.screen === 'results') return;
+    const prev = this.stack.pop();
+    if (prev) this.go(prev, false);
+  }
+
+  showCar(id) {
+    const car = CAR_BY_ID[id], cfg = this.save.owned[id];
+    if (!car || !cfg) return;
+    if (this._shownKey === id + JSON.stringify(cfg.paint) + (cfg.upgrades.aero | 0)) return;
+    this._shownKey = id + JSON.stringify(cfg.paint) + (cfg.upgrades.aero | 0);
+    this.showroom.setCar(car, buildRuntime(car, JSON.parse(JSON.stringify(cfg))), cfg.paint, cfg.upgrades.aero | 0);
+  }
+
+  updateWallet() {
+    const p = this.save.profile;
+    $('#p-credits').textContent = Math.round(p.credits).toLocaleString('pt-BR');
+    $$('[data-bind="credits"]').forEach((e) => (e.textContent = Math.round(p.credits).toLocaleString('pt-BR')));
+    $('#p-level').textContent = p.level; $('#p-name').textContent = p.name; $('#p-rep').textContent = p.rep;
+    $('#p-xp').style.width = (p.xp / xpForLevel(p.level) * 100).toFixed(0) + '%';
+  }
+
+  // ================= menu principal =================
+  renderMenu() {
+    this._shownKey = null;
+    this.updateWallet();
+    const car = CAR_BY_ID[this.save.selected], cfg = this.save.owned[car.id];
+    const { m, r } = measureCached(car, cfg);
+    $('#menu-car-card').innerHTML = `<div class="sub">CARRO ATIVO</div><h2>${esc(car.maker)} ${esc(car.name)}</h2>
+      <div class="row"><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span><b>PI ${r.PI}</b><span class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></span></div>
+      <div class="kv"><span>Potência</span><b>${Math.round(m.stats.peakPower / 735.5)} cv</b><span>0–100</span><b>${m.t0_100?.toFixed(2)} s</b><span>Final</span><b>${Math.round(m.top)} km/h</b></div>
+      ${this.audio.currentTrack ? `<div class="sub" style="margin-top:8px">♪ ${esc(this.audio.currentTrack.title)}</div>` : ''}`;
+    const l = this.save.last;
+    $('#quick-label').textContent = `${MODES[l.mode].name} · ${TRACK_BY_ID[l.track].name}`;
+  }
+
+  // ================= modos / configuração =================
+  renderModes() {
+    const f = this.modeFilter || 'all';
+    const art = { race: 'linear-gradient(135deg,#11314a,#0b1119 60%), radial-gradient(circle at 80% 20%, #00d9ff55, transparent 50%)', drift: 'linear-gradient(135deg,#2d1650,#0b1119 60%)', timeattack: 'linear-gradient(135deg,#4a2010,#0b1119 60%)', free: 'linear-gradient(135deg,#123a2a,#0b1119 60%)' };
+    const icon = { race: '🏁', drift: '💨', timeattack: '⏱', free: '🛠' };
+    const cards = Object.values(MODES).filter((m) => f === 'all' || m.tag === f).map((m) => `
+      <button class="mode-card" data-mode="${m.id}" style="--art:${art[m.id]}"><span class="icon">${icon[m.id]}</span><h2>${esc(m.name)}</h2><p>${esc(m.desc)}</p>
+      <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div></button>`).join('');
+    const online = (f === 'all' || f === 'online') ? `<div class="mode-card disabled" style="--art:linear-gradient(135deg,#222,#0b1119)"><span class="icon">🌐</span><h2>Online</h2><p>Requer servidor autoritativo — não implementado neste build.</p><div class="meta"><span class="badge warn">INDISPONÍVEL</span></div></div>` : '';
+    $('#mode-cards').innerHTML = cards + online;
+    $$('#mode-cards [data-mode]').forEach((b) => b.addEventListener('click', () => { this.save.last.mode = b.dataset.mode; this.persist(); this.go('setup'); }));
+  }
+
+  renderSetup() {
+    const l = this.save.last, mode = MODES[l.mode], tr = this.track;
+    $('#setup-title').textContent = mode.name;
+    const rec = this.save.records[`${this.recKey(l.track, l.mode)}`];
+    let curves = 0; for (let i = 0; i < tr.N; i++) { const a = Math.abs(tr.curv[i]) > 1 / 80, b = Math.abs(tr.curv[(i + 1) % tr.N]) > 1 / 80; if (a && !b) curves++; }
+    $('#setup-track').innerHTML = `<h2>${esc(tr.def.name)}</h2><canvas class="track-map" id="tmap"></canvas>
+      <div class="kv" style="margin-top:10px"><span>Região</span><b>${esc(tr.def.region)}</b><span>Extensão</span><b>${(tr.length / 1000).toFixed(2)} km</b><span>Curvas</span><b>${curves}</b><span>Superfície</span><b>Asfalto / zebras / concreto</b><span>Horário</span><b>Noite</b><span>Recorde</span><b>${rec ? (l.mode === 'drift' ? (rec.drift || 0).toLocaleString('pt-BR') + ' pts' : fmtTime(rec.lap)) : '—'}</b></div>
+      <p style="font-size:13px">${esc(tr.def.desc)}</p>`;
+    this.drawTrackMap($('#tmap'));
+    const seg = (key, opts, label) => `<div class="opt"><label>${label}</label><div class="seg" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${String(l[key]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+    let o = '';
+    if (mode.laps) o += seg('laps', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']], 'Voltas');
+    if (mode.ai) o += seg('opponents', [[1, '1'], [3, '3'], [5, '5'], [7, '7']], 'Adversários') + seg('difficulty', DIFFS.map((d, i) => [i, d]), 'Dificuldade');
+    o += seg('wet', [[false, 'Seco'], [true, 'Chuva']], 'Clima');
+    o += `<p class="muted" style="font-size:12px">Chuva reduz a aderência (×0,82), adiciona gotas e menos fumaça. Tráfego e outros horários: pendentes.</p>`;
+    $('#setup-options').innerHTML = o;
+    $$('#setup-options .seg').forEach((sg) => $$('button', sg).forEach((b) => b.addEventListener('click', () => {
+      const k = sg.dataset.key; let v = b.dataset.v; v = v === 'true' ? true : v === 'false' ? false : +v;
+      l[k] = v; this.persist(); $$('button', sg).forEach((x) => x.classList.toggle('on', x === b)); this.audio.ui('focus');
+    })));
+    $('#setup-car').innerHTML = `<h2>Carro</h2><div class="car-pick">${Object.keys(this.save.owned).map((id) => {
+      const c = CAR_BY_ID[id], { r } = measureCached(c, this.save.owned[id]);
+      return `<button data-id="${id}" class="${id === this.save.selected ? 'on' : ''}"><b>${esc(c.maker)} ${esc(c.name)}</b><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls} ${r.PI}</span><small>${esc(r.primary)} / ${esc(r.secondary)}</small></button>`;
+    }).join('')}</div><button class="btn wide" data-go="garage" style="margin-top:10px">Ajustar na garagem</button>`;
+    $$('#setup-car [data-id]').forEach((b) => b.addEventListener('click', () => { this.save.selected = b.dataset.id; this.persist(); this.renderSetup(); this.showCar(b.dataset.id); }));
+  }
+
+  drawTrackMap(cv) {
+    const tr = this.track, W = cv.clientWidth || 400, H = cv.clientHeight || 280, dpr = 2;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d'); g.scale(dpr, dpr);
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < tr.N; i++) { a = Math.min(a, tr.px[i]); b = Math.max(b, tr.px[i]); c = Math.min(c, tr.pz[i]); d = Math.max(d, tr.pz[i]); }
+    const s = Math.min((W - 30) / (b - a), (H - 30) / (d - c));
+    const X = (x) => W / 2 - (x - (a + b) / 2) * s, Y = (z) => H / 2 - (z - (c + d) / 2) * s;
+    g.lineJoin = 'round';
+    for (const [w, col] of [[9, '#1e2632'], [4, '#00D9FF']]) {
+      g.lineWidth = w; g.strokeStyle = col; g.beginPath();
+      for (let i = 0; i <= tr.N; i += 2) { const k = i % tr.N; i ? g.lineTo(X(tr.px[k]), Y(tr.pz[k])) : g.moveTo(X(tr.px[k]), Y(tr.pz[k])); }
+      g.stroke();
+    }
+    for (const z of tr.zones) {
+      g.lineWidth = 4; g.strokeStyle = z.type === 'tunnel' ? '#FFB547' : z.type === 'drift' ? '#A878FF' : '#FF6533'; g.beginPath();
+      for (let i = z.i0; i !== z.i1; i = (i + 1) % tr.N) g.lineTo(X(tr.px[i]), Y(tr.pz[i]));
+      g.stroke();
+    }
+    g.fillStyle = '#fff'; g.fillRect(X(tr.px[0]) - 5, Y(tr.pz[0]) - 2, 10, 4);
+    g.font = '11px system-ui'; g.fillStyle = '#A9B5C5';
+    g.fillText('■ túnel', 8, H - 34); g.fillStyle = '#FF6533'; g.fillText('■ viaduto', 8, H - 20); g.fillStyle = '#A878FF'; g.fillText('■ área de drift', 8, H - 6);
+    g.fillStyle = '#FFB547'; g.fillText('■', 8, H - 34);
+  }
+
+  recKey(track, mode) { return (this.settings.sandbox ? 'sandbox:' : '') + `${track}:${mode}`; }
+
+  quickRace() {
+    if (this.save.settings && !this.audio.ready) this.unlockAudio();
+    this.startFromSetup();
+  }
+
+  startFromSetup() {
+    const l = this.save.last;
+    const car = CAR_BY_ID[this.save.selected];
+    this.startRace({ mode: l.mode, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg: this.save.owned[car.id], returnTo: 'menu' });
+  }
+
+  testDrive(car, cfg, returnTo) {
+    this.unlockAudio();
+    this.startRace({ mode: 'free', laps: 99, opponents: 0, difficulty: 1, wet: false, car, cfg: JSON.parse(JSON.stringify(cfg)), returnTo, testDrive: true });
+  }
+
+  // ================= corrida =================
+  startRace(o) {
+    this.unlockAudio();
+    if (this.session) this.disposeSession();
+    this.raceOpts = o;
+    const settings = this.settings;
+    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings });
+    const rec = this.save.records[this.recKey(this.track.def.id, o.mode)];
+    this.session.recordLap = rec?.lap;
+    const pm = this.session.player.model;
+    pm.root.add(this.headlight); pm.root.add(this.headlight.target);
+    this.headlight.position.set(0, 0.2, this.session.player.v.rt.bodyFrontZ - 0.2);
+    this.headlight.target.position.set(0, -1.2, 30);
+    for (const c of this.session.cars) c.model.setLights(true);
+    this.fx.clear();
+    this.chase.inited = false;
+    this.post.setScene(this.raceScene, this.camera);
+    this.hud.setTrack(this.track); this.hud.show(true);
+    this.audio.startCar(o.car);
+    const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
+    $('#touch').classList.toggle('hidden', !touch);
+    document.body.classList.add('in-race');
+    $$('.screen.active').forEach((e) => e.classList.remove('active'));
+    this.stack = [];
+    this.screen = 'race'; this.paused = false;
+    this.finishTimer = null; this.wrongT = 0;
+    if (o.testDrive) this.hud.alert('TEST DRIVE · Esc para voltar', 'warn', 3);
+  }
+
+  restartRace() { if (this.raceOpts) this.startRace(this.raceOpts); }
+
+  disposeSession() {
+    const pm = this.session.player.model;
+    pm.root.remove(this.headlight); pm.root.remove(this.headlight.target);
+    this.session.dispose();
+    this.session = null;
+    this.audio.stopCar();
+    this.fx.clear();
+  }
+
+  endRace(toScreen) {
+    const ret = toScreen || this.raceOpts?.returnTo || 'menu';
+    if (this.session) this.disposeSession();
+    this.hud.show(false);
+    $('#touch').classList.add('hidden');
+    document.body.classList.remove('in-race');
+    $$('.screen.active').forEach((e) => e.classList.remove('active'));
+    this.paused = false;
+    this.post.setScene(this.showroom.scene, this.showroom.camera);
+    this.screen = null; this._shownKey = null;
+    this.stack = ret === 'menu' ? [] : ['menu'];
+    this.go(ret, false);
+  }
+
+  setPaused(p) {
+    if (!this.session) return;
+    this.paused = p;
+    $('#scr-pause').classList.toggle('active', p);
+    if (p) { this.screen = 'race'; setTimeout(() => $('#p-resume').focus(), 50); }
+    if (this.audio.ready) this.audio.bus.engine.gain.value = p ? 0 : (this.settings.volume.engine ?? 0.8);
+    if (this.audio.ready) this.audio.bus.fx.gain.value = p ? 0 : (this.settings.volume.fx ?? 0.8);
+  }
+
+  cycleCamera() { const n = this.chase.cycle(); this.hud.alert(n, '', 1.0); }
+
+  handleRaceEvents() {
+    const S = this.session, hud = this.hud, A = this.audio;
+    for (const e of S.frameEvents) {
+      switch (e.t) {
+        case 'count': hud.count(e.n); A.ui('count'); break;
+        case 'go': hud.count('VAI!'); A.ui('go'); break;
+        case 'lap': {
+          const rec = S.recordLap;
+          if (rec) hud.showDelta(e.time - rec);
+          hud.alert(`VOLTA ${e.n} · ${fmtTime(e.time)}`, e.best ? 'good' : '', 2.2);
+          if (e.best && (!rec || e.time < rec)) A.ui('record');
+          break;
+        }
+        case 'finish': hud.alert(S.mode === 'race' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = 2.5; break;
+        case 'wall': case 'carhit':
+          this.fx.sparksAt(e.x, e.y, e.z, 0, 0, Math.min(40, (e.impulse / 400) | 0));
+          if (e.player) { this.chase.addShake(Math.min(1, e.impulse / 15000)); if (e.t === 'carhit') A.thump(Math.min(1, e.impulse / 15000)); if (this.settings.vibration && navigator.vibrate && e.impulse > 5000) navigator.vibrate(30); }
+          break;
+        case 'drift': {
+          const d = e.e;
+          if (d.t === 'transition') hud.alert('TRANSIÇÃO!', 'drift', 0.9);
+          else if (d.t === 'bank' && d.pts > 200) hud.alert(`+${d.pts.toLocaleString('pt-BR')}`, 'drift', 1.4);
+          else if (d.t === 'lost') { hud.alert('COMBO PERDIDO', 'bad', 1.4); A.ui('error'); }
+          else if (d.t === 'proximity') hud.alert('PERTO DO MURO ×1.5', 'drift', 1);
+          break;
+        }
+        case 'respawn': hud.alert('REPOSICIONADO', 'warn', 1.2); break;
+      }
+    }
+  }
+
+  showResults() {
+    const S = this.session, res = S.results(), s = this.save, sand = this.settings.sandbox;
+    const diffMul = [0.7, 1, 1.35, 1.7][S.difficulty] ?? 1;
+    let credits = 0, xp = 0, rep = 0;
+    if (res.mode === 'race') { credits = ([12000, 8000, 6000, 4000, 2500, 1500, 1000, 800][res.position - 1] || 500) * diffMul * (S.opponents / 5 + 0.4); xp = 350 + (res.total - res.position) * 120; rep = res.position === 1 ? 40 : 10; }
+    else if (res.mode === 'drift') { credits = res.drift * 0.4; xp = res.drift * 0.04; rep = Math.round(res.drift / 4000); }
+    else if (res.mode === 'timeattack') { credits = isFinite(res.bestLap) ? 3000 : 0; xp = 300; }
+    if (sand || this.raceOpts.testDrive) { credits = 0; xp = 0; rep = 0; }
+    credits = Math.round(credits); xp = Math.round(xp);
+    const key = this.recKey(res.track, res.mode);
+    const rec = s.records[key] || {};
+    const carName = S.player.car.maker + ' ' + S.player.car.name;
+    let newRec = [];
+    if (!this.raceOpts.testDrive) {
+      if (isFinite(res.bestLap) && (!rec.lap || res.bestLap < rec.lap)) { rec.lap = res.bestLap; rec.lapCar = carName; newRec.push('Melhor volta'); }
+      if (res.drift > 0 && (!rec.drift || res.drift > rec.drift)) { rec.drift = res.drift; rec.driftCar = carName; newRec.push('Pontuação de drift'); }
+      s.records[key] = rec;
+      s.profile.credits += credits; s.profile.rep += rep;
+      const lv = addXP(s, xp);
+      s.stats.races++; if (res.mode === 'race' && res.position === 1) s.stats.wins++;
+      s.stats.driftBest = Math.max(s.stats.driftBest, res.driftBest || 0);
+      this.persist();
+      if (lv) toast(`Nível ${s.profile.level}!`, 'ok', 3000);
+    }
+    if (newRec.length) this.audio.ui('record');
+    $('#results-body').innerHTML = `<div class="stagger">
+      <div class="row"><div class="big">${res.mode === 'race' ? res.position + 'º' : res.mode === 'drift' ? res.drift.toLocaleString('pt-BR') : fmtTime(res.bestLap)}</div>
+        <div><h2>${esc(MODES[res.mode].name)}</h2><div class="muted">${esc(res.trackName)} · ${esc(carName)}</div></div></div>
+      ${newRec.length ? `<div class="badge ok" style="margin:8px 0">NOVO RECORDE: ${newRec.join(' · ')}${sand ? ' (sandbox)' : ''}</div>` : ''}
+      <table class="tbl"><tr><th>#</th><th>Piloto</th><th>Carro</th><th class="r">Tempo</th><th class="r">Melhor volta</th></tr>
+      ${res.order.map((r, i) => `<tr style="${r.player ? 'color:var(--cyan)' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.car)}</td><td class="r">${r.time ? fmtTime(r.time) : 'em pista'}</td><td class="r">${isFinite(r.best) ? fmtTime(r.best) : '—'}</td></tr>`).join('')}</table>
+      <div class="kv" style="margin:10px 0"><span>Voltas</span><b class="num">${res.lapTimes.map(fmtTime).join(' · ') || '—'}</b><span>Pontos de drift</span><b class="num">${res.drift.toLocaleString('pt-BR')}</b><span>Danos</span><b>${Math.round(res.damage * 100)}%</b></div>
+      <div class="reward">Recompensa: <b>${money(credits)}</b> · ${xp} XP · +${rep} REP${sand ? ' <span class="badge warn">SANDBOX</span>' : ''}</div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="r-garage">Garagem</button><button class="btn" id="r-menu">Menu</button><button class="btn primary" id="r-again">Repetir</button></div></div>`;
+    $('#scr-results').classList.add('active');
+    this.screen = 'results';
+    $('#r-again').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.restartRace(); });
+    $('#r-menu').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.endRace('menu'); });
+    $('#r-garage').addEventListener('click', () => { $('#scr-results').classList.remove('active'); this.endRace('garage'); });
+    setTimeout(() => $('#r-again').focus(), 80);
+  }
+
+  // ================= laço principal =================
+  frame(t) {
+    requestAnimationFrame((tt) => this.frame(tt));
+    const dt = Math.min(0.1, (t - this.last) / 1000);
+    this.last = t;
+    this.frameTimes.push(dt * 1000); if (this.frameTimes.length > 240) this.frameTimes.shift();
+    this.input.update(dt);
+    this.nav.pollGamepad();
+    if (this.session) this.raceFrame(dt);
+    else {
+      this.showroom.active = true;
+      this.showroom.update(dt, this.camera.aspect);
+      this.post.draw(0, false);
+    }
+    this.input.endFrame();
+  }
+
+  raceFrame(dt) {
+    const S = this.session, inp = this.input;
+    this.showroom.active = false;
+    if (this.screen === 'race' && !this.paused) {
+      if (inp.pressed('pause')) { this.setPaused(true); }
+      if (inp.pressed('camera')) this.cycleCamera();
+      if (inp.pressed('reset') && S.state !== 'countdown') S.respawn(S.player);
+      const pv = S.player.v;
+      if (inp.pressed('shiftUp')) { if (S.settings.assists.autoGear) { pv.assists.autoGear = false; S.settings.assists.autoGear = false; this.hud.alert('CÂMBIO MANUAL', '', 1); } pv.input.shiftUp = true; }
+      if (inp.pressed('shiftDown')) { if (S.settings.assists.autoGear) { pv.assists.autoGear = false; S.settings.assists.autoGear = false; this.hud.alert('CÂMBIO MANUAL', '', 1); } pv.input.shiftDown = true; }
+      if (this.raceOpts.testDrive && inp.pressed('pause')) { this.setPaused(false); this.endRace(); return; }
+    } else if (this.paused && inp.pressed('pause') && this.screen === 'race') this.setPaused(false);
+    const running = !this.paused && this.screen !== 'results';
+    const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
+    if (running) this.handleRaceEvents();
+    if (!this.session) return; // encerrada por evento
+    S.render(alpha, running ? dt : 0, this.camera.position);
+    const pv = S.player.v;
+    if (running) {
+      for (const c of S.cars) if (c.isPlayer || c.model.root.position.distanceToSquared(this.camera.position) < 120 * 120) this.fx.emitFor(c.idx, c.v, dt, S.track.wet);
+      this.fx.update(dt);
+      // contramão
+      if (S.player.wrongWay) { this.wrongT += dt; if (this.wrongT > 1.2) { this.hud.alert('CONTRAMÃO', 'bad', 0.5); } } else this.wrongT = 0;
+      if (this.finishTimer !== null) { this.finishTimer -= dt; if (this.finishTimer <= 0) { this.finishTimer = null; this.showResults(); } }
+    }
+    this.chase.update(dt, S.player.model, pv, S.track, inp.held('lookBack'));
+    this.speedLines.update(dt, this.camera, pv.speed, pv.nitroActive, this.settings.reduceMotion);
+    this.rain.update(dt, this.camera, pv.vel, S.track.wet);
+    // sombra acompanha o jogador
+    const p = S.player.model.root.position;
+    this.moon.position.set(p.x - 60, p.y + 120, p.z - 90); this.moon.target.position.copy(p);
+    // áudio: rival mais próximo com Doppler
+    let near = null, nd = Infinity;
+    for (const c of S.cars) { if (c.isPlayer) continue; const d = c.model.root.position.distanceTo(this.camera.position); if (d < nd) { nd = d; near = c; } }
+    let rival = null;
+    if (near) {
+      const dx = near.v.pos.x - pv.pos.x, dz = near.v.pos.z - pv.pos.z, d = Math.hypot(dx, dz) || 1;
+      const closing = -((near.v.vel.x - pv.vel.x) * dx + (near.v.vel.z - pv.vel.z) * dz) / d;
+      const right = dx * -pv.right.x + dz * -pv.right.z;
+      rival = { veh: near.v, dist: nd, closing, pan: right / d };
+    }
+    if (running) this.audio.updateCar(pv, rival);
+    const ft = this.frameTimes;
+    const fps = this.settings.showFps ? `${Math.round(1000 / (ft.reduce((a, b) => a + b, 0) / ft.length))} FPS · p95 ${p95(ft).toFixed(1)} ms · ${this.renderer.info.render.calls} draws` : '';
+    this.hud.update(dt, S, fps);
+    this.post.draw(Math.abs(pv.speedFwd) * 3.6, pv.nitroActive);
+  }
+
+  // ================= recordes =================
+  renderRecords() {
+    const r = this.save.records, st = this.save.stats;
+    const rows = Object.entries(r).map(([k, v]) => {
+      const parts = k.split(':'), sand = parts[0] === 'sandbox';
+      const [track, mode] = sand ? parts.slice(1) : parts;
+      return `<tr><td>${esc(TRACK_BY_ID[track]?.name || track)}${sand ? ' <span class="badge warn">SANDBOX</span>' : ''}</td><td>${esc(MODES[mode]?.name || mode)}</td><td class="r">${v.lap ? fmtTime(v.lap) : '—'}</td><td>${esc(v.lapCar || '')}</td><td class="r">${v.drift ? v.drift.toLocaleString('pt-BR') : '—'}</td><td>${esc(v.driftCar || '')}</td></tr>`;
+    }).join('');
+    $('#records-body').innerHTML = `<div class="kv" style="max-width:420px;margin-bottom:14px"><span>Provas</span><b>${st.races}</b><span>Vitórias</span><b>${st.wins}</b><span>Melhor cadeia de drift</span><b>${(st.driftBest || 0).toLocaleString('pt-BR')}</b><span>Nível</span><b>${this.save.profile.level}</b></div>
+      <table class="tbl"><tr><th>Pista</th><th>Modo</th><th class="r">Melhor volta</th><th>Carro</th><th class="r">Drift</th><th>Carro</th></tr>${rows || '<tr><td colspan="6" class="muted">Nenhum recorde ainda. Complete uma volta!</td></tr>'}</table>
+      <p class="muted" style="font-size:12px">Recordes feitos com o Sandbox ativo ficam separados e não contam no ranking normal.</p>`;
+  }
+
+  // ================= configurações =================
+  renderSettings(tab) {
+    const s = this.settings, B = $('#settings-body');
+    B.innerHTML = '';
+    const save = () => { this.persist(); this.applySettings(); };
+    const h = (t) => { const e = document.createElement('div'); e.className = 'group-title'; e.textContent = t; B.appendChild(e); };
+    const tog = (label, get, set, note) => { const e = document.createElement('label'); e.className = 'toggle'; e.innerHTML = `<span>${esc(label)}${note ? `<br><small class="muted">${esc(note)}</small>` : ''}</span><input type="checkbox" ${get() ? 'checked' : ''}>`; e.querySelector('input').addEventListener('change', (ev) => { set(ev.target.checked); save(); }); B.appendChild(e); };
+    const sel = (label, opts, get, set) => { const e = document.createElement('div'); e.className = 'toggle'; e.innerHTML = `<span>${esc(label)}</span><select>${opts.map(([v, n]) => `<option value="${v}" ${String(get()) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`; e.querySelector('select').addEventListener('change', (ev) => { set(ev.target.value); save(); }); B.appendChild(e); };
+    const rng = (label, min, max, step, get, set, unit = '') => { const e = document.createElement('div'); e.className = 'slider'; e.innerHTML = `<label>${esc(label)}</label><span class="val num">${(+get()).toFixed(step < 1 ? 2 : 0)}${unit}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${get()}">`; const v = e.querySelector('.val'); e.querySelector('input').addEventListener('input', (ev) => { set(+ev.target.value); v.textContent = (+ev.target.value).toFixed(step < 1 ? 2 : 0) + unit; save(); }); B.appendChild(e); };
+    if (tab === 'gfx') {
+      h('Predefinição');
+      sel('Qualidade', Object.keys(QUALITY).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), () => s.quality, (v) => { s.quality = v; Object.assign(s, QUALITY[v]); this.renderSettings('gfx'); });
+      h('Detalhes');
+      rng('Escala de resolução', 0.5, 1.5, 0.05, () => s.resScale, (v) => (s.resScale = v), '×');
+      tog('Sombras', () => s.shadows, (v) => (s.shadows = v));
+      tog('Bloom (brilho neon)', () => s.bloom, (v) => (s.bloom = v));
+      tog('Desfoque de movimento periférico', () => s.motionBlur, (v) => (s.motionBlur = v));
+      tog('Mostrar FPS / frame time p95 / draw calls', () => s.showFps, (v) => (s.showFps = v));
+      sel('Frequência da física', [[120, '120 Hz (padrão)'], [60, '60 Hz (econômico)']], () => s.physicsHz, (v) => (s.physicsHz = +v));
+      B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">A física roda em passo fixo independente do FPS; a mudança de frequência vale a partir da próxima prova.</p>');
+    } else if (tab === 'audio') {
+      h('Volumes');
+      for (const [k, n] of [['master', 'Geral'], ['engine', 'Motor'], ['fx', 'Efeitos (pneus, vento, impactos)'], ['music', 'Música'], ['ui', 'Interface']]) rng(n, 0, 1, 0.05, () => s.volume[k], (v) => (s.volume[k] = v));
+      h('Trilha sonora');
+      tog('Tocar música', () => s.musicOn !== false, (v) => (s.musicOn = v));
+      const cur = this.audio.currentTrack;
+      B.insertAdjacentHTML('beforeend', `<div class="toggle"><span>Tocando agora: <b>${cur ? esc(cur.title) : '—'}</b></span><button class="btn" id="s-next">Próxima faixa</button></div>
+        <p class="muted" style="font-size:12px">${PLAYLIST.length} faixas em ordem aleatória: ${PLAYLIST.map((p) => esc(p.title)).join(' · ')}. Efeitos do motor são sintetizados em tempo real (camadas por RPM e carga).</p>`);
+      $('#s-next').addEventListener('click', () => { this.unlockAudio(); this.audio.nextTrack(); setTimeout(() => this.renderSettings('audio'), 400); });
+    } else if (tab === 'cam') {
+      rng('Ajuste de FOV', -10, 15, 1, () => s.fovOffset, (v) => (s.fovOffset = v), '°');
+      tog('Tremor de câmera', () => s.shake !== false, (v) => (s.shake = v));
+      tog('Minimapa rotativo', () => s.minimapRotate !== false, (v) => (s.minimapRotate = v));
+      B.insertAdjacentHTML('beforeend', `<p class="muted" style="font-size:12px">Câmeras: ${CAM_MODES.join(', ')} (tecla V / Y no gamepad). FOV horizontal segue a tabela 65→110° entre 0 e 360 km/h, convertido para vertical pelo aspecto.</p>`);
+    } else if (tab === 'assist') {
+      const a = s.assists;
+      h('Assistências');
+      tog('ABS', () => a.abs, (v) => (a.abs = v));
+      tog('Controle de tração (TCS)', () => a.tcs, (v) => (a.tcs = v));
+      tog('Câmbio automático', () => a.autoGear, (v) => (a.autoGear = v), 'Manual: Q/E (LB/RB). C = embreagem.');
+      sel('Assistência de drift (contraesterço)', [[0, 'Simulação (desligada)'], [1, 'Profissional'], [2, 'Arcade'], [3, 'Iniciante']], () => a.driftAssist, (v) => (a.driftAssist = +v));
+      sel('Controle de estabilidade', [[0, 'Desligado'], [1, 'Profissional'], [2, 'Arcade'], [3, 'Iniciante']], () => a.stability, (v) => (a.stability = +v));
+      tog('Redução do esterço com a velocidade', () => a.steerAssist > 0, (v) => (a.steerAssist = v ? 1 : 0));
+      h('Sandbox');
+      tog('Modo Sandbox', () => s.sandbox, (v) => (s.sandbox = v), 'Compras grátis e potência livre. Recordes ficam separados e não pontuam.');
+    } else if (tab === 'controls') {
+      h('Teclado (clique e pressione a nova tecla)');
+      const km = document.createElement('div'); km.className = 'keymap';
+      for (const [act, name] of ACTIONS) {
+        const keys = s.keys[act] || [];
+        km.insertAdjacentHTML('beforeend', `<span>${esc(name)}</span><button data-a="${act}" data-i="0">${esc(keyLabel(keys[0]))}</button><button data-a="${act}" data-i="1">${esc(keyLabel(keys[1]))}</button>`);
+      }
+      B.appendChild(km);
+      $$('button', km).forEach((b) => b.addEventListener('click', () => {
+        b.classList.add('wait'); b.textContent = '…';
+        this.input.rebinding = (code) => { const a = b.dataset.a; s.keys[a] = s.keys[a] || []; s.keys[a][+b.dataset.i] = code; save(); this.renderSettings('controls'); };
+      }));
+      const rb = document.createElement('button'); rb.className = 'btn'; rb.textContent = 'Restaurar teclas'; rb.style.marginTop = '10px';
+      rb.addEventListener('click', () => { s.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); save(); this.renderSettings('controls'); }); B.appendChild(rb);
+      h('Gamepad (PS/Xbox, mapeamento padrão)');
+      rng('Zona morta', 0, 0.4, 0.01, () => s.deadzone, (v) => (s.deadzone = v));
+      rng('Curva do analógico', 1, 2.5, 0.05, () => s.steerCurve, (v) => (s.steerCurve = v));
+      rng('Sensibilidade', 0.5, 1.5, 0.05, () => s.padSens, (v) => (s.padSens = v));
+      rng('Velocidade do esterço no teclado', 2, 12, 0.5, () => s.kbSteerRate, (v) => (s.kbSteerRate = v));
+      B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">RT acelera · LT freia · A freio de mão · X nitro · B embreagem · LB/RB marchas · Y câmera · Start pausa · Select reposiciona.</p>');
+      h('Toque (celular/tablet em paisagem)');
+      sel('Controles na tela', [['auto', 'Automático'], ['buttons', 'Botões'], ['tilt', 'Giroscópio'], ['off', 'Desligados']], () => s.touchMode, (v) => (s.touchMode = v));
+      rng('Tamanho dos botões', 0.7, 1.4, 0.05, () => s.touchScale, (v) => (s.touchScale = v), '×');
+      rng('Opacidade', 0.25, 1, 0.05, () => s.touchOpacity, (v) => (s.touchOpacity = v));
+      tog('Canhoto (inverte lados)', () => s.leftHanded, (v) => (s.leftHanded = v));
+      tog('Vibração', () => s.vibration, (v) => (s.vibration = v));
+    } else if (tab === 'access') {
+      tog('Reduzir movimento (sem desfoque, tremor e FOV extremo)', () => s.reduceMotion, (v) => (s.reduceMotion = v));
+      rng('Escala do HUD', 0.7, 1.4, 0.05, () => s.hudScale, (v) => (s.hudScale = v), '×');
+      tog('HUD minimalista', () => s.hudMinimal, (v) => (s.hudMinimal = v));
+      B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">Estados nunca são indicados apenas por cor (textos e ícones acompanham). Navegação completa por teclado/gamepad: setas + Enter, Esc volta.</p>');
+    } else if (tab === 'data') {
+      h('Save local (versão ' + this.save.version + ')');
+      B.insertAdjacentHTML('beforeend', `<div class="row"><button class="btn" id="s-exp">Exportar</button><label class="btn">Importar<input type="file" id="s-imp" accept="application/json" hidden></label><button class="btn danger" id="s-reset">Apagar progresso</button><button class="btn" id="s-def">Restaurar configurações</button></div>
+        <p class="muted" style="font-size:12px">Backup automático a cada gravação. Se o save principal corromper, o backup é carregado.</p>`);
+      $('#s-exp').addEventListener('click', () => exportSave(this.save));
+      $('#s-imp').addEventListener('change', async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        if (f.size > 2e6) { toast('Arquivo grande demais', 'err'); return; }
+        try { const ns = importSave(await f.text()); this.save = ns; this.settings = ns.settings; this.persist(); toast('Save importado', 'ok'); location.reload(); } catch (err) { toast('Arquivo inválido: ' + err.message, 'err'); }
+      });
+      $('#s-reset').addEventListener('click', async () => { if (await confirmModal('Apagar progresso', 'Carros, créditos e recordes serão apagados. Isso não pode ser desfeito.', 'Apagar', true)) { this.save = defaultSave(); this.persist(); location.reload(); } });
+      $('#s-def').addEventListener('click', async () => { if (await confirmModal('Restaurar configurações', 'Voltar todas as configurações ao padrão?', 'Restaurar')) { Object.assign(this.settings, defaultSettings()); save(); this.renderSettings('data'); } });
+    }
+  }
+}
+
+function p95(arr) { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length * 0.95)] || 0; }
+
+const app = new App();
+app.boot();
