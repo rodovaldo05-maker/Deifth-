@@ -1,0 +1,346 @@
+{
+ "S": {
+  "tempest_estrondo": {
+   "distrito_neon": {
+    "median": 97.08333333335666,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 88.40000000001642,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 70.6083333333356,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "desordem_apocalipse": {
+   "distrito_neon": {
+    "median": 96.35000000002275,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 87.47500000001568,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 70.95000000000253,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "minogon_minotauro": {
+   "distrito_neon": {
+    "median": 97.58333333335706,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 88.81666666668342,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 72.10833333333679,
+    "walls": [
+     0,
+     0,
+     147
+    ]
+   }
+  },
+  "celeste_golden_sky": {
+   "distrito_neon": {
+    "median": 98.27500000002428,
+    "walls": [
+     4,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 88.30000000001634,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 73.05833333333754,
+    "walls": [
+     0,
+     0,
+     20
+    ]
+   }
+  }
+ },
+ "S+": {
+  "tempest_exorcista": {
+   "distrito_neon": {
+    "median": 92.21666666668612,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 83.50833333334586,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 67.25833333333293,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "desordem_cacador": {
+   "distrito_neon": {
+    "median": 93.05000000002012,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 84.52500000001334,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 69.22500000000116,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "minogon_dragao": {
+   "distrito_neon": {
+    "median": 92.58333333335308,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 81.42500000001087,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 68.3583333333338,
+    "walls": [
+     0,
+     13,
+     15
+    ]
+   }
+  },
+  "celeste_black_sky": {
+   "distrito_neon": {
+    "median": 94.22500000002105,
+    "walls": [
+     0,
+     0,
+     4
+    ]
+   },
+   "deserto_rubro": {
+    "median": 82.21666666667817,
+    "walls": [
+     0,
+     0,
+     3
+    ]
+   },
+   "serra_verde": {
+    "median": 69.25833333333452,
+    "walls": [
+     10,
+     17,
+     23
+    ]
+   }
+  }
+ },
+ "X": {
+  "tempest_trovoada": {
+   "distrito_neon": {
+    "median": 92.43333333335296,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 84.1416666666797,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 68.01666666666686,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "desordem_desintegracao": {
+   "distrito_neon": {
+    "median": 94.98333333335499,
+    "walls": [
+     4,
+     3,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 84.45833333334662,
+    "walls": [
+     0,
+     0,
+     4
+    ]
+   },
+   "serra_verde": {
+    "median": 70.10000000000186,
+    "walls": [
+     0,
+     3,
+     0
+    ]
+   }
+  },
+  "minogon_brasa": {
+   "distrito_neon": {
+    "median": 90.73333333335161,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 81.64166666667771,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "serra_verde": {
+    "median": 66.59166666666573,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "celeste_underworld": {
+   "distrito_neon": {
+    "median": 91.82500000001914,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 82.45000000001168,
+    "walls": [
+     0,
+     0,
+     11
+    ]
+   },
+   "serra_verde": {
+    "median": 68.62500000000068,
+    "walls": [
+     11,
+     13,
+     24
+    ]
+   }
+  },
+  "aurex_stratum": {
+   "distrito_neon": {
+    "median": 90.50833333335143,
+    "walls": [
+     0,
+     0,
+     0
+    ]
+   },
+   "deserto_rubro": {
+    "median": 82.8916666666787,
+    "walls": [
+     12,
+     15,
+     22
+    ]
+   },
+   "serra_verde": {
+    "median": 67.20833333333289,
+    "walls": [
+     38,
+     42,
+     50
+    ]
+   }
+  }
+ }
+}

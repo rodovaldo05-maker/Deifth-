@@ -123,14 +123,14 @@
   "brand": "atlas",
   "name": "Vértice 1.6",
   "parts": 22,
-  "triangles": 46753
+  "triangles": 47822
  },
  {
   "id": "atlas_rastro",
   "brand": "atlas",
   "name": "Rastro GT",
   "parts": 22,
-  "triangles": 46765
+  "triangles": 47893
  },
  {
   "id": "grandal_ss6_47",
@@ -284,7 +284,7 @@
   "brand": "veltrix",
   "name": "Axis RS",
   "parts": 22,
-  "triangles": 72323
+  "triangles": 72294
  },
  {
   "id": "veltrix_axis_gt",
@@ -382,13 +382,13 @@
   "brand": "luminor",
   "name": "Spark GT",
   "parts": 22,
-  "triangles": 46763
+  "triangles": 47907
  },
  {
   "id": "luminor_metro",
   "brand": "luminor",
   "name": "Metro RS",
   "parts": 22,
-  "triangles": 46768
+  "triangles": 47909
  }
 ]

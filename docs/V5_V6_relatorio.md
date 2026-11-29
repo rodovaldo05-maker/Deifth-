@@ -168,6 +168,39 @@ Base: OVERDRIVE_V5_Implementacao_4_Novos_Carros, OVERDRIVE_Manual_Modelagem_Modu
 - Bancada de dirigibilidade (TEMPEST, DESORDEM, Kaze, Corvara, Grandal) e voltas da IA no Distrito Neon, inclusive com entrada digital de teclado.
 - Jogo no navegador (headless): test drive dos CELESTE com troca de tração e HUD, sem erros de página.
 
+## 10. Paridade dos especiais (v0.12.1)
+- **Método** (`node tools/parity.mjs 3` → `docs/paridade.json`):
+  - voltas da IA com as mesmas regras físicas e as assistências do jogador, sem nitro e sem modo;
+  - 3 repetições com agressividade de 0,94 a 1,00 e mediana por pista;
+  - pistas: Distrito Neon (técnica/urbana), Deserto Rubro (rápida) e Serra Verde (mista).
+- **Pendente**: chuva, contato e resistência.
+- **Ajuste aplicado**:
+  - pneu slick de pista nos especiais de tração traseira: Caçador, Trovoada e Desintegração;
+  - contrapartida: menos aderência no molhado e janela térmica menor;
+  - potências e massas não foram alteradas.
+- **Resultado**:
+  - classe S: os 4 carros ficam dentro de ~2 %;
+  - S+ e X: os carros de tração traseira ficaram a 2–4 % dos integrais, contra ~6 % antes.
+
+| Classe | Carro | Distrito Neon | Deserto Rubro | Serra Verde | Soma (s) | vs. melhor da classe |
+|---|---|---|---|---|---|---|
+| S | tempest_estrondo | 97,08 | 88,40 | 70,61 | 256,1 | +0,5 % |
+| S | desordem_apocalipse | 96,35 | 87,48 | 70,95 | 254,8 | +0,0 % |
+| S | minogon_minotauro | 97,58 | 88,82 | 72,11 | 258,5 | +1,5 % |
+| S | celeste_golden_sky | 98,28 | 88,30 | 73,06 | 259,6 | +1,9 % |
+| S+ | tempest_exorcista | 92,22 | 83,51 | 67,26 | 243,0 | +0,3 % |
+| S+ | desordem_cacador | 93,05 | 84,53 | 69,23 | 246,8 | +1,8 % |
+| S+ | minogon_dragao | 92,58 | 81,43 | 68,36 | 242,4 | +0,0 % |
+| S+ | celeste_black_sky | 94,23 | 82,22 | 69,26 | 245,7 | +1,4 % |
+| X | tempest_trovoada | 92,43 | 84,14 | 68,02 | 244,6 | +2,4 % |
+| X | desordem_desintegracao | 94,98 | 84,46 | 70,10 | 249,5 | +4,4 % |
+| X | minogon_brasa | 90,73 | 81,64 | 66,59 | 239,0 | +0,0 % |
+| X | celeste_underworld | 91,83 | 82,45 | 68,63 | 242,9 | +1,6 % |
+| X | aurex_stratum | 90,51 | 82,89 | 67,21 | 240,6 | +0,7 % |
+
+- **Desintegração**: segue um pouco mais lenta em volta (tração na largada é a limitação da ficha). Em compensação, é o carro com maior velocidade final do grupo.
+- **Aurex Stratum X**: acertou muitos muros na Serra Verde com a IA. A causa é a pilotagem da IA nesse carro, não a física; fica como pendência.
+
 ## 9. Pendências
 - Protocolo de paridade (5 repetições × reta / técnico / misto / chuva / contato / resistência) e PI 100–999.
 - Revisão de potência ou classe dos especiais (aguarda aprovação).

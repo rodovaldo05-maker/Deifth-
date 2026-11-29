@@ -17,7 +17,7 @@
   "front": 0.3,
   "rear": 0.3
  },
- "template": "atlas_mille",
+ "template": "HATCH5",
  "kit": "pecas",
  "rim": "five",
  "lights": {
@@ -39,12 +39,12 @@
    ],
    "box": {
     "min": [
-     -0.881,
-     0.24,
+     -0.882,
+     0.27,
      -2.217
     ],
     "max": [
-     0.881,
+     0.882,
      1.48,
      1.803
     ]
@@ -102,19 +102,19 @@
    "step": "P09",
    "label": "Faróis (carcaça, lente e emissor)",
    "meshes": 2,
-   "triangles": 100,
+   "triangles": 867,
    "materials": [
     "MeshStandardMaterial"
    ],
    "box": {
     "min": [
-     -0.72,
-     0.555,
-     1.803
+     -0.78,
+     0.654,
+     1.497
     ],
     "max": [
-     0.72,
-     0.765,
+     0.78,
+     0.846,
      1.803
     ]
    },
@@ -125,20 +125,20 @@
    "step": "P09",
    "label": "Lanternas (freio, ré)",
    "meshes": 2,
-   "triangles": 78,
+   "triangles": 379,
    "materials": [
     "MeshStandardMaterial"
    ],
    "box": {
     "min": [
      -0.76,
-     0.573,
+     0.961,
      -2.217
     ],
     "max": [
      0.76,
-     0.999,
-     -2.217
+     1.153,
+     -1.943
     ]
    },
    "components": []
@@ -148,19 +148,19 @@
    "step": "P06",
    "label": "Para-choque dianteiro: grade, tomadas, ganchos",
    "meshes": 1,
-   "triangles": 55,
+   "triangles": 57,
    "materials": [
     "MeshStandardMaterial"
    ],
    "box": {
     "min": [
-     -0.31,
-     0.593,
+     -0.35,
+     0.441,
      1.803
     ],
     "max": [
-     0.31,
-     0.766,
+     0.35,
+     0.675,
      1.803
     ]
    },
@@ -171,14 +171,14 @@
    "step": "P15",
    "label": "Emblemas, placas, letreiros e frisos",
    "meshes": 3,
-   "triangles": 34,
+   "triangles": 33,
    "materials": [
     "MeshStandardMaterial"
    ],
    "box": {
     "min": [
      -0.2,
-     0.346,
+     0.37,
      -2.217
     ],
     "max": [
@@ -201,14 +201,14 @@
    ],
    "box": {
     "min": [
-     -0.996,
-     1.009,
-     0.777
+     -1.016,
+     0.988,
+     0.347
     ],
     "max": [
-     0.996,
-     1.119,
-     0.868
+     1.016,
+     1.098,
+     0.438
     ]
    },
    "components": []
@@ -225,13 +225,13 @@
    "box": {
     "min": [
      -0.52,
-     1.036,
-     0.823
+     1.023,
+     0.557
     ],
     "max": [
      0.42,
-     1.087,
-     0.835
+     1.075,
+     0.569
     ]
    },
    "components": []
@@ -291,14 +291,14 @@
    ],
    "box": {
     "min": [
-     -0.647,
-     1.424,
-     -1.773
+     -0.59,
+     1.413,
+     -1.648
     ],
     "max": [
-     0.647,
-     1.47,
-     -1.552
+     0.59,
+     1.459,
+     -1.427
     ]
    },
    "components": []
@@ -325,14 +325,14 @@
    ],
    "box": {
     "min": [
-     -0.745,
+     -0.742,
      0.22,
-     -0.598
+     -0.864
     ],
     "max": [
-     0.745,
-     1.139,
-     0.869
+     0.742,
+     1.14,
+     0.603
     ]
    },
    "components": []
@@ -481,5 +481,5 @@
    }
   }
  ],
- "triangles": 46753
+ "triangles": 47822
 }

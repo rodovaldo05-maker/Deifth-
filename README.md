@@ -118,6 +118,7 @@ Todo carro é montado em **peças nomeadas** (`peça:carroceria`, `chassi`, `cai
   - **controle de drift** que segura o ângulo entre ~20° e 38° conforme o volante, sem cortar potência (indicador "CONTROLE DE DRIFT" no HUD).
   - O Caçador (Hunter Traction) e os CELESTE também têm o controle de drift.
 - No Distrito Neon, a chicane e o S de drift foram abertos e alargados.
+- Paridade dos especiais medida com voltas da IA em 3 pistas (`node tools/parity.mjs`). Classes S e S+ dentro de 2 %; na X, Trovoada a 2,4 % e Desintegração a 4,4 %. Caçador, Trovoada e Desintegração usam pneu slick de pista, que piora na chuva.
 - Bancada: [`docs/DIRIGIBILIDADE_relatorio.md`](docs/DIRIGIBILIDADE_relatorio.md) e [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
 Origem das artes: símbolos das fabricantes = imagens do autor; decalque do Kirin nas portas da TEMPEST gerado no SpriteCook (`kirin_decal.webp`); fundos/ícones/artes de pista gerados no SpriteCook para o projeto. Nenhum nome ou símbolo foi verificado juridicamente.
