@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.12.2';
+const VERSION = '0.12.3';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -437,7 +437,7 @@ class App {
     this.chase.inited = false;
     this.post.setScene(this.raceScene, this.camera);
     this.hud.setTrack(this.track); this.hud.show(true);
-    this.audio.startCar(o.car, this.session.player.v.rt); // perfil sonoro segue o runtime (turbo só soa se instalado)
+    this.audio.startCar(o.car, this.session.player.v.rt, { engineOff: !this.session.player.v.engineOn }); // perfil sonoro segue o runtime; no grid o motor começa desligado
     { const db = document.querySelector('#touch [data-act="drive"]'); if (db) db.hidden = !this.session.player.v.cel; } // botão TRAÇÃO só nos CELESTE
     const touch = settings.touchMode === 'off' ? false : (settings.touchMode && settings.touchMode !== 'auto') || window.matchMedia('(pointer: coarse)').matches;
     $('#touch').classList.toggle('hidden', !touch);
@@ -551,6 +551,9 @@ class App {
     for (const e of S.frameEvents) {
       switch (e.t) {
         case 'count': hud.count(e.n); A.ui('count'); break;
+        case 'grid': hud.alert(`LARGADA EM ${e.n}`, e.engineOn ? 'good' : 'warn', 1.05); if (!e.engineOn && e.n >= 9) hud.alert('LIGUE O MOTOR · I ou botão MOTOR', 'warn', 2.2); break;
+        case 'ignition': if (e.player) { hud.alert('MOTOR LIGANDO… acelere para provocar', 'good', 1.6); if (A.player) A.starter(A.player.P); } else A.rivalStart(e.dist); break;
+        case 'lateStart': hud.alert('MOTOR DESLIGADO NA LARGADA!', 'bad', 1.6); break;
         case 'go': hud.count('VAI!'); A.ui('go'); break;
         case 'lap': {
           const rec = S.recordLap;
@@ -657,6 +660,8 @@ class App {
     if (running && inp.pressed('nitro')) inp.state.nitroPress = true;
     if (running && inp.pressed('mode')) inp.state.modePress = true;
     if (running && inp.pressed('drive')) inp.state.drivePress = true;
+    if (running && inp.pressed('ignition')) inp.state.ignitionPress = true;
+    { const ib = document.querySelector('#touch [data-act="ignition"]'); if (ib && this.session) { const show = this.session.state === 'countdown' && !this.session.player.v.engineOn; if (ib.hidden === show) ib.hidden = !show; } }
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
     const nb = document.querySelector('#touch [data-act="nitro"]');
     if (nb) nb.classList.toggle('latched', !!S.nitroLatch);

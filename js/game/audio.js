@@ -169,7 +169,7 @@ export class AudioEngine {
   }
 
   // ---------- camadas do carro do jogador ----------
-  startCar(carDef, rt) {
+  startCar(carDef, rt, opts = {}) {
     if (!this.ready) return;
     this.stopCar();
     const ctx = this.ctx;
@@ -187,8 +187,8 @@ export class AudioEngine {
     this.rival = this.createEngineVoice(carDef, this.bus.fx, { lite: true, rt });
     this.prev = { gear: 1, air: 0, bottom: false, nitro: false, mode: false };
     this.sigT = 6 + Math.random() * 6; this.crackAcc = 0;
-    // transiente de partida: motor de arranque + "pega" + assinatura
-    this.starter(P);
+    // transiente de partida: motor de arranque + "pega" + assinatura (no grid, só quando o jogador liga o motor)
+    if (!opts.engineOff) this.starter(P);
   }
 
   stopCar() {
@@ -213,7 +213,9 @@ export class AudioEngine {
     this.tunnelSend.gain.setTargetAtTime(env.tunnel ? 0.35 : 0, t, 0.25);
     const od = v.modeRamp || 0;
     const x = clamp((e.rpm - P.ref.idle) / (P.ref.high - P.ref.idle), 0, 1), load = clamp(e.throttle, 0, 1);
-    this.updateEngineVoice(this.player, e.rpm, load, e.boost / Math.max(0.5, v.rt.engine.turbo?.maxBoost || 1), { limiter: e.limiterT > 0, overdrive: od, gain: interior ? 1.1 : 1 });
+    // motor desligado (grid): voz muda; o arranque toca como transiente no evento 'ignition'
+    const engGain = v.engineOn ? 1 : 0;
+    this.updateEngineVoice(this.player, Math.max(e.rpm, 300), load, e.boost / Math.max(0.5, v.rt.engine.turbo?.maxBoost || 1), { limiter: e.limiterT > 0, overdrive: od, gain: (interior ? 1.1 : 1) * engGain });
     // pneus: patinagem/drift (tom pelo ângulo), travamento, rolagem por superfície, cascalho
     const slip = clamp(v.slipAudio / 60000, 0, 1);
     let rough = 0, lock = 0, abs = 0;
@@ -272,7 +274,7 @@ export class AudioEngine {
     if (rival && this.rival) {
       const { veh, dist, closing, pan } = rival;
       const doppler = clamp(343 / (343 - closing), 0.75, 1.3);
-      this.updateEngineVoice(this.rival, veh.engine.rpm, clamp(veh.engine.throttle, 0, 1), 0, { pitch: doppler, gain: clamp(1 - dist / 90, 0, 1) * 0.6, pan });
+      this.updateEngineVoice(this.rival, Math.max(veh.engine.rpm, 300), clamp(veh.engine.throttle, 0, 1), 0, { pitch: doppler, gain: clamp(1 - dist / 90, 0, 1) * 0.6 * (veh.engineOn === false ? 0 : 1), pan });
     } else if (this.rival) this.rival.out.gain.setTargetAtTime(0, t, 0.1);
   }
 
@@ -389,6 +391,16 @@ export class AudioEngine {
     const g = ctx.createGain(); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.65);
     o.connect(f); f.connect(g); g.connect(this.bus.fx); o.start(t); o.stop(t + 0.7);
     setTimeout(() => { this.pop(P); if (P.signature?.type === 'thunder') this.thunder(0.55, P.signature.timbre === 'long' ? 2.6 : 1.3, P.signature.timbre); if (P.signature?.type === 'wolf') this.growl(0.35, 0.5, 0); }, 560);
+  }
+  // partida de um rival no grid (mais baixa com a distância)
+  rivalStart(dist = 10) {
+    if (!this.ready || !this.carDef) return;
+    const k = clamp(1 - dist / 40, 0.15, 0.7), ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(13, t); o.frequency.linearRampToValueAtTime(22, t + 0.6);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.2 * k, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.7);
+    o.connect(f); f.connect(g); g.connect(this.bus.fx); o.start(t); o.stop(t + 0.75);
+    setTimeout(() => this.burst(180, 0.4 * k, 0.12, 'lowpass'), 650);
   }
   blip(P) { if (this.player) { const v = this.player; const t = this.ctx.currentTime; v.out.gain.setTargetAtTime(0.55, t, 0.01); } if (this.ok('blipPop', 0.15)) this.pop(P); }
   whoosh(on) {

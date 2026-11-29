@@ -41,6 +41,7 @@ Fundos (menu, carregamento, garagem), artes dos cartões de modo e os 10 ícones
 | Marchas (ativa câmbio manual) | Q / E | LB / RB |
 | Modo da fabricante | M | L3 / R3 |
 | Tração FWD/RWD/AWD (CELESTE) | T | — |
+| Ligar o motor no grid | I (botão MOTOR) | — |
 | Câmera / olhar para trás | V / B | Y |
 | Reposicionar / Pausa | R / Esc | Select / Start |
 
@@ -100,6 +101,15 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
   - Rejeição Infernal.
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
+
+## Grid de largada (v0.12.3)
+
+Nas corridas, os carros ficam **10 segundos parados no grid com o motor desligado**.
+- **Ligar o motor:** tecla **I** ou botão **MOTOR**. O motor de arranque gira ~0,9 s e o motor pega.
+- **Provocar:** com o motor ligado, acelere em ponto morto. A embreagem fica aberta e o carro não anda.
+- **Largar sem ligar:** quem chega ao "VAI!" com o motor desligado dá a partida só nessa hora e perde ~1 s.
+- **IA:** liga os motores em momentos diferentes e dá aceleradas de provocação; você ouve o arranque dos rivais.
+- **Test drive e modo livre:** começam direto, com o motor ligado.
 
 ## Sensação de velocidade (v0.12.2)
 

@@ -413,5 +413,21 @@ t('estabilidade: sem deriva residual após soltar o volante a 120 km/h (TEMPEST 
   }
 });
 
+t('grid de largada: motor desligado, partida em ~0,9 s, acelerar parado (embreagem aberta) não move o carro', () => {
+  const v = mkV('tempest_trovoada'); v.shutdown();
+  for (let i = 0; i < 120; i++) v.step(1 / 120);
+  ok(!v.engineOn && v.engine.rpm < 100, 'desligado ' + v.engine.rpm);
+  v.input.throttle = 1; v.input.clutch = 1; v.input.handbrake = 1;
+  for (let i = 0; i < 60; i++) v.step(1 / 120); ok(v.engine.rpm < 100, 'acelerador sem motor não gira');
+  v.input.throttle = 0; ok(v.ignite() && !v.ignite(), 'ignição única');
+  for (let i = 0; i < 100; i++) v.step(1 / 120); ok(!v.engineOn, 'ainda no arranque'); for (let i = 0; i < 20; i++) v.step(1 / 120); ok(v.engineOn, 'pegou após ~0,9 s');
+  v.input.throttle = 1; for (let i = 0; i < 90; i++) v.step(1 / 120);
+  ok(v.engine.rpm > 3000 && v.speed < 0.3, `provocação: ${Math.round(v.engine.rpm)} rpm, ${v.speed.toFixed(2)} m/s`);
+});
+t('largada com motor desligado perde tempo em relação a quem ligou no grid', () => {
+  const run = (on) => { const v = mkV('atlas_mille'); if (!on) v.shutdown(); if (!on) v.ignite(); v.input.throttle = 1; let t0 = 0; while (v.speed * 3.6 < 60 && t0 < 20) { v.step(1 / 120); t0 += 1 / 120; } return t0; };
+  const a = run(true), b = run(false); ok(b - a > 0.6, `${a.toFixed(2)} s vs ${b.toFixed(2)} s`);
+});
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail ? 1 : 0);

@@ -57,6 +57,7 @@ export class Vehicle {
     this.modesEnabled = true;
     this.initMode();
     this.contacts = 4;
+    this.engineOn = true; this.crank = 0; // grid de largada: a corrida desliga os motores e o jogador dá a partida
     celesteInit(this); // CELESTE: tração selecionável e tecnologias exclusivas (só se rt.celeste)
   }
 
@@ -70,6 +71,9 @@ export class Vehicle {
 
   // pedido do piloto (jogador ou IA, mesmas regras)
   requestMode() { this.input.mode = true; }
+  // ignição: motor de arranque gira ~0,9 s (elétrico: sistema pronto em 0,2 s) e o motor pega em marcha lenta
+  ignite() { if (this.engineOn || this.crank > 0) return false; this.crank = this.rt.engine.electric ? 0.2 : 0.9; this.events.push({ type: 'ignition' }); return true; }
+  shutdown() { this.engineOn = false; this.crank = 0; }
 
   // encerra o modo (linha de chegada, reinício, reposicionamento): vai para recuperação, sem reembolso
   cancelMode(reason = '') {
@@ -409,7 +413,16 @@ export class Vehicle {
     if (eng.limiterT > 0) { eng.limiterT -= dt; thrEff = 0; }
     // marcha lenta
     const idleW = e.idle * Math.PI / 30;
-    if (!e.electric && eng.omega < idleW * 1.05) thrEff = Math.max(thrEff, clamp((idleW * 1.05 - eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
+    const engOff = !this.engineOn;
+    if (engOff) {
+      thrEff = 0;
+      if (this.crank > 0) {
+        this.crank -= dt;
+        if (!e.electric) eng.omega = idleW * (0.28 + 0.06 * Math.sin(this.time * 40)); // motor de arranque (~250–300 rpm)
+        if (this.crank <= 0) { this.engineOn = true; this.crank = 0; if (!e.electric) eng.omega = idleW * 1.45; this.events.push({ type: 'ignitionCatch' }); }
+      } else eng.omega *= Math.max(0, 1 - dt * 4);
+    }
+    if (!engOff && !e.electric && eng.omega < idleW * 1.05) thrEff = Math.max(thrEff, clamp((idleW * 1.05 - eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
     // elétrico: bateria limita a potência quando quase vazia (sem bônus escondido)
     const batK = e.electric ? clamp(this.soc / 0.08, 0.25, 1) : 1;
 
@@ -470,7 +483,7 @@ export class Vehicle {
       if (nitroOn) Te += rt.nitro.power * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(eng.omega, 250) * this.tcsFactor;
       engTorqueAcc += Te;
       eng.omega += Te * h / e.inertia;
-      eng.omega = Math.max(eng.omega, e.electric ? 0 : idleW * 0.6);
+      eng.omega = Math.max(eng.omega, e.electric || engOff ? 0 : idleW * 0.6);
       // rodas: passo implícito. Ieff = Iw + h*dT/dω (rigidez secante do pneu) — o pneu atua como
       // amortecedor rígido contra o solo dentro do subpasso; isso faz o motor "sentir" a carga da pista.
       for (const w of wheels) {

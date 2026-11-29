@@ -23,7 +23,10 @@ export class RaceSession {
   constructor(opts) {
     // opts: { scene, track, mode, laps, opponents, difficulty, playerCar, playerCfg, settings, onEvent }
     Object.assign(this, opts);
-    this.time = 0; this.state = 'countdown'; this.countdown = 3.2;
+    this.time = 0; this.state = 'countdown';
+    // grid de largada: 10 s parados com motores desligados (corridas); test drive/livre começa direto (3 s, motor ligado)
+    this.grid = opts.mode !== 'free';
+    this.countdown = this.grid ? 10.2 : 3.2;
     this.cars = [];
     this.drift = new DriftScorer();
     this.frameEvents = [];
@@ -33,6 +36,7 @@ export class RaceSession {
     this.finishOrder = [];
     this.track.wet = !!opts.wet; this.track.gripMul = opts.wet ? 0.82 : 1;
     this.build();
+    if (this.grid) for (const c of this.cars) c.v.shutdown(); // motores desligados no grid
   }
 
   build() {
@@ -126,8 +130,15 @@ export class RaceSession {
       const before = Math.ceil(this.countdown);
       this.countdown -= dt;
       const after = Math.ceil(this.countdown);
-      if (after !== before && after > 0) this.emit({ t: 'count', n: after });
-      if (this.countdown <= 0) { this.state = 'running'; this.time = 0; this.emit({ t: 'go' }); for (const c of this.cars) { c.lapStart = 0; c.v.input.clutch = 0; if (c.v.gear < 1) c.v.gear = 1; } }
+      if (after !== before && after > 0) this.emit(after <= 3 ? { t: 'count', n: after } : { t: 'grid', n: after, engineOn: p.engineOn });
+      if (this.countdown <= 0) {
+        this.state = 'running'; this.time = 0; this.emit({ t: 'go' });
+        for (const c of this.cars) {
+          c.lapStart = 0; c.v.input.clutch = 0; if (c.v.gear < 1) c.v.gear = 1;
+          // quem não ligou o motor no grid dá a partida agora e perde ~1 s na largada
+          if (!c.v.engineOn && c.v.ignite() && c.isPlayer) { this.emit({ t: 'lateStart' }); this.emit({ t: 'ignition', player: true }); }
+        }
+      }
     }
     const running = this.state === 'running' || this.state === 'finished';
     // entradas
@@ -136,6 +147,7 @@ export class RaceSession {
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
       pi.clutch = input.clutch;
       if (input.modePress) { if (running) p.requestMode(); input.modePress = false; }
+      if (input.ignitionPress) { if (p.ignite()) this.emit({ t: 'ignition', player: true }); input.ignitionPress = false; }
       if (input.drivePress) { if (running && p.cel) cycleDrive(p); input.drivePress = false; } // CELESTE: FWD/RWD/AWD
       // nitro: modo "tocar" (padrão) liga/desliga; modo "segurar" exige manter o botão
       if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
@@ -150,7 +162,18 @@ export class RaceSession {
       if (c.ai) {
         if (running && !c.finished) c.ai.update(dt, this.cars);
         else if (running && c.finished) { c.v.input.throttle = 0.2; c.ai.update(dt, this.cars); c.v.input.nitro = 0; c.v.input.throttle *= 0.5; }
-        else { c.v.input.throttle = this.countdown < 1.2 ? 0.5 : 0; c.v.input.brake = 0; c.v.input.handbrake = 1; c.v.input.clutch = 1; }
+        else {
+          // grid: a IA liga o motor num momento aleatório, dá aceleradas de provocação e prepara a largada no fim
+          const ai = c.gridAI || (c.gridAI = { on: 1.5 + Math.random() * 5.5, blip: 0, next: 1 + Math.random() * 2 });
+          const el = (this.grid ? 10.2 : 3.2) - this.countdown;
+          if (!c.v.engineOn && el >= ai.on && c.v.ignite()) this.emit({ t: 'ignition', player: false, dist: Math.hypot(c.v.pos.x - p.pos.x, c.v.pos.z - p.pos.z) });
+          let thr = 0;
+          if (c.v.engineOn && this.countdown > 1.4) {
+            ai.next -= dt; if (ai.next <= 0) { ai.blip = 0.25 + Math.random() * 0.45; ai.next = 1.2 + Math.random() * 2.5; }
+            if (ai.blip > 0) { ai.blip -= dt; thr = 0.85; }
+          }
+          c.v.input.throttle = this.countdown < 1.2 && c.v.engineOn ? 0.5 : thr; c.v.input.brake = 0; c.v.input.handbrake = 1; c.v.input.clutch = 1;
+        }
       }
       c.v.step(dt);
     }
