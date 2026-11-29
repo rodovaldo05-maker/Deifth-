@@ -1,0 +1,241 @@
+// OVERDRIVE — DNA automotivo das 18 fabricantes (Guia DNA Automotivo V2).
+// Três registros separados, só com dados estáticos (o estado de corrida fica no Vehicle):
+//   BRAND_DNA      — filosofia, linguagem visual, motores, passiva, tecnologia, modo, nitro, áudio, divisão, fraqueza
+//   TECHNOLOGIES   — modos de desempenho: requisitos, parâmetros, duração, recuperação, custo térmico
+//   VEHICLE_DNA    — cada carro do catálogo: motor, chassi, equipamentos, modo e variante
+// Regras do guia aplicadas: nada de bônus por logotipo. Um modo só existe se o equipamento físico do carro
+// o suporta (turbo, autoblocante, asa ativa…), e o efeito é aplicado nos parâmetros físicos correspondentes
+// (pressão do turbo, mapa de torque, bloqueio do diferencial, coeficientes aerodinâmicos). Nenhum modo
+// aumenta o atrito do pneu. Valores iniciais de balanceamento: 5–12 % de torque, 3–8 s ativos, 15–35 s de recuperação.
+import { BRAND_BY_ID } from './brands.js';
+
+// ---------------------------------------------------------------- fabricantes
+export const BRAND_DNA = {
+  atlas: {
+    tech: 'Modular Drive', mode: 'street_boost', division: 'Atlas Performance',
+    philosophy: 'Compactos modulares, leves e baratos de manter.',
+    visual: 'Chassi compacto modular, linhas geométricas, azul-petróleo e prata.',
+    engines: '4 cilindros aspirado ou turbo', passive: 'Compatibilidade ampliada de peças e manutenção econômica.',
+    adaptive: 'ECU ajusta a resposta à carga e ao conjunto instalado.',
+    nitro: { color: '#1aa3c4', style: 'Pulsos azul-petróleo, impulso moderado e longo' },
+    audio: 'Ronco metálico leve, turbo audível.',
+    strengths: ['Leve', 'Barato de preparar', 'Turbo responsivo'], weakness: 'Menor potência e estabilidade em alta velocidade.',
+  },
+  grandal: {
+    tech: 'Heavy Torque', mode: 'torque_reserve', division: 'Grandal Heritage Racing',
+    philosophy: 'Torque de baixa rotação e tradição de cupês clássicos.',
+    visual: 'Cupês clássicos robustos, bronze e grafite, capô longo.',
+    engines: '6 cilindros em linha ou V8', passive: 'Curva de torque forte em baixa rotação.',
+    adaptive: 'Controle de entrega de torque em retomadas.',
+    nitro: { color: '#c9883f', style: 'Chamas bronze, impulso forte inicial' },
+    audio: 'Grave pulsante, escapamento encorpado.',
+    strengths: ['Torque em baixa', 'Retomadas'], weakness: 'Massa e consumo elevados; mudanças de direção lentas.',
+  },
+  kaze: {
+    tech: 'Drift Flow', mode: 'drift_master', division: 'Kaze Racing Division',
+    philosophy: 'Controle e agilidade: o carro conversa com o piloto de lado.',
+    visual: 'Carroceria baixa, linhas fluidas, ciano e branco.',
+    engines: '4 ou 6 cilindros turbo', passive: 'Geometria de direção favorável a grandes ângulos.',
+    adaptive: 'Controle de torque lateral e recuperação progressiva de aderência.',
+    nitro: { color: '#00d9ff', style: 'Correntes de vento ciano, entrega progressiva' },
+    audio: 'Turbo agudo e válvula de alívio.',
+    strengths: ['Drift', 'Esterço amplo', 'Equilíbrio'], weakness: 'Menor eficiência em reta com acerto de drift; desgaste lateral.',
+  },
+  corvara: {
+    tech: 'Aero Pulse', mode: 'aero_attack', division: 'Corvara Corse',
+    philosophy: 'Explosão e velocidade com carga aerodinâmica real.',
+    visual: 'Linhas cortantes vermelhas, entradas de ar e prata.',
+    engines: 'V8 ou V10 de alta rotação', passive: 'Carroceria otimizada para carga aerodinâmica.',
+    adaptive: 'Aerofólio e flaps ajustam a carga conforme velocidade e curva.',
+    nitro: { color: '#e0262e', style: 'Cortes vermelhos, impulso curto' },
+    audio: 'Ronco agudo e metálico.',
+    strengths: ['Curvas rápidas', 'Frenagem estável'], weakness: 'Mais arrasto no modo de curva; sensível a danos aerodinâmicos.',
+  },
+  aurex: {
+    tech: 'Hyper Velocity', mode: 'hyper_speed', division: 'Aurex Hyper Engineering',
+    philosophy: 'Velocidade extrema acima de tudo.',
+    visual: 'Hipercarros alongados, dourado e azul-escuro.',
+    engines: 'W16 sobrealimentado', passive: 'Baixo arrasto e relações longas.',
+    adaptive: 'Controle de estabilidade e aerodinâmica em alta velocidade.',
+    nitro: { color: '#e3c77a', style: 'Rastros dourados, impulso prolongado' },
+    audio: 'Ronco profundo multicilíndrico e turbinas.',
+    strengths: ['Velocidade final', 'Estabilidade em reta'], weakness: 'Peso, custo, distância de frenagem e calor elevados.',
+  },
+  navor: {
+    tech: 'Traction Sync', mode: 'sync_launch', division: 'Navor Dynamics',
+    philosophy: 'Tração e precisão em qualquer piso.', visual: 'Zigue-zague azul e prata, esportivos técnicos.',
+    engines: '6 cilindros turbo', passive: 'Tração integral nos modelos compatíveis.',
+    adaptive: 'Distribuição de torque conforme o escorregamento de cada eixo.',
+    nitro: { color: '#1e5bff', style: 'Pulsos azuis alternados, impulso progressivo' }, audio: 'Seis cilindros encorpado e turbo.',
+    strengths: ['Arrancada', 'Saída de curva'], weakness: 'Perdas de transmissão, massa e menos liberdade de drift.',
+  },
+  rotek: {
+    tech: 'Rotary Core', mode: 'rotor_rush', division: 'Rotek Rotor Lab',
+    philosophy: 'Alta rotação e leveza.', visual: 'Triângulos rotativos, violeta e prata.',
+    engines: 'Rotativo Wankel', passive: 'Baixa inércia rotacional e faixa de giro ampla.',
+    adaptive: 'Gerenciamento térmico e pressão de turbo.',
+    nitro: { color: '#7b3fd1', style: 'Espirais violetas, impulso crescente' }, audio: 'Ronco rotativo agudo e contínuo.',
+    strengths: ['Giro alto', 'Leveza'], weakness: 'Pouco torque em baixa e calor elevado.',
+  },
+  borevan: {
+    tech: 'Boxer Balance', mode: 'rally_grip', division: 'Borevan Rally Works',
+    philosophy: 'Aderência e equilíbrio em piso irregular.', visual: 'Linhas horizontais, azul-gelo e grafite.',
+    engines: 'Boxer 4 ou 6 cilindros', passive: 'Centro de gravidade baixo.',
+    adaptive: 'Distribuição de torque e amortecimento em irregularidades.',
+    nitro: { color: '#8fd3f0', style: 'Ondas azul-gelo, impulso controlado' }, audio: 'Pulsação boxer característica.',
+    strengths: ['Piso solto', 'Equilíbrio'], weakness: 'Arrasto e perdas da tração integral.',
+  },
+  mordrak: {
+    tech: 'Brutal Torque', mode: 'brutal_launch', division: 'Mordrak Hellforge',
+    philosophy: 'Torque brutal de muscle car.', visual: 'Muscle cars largos, preto e laranja.',
+    engines: 'V8 supercharger', passive: 'Torque elevado e pneus traseiros largos.',
+    adaptive: 'Controle de patinagem na arrancada.',
+    nitro: { color: '#c24e0e', style: 'Explosões alaranjadas, impulso curto e forte' }, audio: 'V8 grave e compressor estridente.',
+    strengths: ['Arrancada', 'Torque'], weakness: 'Consumo, calor e desgaste de pneus elevados.',
+  },
+  westforge: {
+    tech: 'Muscle Endurance', mode: 'endurance_drive', division: 'Westforge Endurance',
+    philosophy: 'Potência sustentada em provas longas.', visual: 'Cupês musculosos, vermelho-escuro e aço.',
+    engines: 'V8 robusto', passive: 'Refrigeração e componentes resistentes.',
+    adaptive: 'Gerenciamento térmico sustenta a potência em corridas longas.',
+    nitro: { color: '#b0182e', style: 'Chamas vermelho-escuro, impulso longo' }, audio: 'V8 grave e regular.',
+    strengths: ['Resistência', 'Constância'], weakness: 'Peso adicional e menor pico que rivais de arrancada.',
+  },
+  veltrix: {
+    tech: 'Precision Control', mode: 'precision_attack', division: 'Veltrix Motorsport',
+    philosophy: 'Equilíbrio e precisão alemã.', visual: 'Geometria de turbina, prata e grafite.',
+    engines: '4 ou 6 cilindros turbo', passive: 'Direção precisa e frenagem progressiva.',
+    adaptive: 'Controle de pressão e amortecimento em frenagem.',
+    nitro: { color: '#c9d0d8', style: 'Vórtices prateados, impulso preciso' }, audio: 'Turbo limpo e engrenagens audíveis.',
+    strengths: ['Precisão', 'Frenagem'], weakness: 'Peças complexas; menor tolerância a ajustes extremos.',
+  },
+  rhevon: {
+    tech: 'Track Master', mode: 'track_attack', division: 'Rhevon Circuit Lab',
+    philosophy: 'Controle técnico de circuito.', visual: 'Velocímetro vermelho; branco e vermelho; carroceria de pista.',
+    engines: '4 ou 6 cilindros de alta resposta', passive: 'Baixa massa e freios de competição.',
+    adaptive: 'Ajuste de distribuição de frenagem e carga aerodinâmica.',
+    nitro: { color: '#e0263a', style: 'Pulsos vermelhos, impulso curto repetível' }, audio: 'Motor de giro alto e transmissão esportiva.',
+    strengths: ['Circuito', 'Freios'], weakness: 'Suspensão rígida prejudica piso irregular.',
+  },
+  solvane: {
+    tech: 'Adaptive Luxury', mode: 'grand_touring', division: 'Solvane Grand Touring',
+    philosophy: 'Luxo e potência em longas distâncias.', visual: 'Asas douradas, âmbar e preto, carroceria elegante.',
+    engines: 'V8 ou V12', passive: 'Isolamento acústico e suspensão confortável.',
+    adaptive: 'Amortecimento e altura adaptativos.',
+    nitro: { color: '#e09a2a', style: 'Fluxos dourados suaves, impulso longo' }, audio: 'Ronco refinado e abafado no interior.',
+    strengths: ['Estabilidade', 'Retomadas'], weakness: 'Massa, preço e menor agilidade em curvas fechadas.',
+  },
+  nordvex: {
+    tech: 'Twin Surge', mode: 'twin_surge', division: 'Nordvex Cryo Engineering',
+    philosophy: 'Engenharia extrema e leveza estrutural.', visual: 'Cristal geométrico ciano, titânio e carbono.',
+    engines: 'V8 biturbo', passive: 'Estrutura leve e refrigeração avançada.',
+    adaptive: 'Controle de pressão por estágio e temperatura.',
+    nitro: { color: '#12d9f2', style: 'Fragmentos ciano, impulso progressivo forte' }, audio: 'Turbinas duplas e V8 agressivo.',
+    strengths: ['Potência', 'Leveza'], weakness: 'Custo de reparo e sensibilidade a impactos estruturais.',
+  },
+  elytron: {
+    tech: 'Instant Power', mode: 'electric_surge', division: 'Elytron Volt Labs',
+    philosophy: 'Aceleração instantânea elétrica.', visual: 'Pulso verde, preto, carroceria limpa sem escapamentos.',
+    engines: 'Motores elétricos', passive: 'Torque instantâneo e regeneração.',
+    adaptive: 'Distribuição de torque e gerenciamento de bateria.',
+    nitro: { color: '#6ef51a', style: 'Descargas verdes estilizadas, impulso elétrico imediato (sem óxido nitroso)' }, audio: 'Assobio de inversor e motores elétricos (sem escapamento).',
+    strengths: ['Arrancada', 'Resposta'], weakness: 'Massa da bateria; perde potência com calor ou carga baixa.',
+  },
+  terravox: {
+    tech: 'Terrain Adapt', mode: 'terrain_lock', division: 'Terravox Expedition',
+    philosophy: 'Resistência em qualquer terreno.', visual: 'Montanhas douradas, areia e grafite, proteção inferior.',
+    engines: 'Diesel ou gasolina turbo', passive: 'Curso de suspensão longo e proteção inferior.',
+    adaptive: 'Tração e amortecimento ajustados ao terreno.',
+    nitro: { color: '#cfa74e', style: 'Ondas douradas de impacto, impulso controlado' }, audio: 'Motor grave, pneus e cascalho.',
+    strengths: ['Terra', 'Durabilidade'], weakness: 'Centro de gravidade alto e arrasto em asfalto rápido.',
+  },
+  luminor: {
+    tech: 'Featherweight', mode: 'agility_rush', division: 'Luminor Sprint',
+    philosophy: 'Agilidade de compacto leve.', visual: 'Setas amarelas e azuis, compactos leves.',
+    engines: '3 ou 4 cilindros esportivo', passive: 'Baixa massa e baixa inércia de guinada.',
+    adaptive: 'Resposta de direção ajustada à velocidade.',
+    nitro: { color: '#ffe11a', style: 'Rastros amarelos direcionais, impulso breve' }, audio: 'Ronco leve e vivo.',
+    strengths: ['Curvas fechadas', 'Leveza'], weakness: 'Menor resistência estrutural e potência absoluta.',
+  },
+  tempest: {
+    tech: 'Thunder Core', mode: 'thunder_overdrive', division: 'Tempest Thunder Works',
+    philosophy: 'Tempestade elétrica: potência extrema com estrutura reforçada.',
+    visual: 'Kirin elétrico, emblema T; preto, branco, azul elétrico, prata e dourado.',
+    engines: 'V12 aspirado, V12 biturbo ou V8 com compressor', passive: 'Storm Armor: reforço estrutural com custo de massa.',
+    adaptive: 'Storm Suspension e controle de torque conforme o equipamento.',
+    nitro: { color: '#087bff', style: 'Relâmpagos azuis estilizados, impulso extremo' },
+    audio: 'Ronco estrondoso; escapamento e sobrealimentação específicos de cada modelo.',
+    strengths: ['Potência', 'Durabilidade'], weakness: 'Consumo, calor, desgaste e peso conforme o modelo.',
+  },
+};
+
+// ---------------------------------------------------------------- tecnologias / modos
+// fx: tq = torque extra (fração) dentro da janela de rotação [lo, hi] (fração do corte);
+//     boostMul = multiplica a pressão-alvo do turbo/compressor; lockAdd/preAdd = autoblocante;
+//     clMul/cdMul = coeficientes aerodinâmicos; tcsDrift = TCS não corta potência com o carro de lado;
+//     straightOnly = o modo se desliga se o piloto esterçar/frear forte (reta segura).
+// heat = fração da reserva térmica consumida por segundo ativo (1 = bloqueio por temperatura).
+const req = {
+  turbo: (rt) => (rt.engine.turbo ? null : 'Requer turbo ou compressor instalado'),
+  lsdRwd: (rt) => (rt.drive === 'FWD' ? 'Requer tração traseira ou integral' : rt.diff.type === 'open' ? 'Requer diferencial autoblocante' : null),
+  downforce: (rt) => ((rt.aero.ClAf + rt.aero.ClAr) > 0.2 ? null : 'Requer carroceria com carga aerodinâmica'),
+  activeWing: (rt) => (rt.aero.active ? null : 'Requer asa ativa'),
+  awd: (rt) => (rt.drive === 'AWD' ? null : 'Requer tração integral'),
+  electric: (rt) => (rt.engine.electric ? null : 'Requer trem de força elétrico'),
+  none: () => null,
+};
+export const TECHNOLOGIES = {
+  street_boost: { brand: 'atlas', name: 'Street Boost', icon: 'turbo', desc: 'Pressão temporária extra do turbo (ECU), com custo térmico.', duration: 6, recovery: 25, heat: 0.12, requires: req.turbo, fx: { boostMul: 1.25 } },
+  torque_reserve: { brand: 'grandal', name: 'Torque Reserve', icon: 'engine', desc: 'Mapa com mais torque em baixa e média rotação.', duration: 6, recovery: 20, heat: 0.1, requires: req.none, fx: { tq: 0.08, lo: 0, hi: 0.65 } },
+  drift_master: { brand: 'kaze', name: 'Drift Master', icon: 'diff', desc: 'Autoblocante mais travado e TCS liberado de lado para sustentar o ângulo. Não aumenta potência.', duration: 8, recovery: 25, heat: 0.06, requires: req.lsdRwd, fx: { lockAdd: 0.3, preAdd: 80, tcsDrift: true } },
+  aero_attack: { brand: 'corvara', name: 'Aero Attack', icon: 'aero', desc: 'Flaps em carga máxima: +25 % de apoio e +8 % de arrasto.', duration: 8, recovery: 25, heat: 0.04, requires: req.downforce, fx: { clMul: 1.25, cdMul: 1.08 } },
+  hyper_speed: { brand: 'aurex', name: 'Hyper Speed', icon: 'aero', desc: 'Configuração de baixo arrasto em reta segura (−10 % de arrasto, −25 % de apoio). Desliga ao esterçar ou frear.', duration: 8, recovery: 30, heat: 0.05, requires: req.activeWing, fx: { cdMul: 0.9, clMul: 0.75, straightOnly: true } },
+  sync_launch: { brand: 'navor', name: 'Sync Launch', icon: 'diff', desc: 'Otimiza arrancada e saída de curva na tração integral.', duration: 5, recovery: 20, heat: 0.06, requires: req.awd, fx: { lockAdd: 0.25 } },
+  rotor_rush: { brand: 'rotek', name: 'Rotor Rush', icon: 'engine', desc: 'Mapa de resposta em alta rotação.', duration: 5, recovery: 25, heat: 0.16, requires: req.none, fx: { tq: 0.08, lo: 0.6, hi: 1.05 } },
+  rally_grip: { brand: 'borevan', name: 'Rally Grip', icon: 'diff', desc: 'Mapa de tração para piso irregular.', duration: 8, recovery: 25, heat: 0.05, requires: req.awd, fx: { lockAdd: 0.2, preAdd: 60 } },
+  brutal_launch: { brand: 'mordrak', name: 'Brutal Launch', icon: 'engine', desc: 'Entrega máxima em baixa, dentro do limite de aderência.', duration: 4, recovery: 20, heat: 0.2, requires: req.none, fx: { tq: 0.1, lo: 0, hi: 0.55 } },
+  endurance_drive: { brand: 'westforge', name: 'Endurance Drive', icon: 'engine', desc: 'Mapa sustentado com margem térmica.', duration: 8, recovery: 20, heat: 0.04, requires: req.none, fx: { tq: 0.05, lo: 0, hi: 1.05 } },
+  precision_attack: { brand: 'veltrix', name: 'Precision Attack', icon: 'suspension', desc: 'Mapa de resposta e estabilidade.', duration: 6, recovery: 20, heat: 0.05, requires: req.none, fx: { tq: 0.05, lo: 0.3, hi: 0.9 } },
+  track_attack: { brand: 'rhevon', name: 'Track Attack', icon: 'aero', desc: 'Mapa de resposta para circuito.', duration: 5, recovery: 15, heat: 0.08, requires: req.downforce, fx: { clMul: 1.15, cdMul: 1.05 } },
+  grand_touring: { brand: 'solvane', name: 'Grand Touring', icon: 'suspension', desc: 'Prioriza estabilidade e retomadas.', duration: 8, recovery: 25, heat: 0.04, requires: req.none, fx: { tq: 0.06, lo: 0.2, hi: 0.7 } },
+  twin_surge: { brand: 'nordvex', name: 'Twin Surge', icon: 'turbo', desc: 'Eleva a pressão dentro dos limites térmicos.', duration: 6, recovery: 30, heat: 0.15, requires: req.turbo, fx: { boostMul: 1.2 } },
+  electric_surge: { brand: 'elytron', name: 'Electric Surge', icon: 'nitro', desc: 'Potência elétrica temporária limitada pela bateria.', duration: 5, recovery: 25, heat: 0.12, requires: req.electric, fx: { tq: 0.1, lo: 0, hi: 1.05 } },
+  terrain_lock: { brand: 'terravox', name: 'Terrain Lock', icon: 'diff', desc: 'Otimiza a tração em piso solto.', duration: 8, recovery: 25, heat: 0.04, requires: req.none, fx: { lockAdd: 0.35, preAdd: 100 } },
+  agility_rush: { brand: 'luminor', name: 'Agility Rush', icon: 'suspension', desc: 'Resposta rápida em curvas fechadas.', duration: 5, recovery: 15, heat: 0.06, requires: req.none, fx: { tq: 0.05, lo: 0.4, hi: 1.0 } },
+  thunder_overdrive: {
+    brand: 'tempest', name: 'Thunder Overdrive', icon: 'nitro', desc: 'Potência temporária com limite térmico; o mapa muda conforme o modelo.', duration: 6, recovery: 30, heat: 0.14, requires: req.none, fx: { tq: 0.08, lo: 0.5, hi: 1.05 },
+    variants: {
+      speed: { label: 'orientado à velocidade', duration: 6, recovery: 30, heat: 0.14, fx: { tq: 0.08, lo: 0.5, hi: 1.05 } },
+      sustained: { label: 'sustentado', duration: 8, recovery: 25, heat: 0.08, fx: { tq: 0.05, lo: 0, hi: 1.05 } },
+      launch: { label: 'de arrancada', duration: 4, recovery: 20, heat: 0.2, fx: { tq: 0.1, lo: 0, hi: 0.8 } },
+    },
+  },
+};
+
+// ---------------------------------------------------------------- veículos do catálogo
+// chassis/armor = proposta de design documentada (não altera massa já calibrada: a massa do carro já inclui o reforço).
+export const VEHICLE_DNA = {
+  atlas_mille: { engineId: 'atlas_i4_14t', chassisId: 'atlas_mod_a', equipment: ['turbo', 'ecu_adaptativa'], mode: 'street_boost' },
+  grandal_ss6: { engineId: 'grandal_i6_41', chassisId: 'grandal_classic', equipment: ['eixo_rigido', 'autoblocante'], mode: 'torque_reserve' },
+  kaze_sora: { engineId: 'kaze_i4_20t', chassisId: 'kaze_fr', equipment: ['turbo', 'autoblocante', 'geometria_drift'], mode: 'drift_master' },
+  corvara_taurion: { engineId: 'corvara_v10_52', chassisId: 'corvara_mid', equipment: ['efeito_solo', 'flaps'], mode: 'aero_attack' },
+  aurex_tempesta: { engineId: 'aurex_w16_80', chassisId: 'aurex_hyper', equipment: ['quadriturbo', 'asa_ativa'], mode: 'hyper_speed' },
+  tempest_trovoada: { engineId: 'tempest_v12_65', chassisId: 'tempest_coupe', equipment: ['storm_armor_leve', 'suspensao_competicao'], mode: 'thunder_overdrive', variant: 'speed', armor: 'leve' },
+  tempest_estrondo: { engineId: 'tempest_v12_68tt', chassisId: 'tempest_sedan', equipment: ['storm_armor_reforcada', 'suspensao_adaptativa', 'biturbo'], mode: 'thunder_overdrive', variant: 'sustained', armor: 'reforçada' },
+  tempest_exorcista: { engineId: 'tempest_v8_62sc', chassisId: 'tempest_muscle', equipment: ['storm_armor_extrema', 'suspensao_reforcada', 'compressor'], mode: 'thunder_overdrive', variant: 'launch', armor: 'extrema' },
+};
+
+// modo resolvido para um runtime: { id, name, duration, recovery, heat, fx, variant } ou { id, unavailable: motivo }
+export function resolveMode(car, rt) {
+  const vd = VEHICLE_DNA[car.id];
+  const id = vd?.mode || BRAND_DNA[car.brand]?.mode;
+  const T = id && TECHNOLOGIES[id];
+  if (!T) return { id: null, name: '—', unavailable: 'Sem tecnologia cadastrada' };
+  const V = (vd?.variant && T.variants?.[vd.variant]) || null;
+  const base = { id, name: T.name, brand: T.brand, icon: T.icon, desc: T.desc, variant: V?.label || null, duration: V?.duration ?? T.duration, recovery: V?.recovery ?? T.recovery, heat: V?.heat ?? T.heat, fx: { ...(V?.fx || T.fx) } };
+  const why = T.requires(rt);
+  if (why) base.unavailable = why;
+  return base;
+}
+
+export function brandColor(id) { return BRAND_BY_ID[id]?.colors?.primary || '#00d9ff'; }

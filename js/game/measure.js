@@ -132,3 +132,26 @@ export function dynoCurve(rt) {
   }
   return pts;
 }
+
+// Modo da fabricante: mesma prova com o modo desligado e ligado (3 s a partir de v0, condição padronizada).
+// Retorna a variação medida de aceleração, apoio e arrasto — o que o equipamento realmente entrega.
+const modeCache = new Map();
+export function measureMode(car, cfg, v0 = 60) {
+  const key = car.id + v0 + JSON.stringify(cfg.upgrades) + JSON.stringify(cfg.tune);
+  if (modeCache.has(key)) return modeCache.get(key);
+  const rt = buildRuntime(car, JSON.parse(JSON.stringify(cfg)));
+  if (!rt.mode.id || rt.mode.unavailable) return null;
+  const run = (on) => {
+    const v = fresh(rt);
+    v.input.throttle = 1;
+    let g = 0; while (v.speed * 3.6 < v0 && g++ < 120 * 60) v.step(DT);
+    if (on) v.requestMode();
+    const s0 = v.speed; let t = 0, cd = 0, cl = 0, n = 0;
+    while (t < 3) { v.step(DT); t += DT; const q = Math.max(1, v.speed * v.speed); cd += v.aero.drag / q; cl += (v.aero.downF + v.aero.downR) / q; n++; }
+    return { acc: (v.speed - s0) / 3, cd: cd / n, cl: cl / n };
+  };
+  const off = run(false), on = run(true);
+  const r = { v0, acc: on.acc / off.acc - 1, cd: on.cd / off.cd - 1, cl: off.cl > 1e-6 ? on.cl / off.cl - 1 : 0 };
+  modeCache.set(key, r);
+  return r;
+}

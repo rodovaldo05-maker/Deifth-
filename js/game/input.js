@@ -4,13 +4,13 @@ import { clamp } from '../physics/math.js';
 
 export const ACTIONS = [
   ['throttle', 'Acelerar'], ['brake', 'Frear / Ré'], ['left', 'Esquerda'], ['right', 'Direita'],
-  ['handbrake', 'Freio de mão'], ['nitro', 'Nitro'], ['clutch', 'Embreagem'], ['shiftUp', 'Marcha +'], ['shiftDown', 'Marcha −'],
+  ['handbrake', 'Freio de mão'], ['nitro', 'Nitro'], ['mode', 'Modo da fabricante'], ['clutch', 'Embreagem'], ['shiftUp', 'Marcha +'], ['shiftDown', 'Marcha −'],
   ['camera', 'Câmera'], ['reset', 'Reposicionar'], ['pause', 'Pausa'], ['lookBack', 'Olhar para trás'],
 ];
 
 export const DEFAULT_KEYS = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'], nitro: ['ShiftLeft', 'KeyN'], clutch: ['KeyC'], shiftUp: ['KeyE'], shiftDown: ['KeyQ'],
+  handbrake: ['Space'], nitro: ['ShiftLeft', 'KeyN'], mode: ['KeyM'], clutch: ['KeyC'], shiftUp: ['KeyE'], shiftDown: ['KeyQ'],
   camera: ['KeyV'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], lookBack: ['KeyB'],
 };
 
@@ -19,7 +19,7 @@ export class Input {
     this.settings = settings;
     this.keys = new Set();
     this.edges = new Set();
-    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: 0, nitro: 0, shiftUp: 0, shiftDown: 0 };
+    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: 0, nitro: 0, mode: 0, shiftUp: 0, shiftDown: 0 };
     this.touchPointers = new Map(); // pointerId -> action
     this.state = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: 0, clutch: 0 };
     this.analogSteer = null;
@@ -116,7 +116,7 @@ export class Input {
       padS = x * (s.padSens ?? 1);
       padT = Math.max(padT, b(7)); padB = Math.max(padB, b(6));
       padH = Math.max(padH, b(0)); padN = Math.max(padN, b(2)); padC = Math.max(padC, b(1));
-      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset', 2: 'nitro' };
+      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset', 2: 'nitro', 10: 'mode', 11: 'mode' };
       for (const [i, act] of Object.entries(edgesMap)) {
         const v = b(+i) > 0.5;
         if (v && !this.padPrev[i]) this.padEdges.add(act);

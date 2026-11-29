@@ -13,6 +13,10 @@ const tireOut = { fx: 0, fy: 0, sNorm: 0 };
 const rayOut = { t: 0, nx: 0, ny: 1, nz: 0, surf: 0 };
 const groundOut = { h: 0, nx: 0, ny: 1, nz: 0, surf: 0 };
 const wallOut = { pen: 0, nx: 0, nz: 0 };
+const NO_FX = Object.freeze({});
+// modo de desempenho da fabricante: máquina de estados por passo físico fixo
+// unavailable (sem equipamento) → ready → active → recovery → ready; blocked (temperatura/dano) a qualquer momento
+const HEAT_COOL = 0.04, HEAT_RELEASE = 0.4, DAMAGE_BLOCK = 0.6;
 
 export class Vehicle {
   constructor(rt, world) {
@@ -25,7 +29,7 @@ export class Vehicle {
     this.right = new V3(1, 0, 0); this.up = new V3(0, 1, 0); this.fwd = new V3(0, 0, 1); // 'right' = eixo +x do corpo (lado ESQUERDO)
     this.trackHint = -1;
     this.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 1, stability: 1 };
-    this.input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: 0, clutch: 0, shiftUp: false, shiftDown: false };
+    this.input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: 0, clutch: 0, shiftUp: false, shiftDown: false, mode: false };
     this.steerFiltered = 0;
     this.wheels = rt.wheels.map((w, i) => ({
       def: w, index: i,
@@ -47,6 +51,68 @@ export class Vehicle {
     this.wingAngle = rt.aero.wingBase ?? 0; this.wingTarget = this.wingAngle;
     this.damage = 0;
     this.time = 0;
+    this.modeFx = NO_FX;
+    this.mode = { state: 'unavailable', t: 0, heat: 0, reason: '', uses: 0, activeTime: 0 };
+    this.modesEnabled = true;
+    this.initMode();
+  }
+
+  initMode() {
+    const m = this.rt.mode, st = this.mode;
+    st.t = 0; this.modeFx = NO_FX;
+    if (!this.modesEnabled) { st.state = 'unavailable'; st.reason = 'Modos especiais desligados nesta prova'; return; }
+    if (!m || !m.id || m.unavailable) { st.state = 'unavailable'; st.reason = m?.unavailable || 'Sem tecnologia'; return; }
+    st.state = 'ready'; st.reason = '';
+  }
+
+  // pedido do piloto (jogador ou IA, mesmas regras)
+  requestMode() { this.input.mode = true; }
+
+  // encerra o modo (linha de chegada, reinício, reposicionamento): vai para recuperação, sem reembolso
+  cancelMode(reason = '') {
+    const st = this.mode, m = this.rt.mode;
+    if (st.state === 'active') { st.state = 'recovery'; st.t = m.recovery; this.events.push({ type: 'modeOff', reason }); }
+    this.modeFx = NO_FX;
+  }
+
+  updateMode(dt) {
+    const st = this.mode, m = this.rt.mode;
+    const req = this.input.mode; this.input.mode = false;
+    st.heat = Math.max(0, st.heat - HEAT_COOL * dt);
+    if (st.state === 'unavailable') { this.modeFx = NO_FX; return; }
+    if (this.damage >= DAMAGE_BLOCK && st.state !== 'blocked') { this.cancelMode('dano'); st.state = 'blocked'; st.reason = 'Bloqueado por dano'; }
+    switch (st.state) {
+      case 'ready':
+        if (req && this.gear > 0) {
+          if (st.heat > 1 - m.heat * 1.5) { st.reason = 'Temperatura alta'; break; }
+          st.state = 'active'; st.t = m.duration; st.uses++; st.reason = '';
+          this.events.push({ type: 'modeOn', id: m.id });
+        }
+        break;
+      case 'active':
+        st.t -= dt; st.activeTime += dt;
+        st.heat += m.heat * dt;
+        if (m.fx.straightOnly && (Math.abs(this.steerFiltered) > 0.3 || this.brk > 0.3)) { this.cancelMode('curva'); st.reason = 'Desligado: curva/frenagem'; break; }
+        if (st.heat >= 1) { this.cancelMode('temperatura'); st.state = 'blocked'; st.reason = 'Bloqueado por temperatura'; break; }
+        if (st.t <= 0 || this.gear <= 0) { st.state = 'recovery'; st.t = m.recovery; this.events.push({ type: 'modeOff' }); }
+        break;
+      case 'recovery':
+        st.t -= dt;
+        if (st.t <= 0) { st.state = 'ready'; st.t = 0; st.reason = ''; }
+        break;
+      case 'blocked':
+        if (this.damage < DAMAGE_BLOCK && st.heat <= HEAT_RELEASE) { st.state = 'recovery'; st.t = Math.max(st.t, m.recovery * 0.5); st.reason = ''; }
+        break;
+    }
+    this.modeFx = st.state === 'active' ? m.fx : NO_FX;
+  }
+
+  // 0..1 para o HUD: tempo restante (ativo) ou recarga (recuperação)
+  modeCharge() {
+    const st = this.mode, m = this.rt.mode;
+    if (st.state === 'active') return st.t / m.duration;
+    if (st.state === 'recovery') return 1 - st.t / m.recovery;
+    return st.state === 'ready' ? 1 : 0;
   }
 
   reset(x, y, z, heading) {
@@ -57,6 +123,7 @@ export class Vehicle {
     this.engine.omega = this.rt.engine.idle * Math.PI / 30; this.engine.boost = 0;
     this.gear = 1; this.shiftT = 0; this.steerFiltered = 0; this.flipTime = 0; this.airTime = 0;
     this.trackHint = -1;
+    if (this.mode) this.cancelMode('reposicionado');
     this.updateFrame();
   }
 
@@ -75,7 +142,9 @@ export class Vehicle {
 
   engineTorqueAt(rpm, throttle, boost) {
     const e = this.rt.engine;
-    const base = interpTable(e.torque, rpm);
+    let base = interpTable(e.torque, rpm);
+    const fx = this.modeFx;
+    if (fx.tq) { const f = rpm / e.redline; base *= 1 + fx.tq * smoothstep(fx.lo - 0.05, fx.lo, f) * (1 - smoothstep(fx.hi, fx.hi + 0.05, f)); }
     const turboMul = e.turbo ? 1 + boost * e.turbo.gain : 1;
     const fric = e.friction * (0.25 + 0.75 * rpm / e.redline);
     return base * turboMul * throttle - fric * (1 - throttle);
@@ -164,6 +233,7 @@ export class Vehicle {
     this.events.length = 0;
     this.updateFrame();
     this.processInput(dt);
+    this.updateMode(dt);
     const up = this.up, fwd = this.fwd, right = this.right;
     this.prevVel.copy(this.vel);
 
@@ -305,7 +375,7 @@ export class Vehicle {
     let maxSlip = 0;
     for (const w of wheels) if (w.def.driven && w.contact) maxSlip = Math.max(maxSlip, w.sx);
     this.maxDrivenSlip = maxSlip;
-    if (this.assists.tcs && this.speed > (rt.tcs ? 0.2 : 1) && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3))) {
+    if (this.assists.tcs && this.speed > (rt.tcs ? 0.2 : 1) && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3)) && !(this.modeFx.tcsDrift && Math.abs(this.beta) >= 0.1)) {
       // eletrônica do carro: alvo de deslizamento e ganho (padrão 0,14; carros com controle de largada usam ~pico do pneu)
       const ts = rt.tcs?.slip ?? 0.14, tg = rt.tcs?.gain ?? 5;
       const target = clamp(1 - (maxSlip - ts) * tg, 0.15, 1);
@@ -325,7 +395,7 @@ export class Vehicle {
     if (e.turbo) {
       const tb = e.turbo;
       const spool = smoothstep(tb.spoolStart, tb.spoolFull, eng.rpm);
-      const target = tb.maxBoost * this.thr * spool;
+      const target = tb.maxBoost * this.thr * spool * (this.modeFx.boostMul || 1);
       const rate = target > eng.boost ? tb.lagRate : tb.lagRate * 3;
       if (this.thr < 0.15 && eng.boost > tb.maxBoost * 0.45 && this.prevThr >= 0.15) this.events.push({ type: 'blowoff', amount: eng.boost / tb.maxBoost });
       eng.boost += (target - eng.boost) * Math.min(1, rate * dt);
@@ -417,7 +487,7 @@ export class Vehicle {
           const diff = rt.diff;
           if (diff.type !== 'open') {
             const need = (wl.omega - wr.omega) / (1 / wl.Ieff + 1 / wr.Ieff);
-            const maxJ = diff.type === 'locked' ? Infinity : diff.preload * h + diff.lock * Math.abs(Ja);
+            const maxJ = diff.type === 'locked' ? Infinity : (diff.preload + (this.modeFx.preAdd || 0)) * h + (diff.lock + (this.modeFx.lockAdd || 0)) * Math.abs(Ja);
             const Jd = clamp(need, -maxJ, maxJ);
             wl.omega -= Jd / wl.Ieff; wr.omega += Jd / wr.Ieff;
           }
@@ -428,7 +498,7 @@ export class Vehicle {
           if (axleSplit[ax] === 0) continue;
           const wl = wheels[ax * 2], wr = wheels[ax * 2 + 1];
           const need = (wl.omega - wr.omega) / (1 / wl.Ieff + 1 / wr.Ieff);
-          const maxJ = rt.diff.type === 'locked' ? Infinity : rt.diff.preload * h;
+          const maxJ = rt.diff.type === 'locked' ? Infinity : (rt.diff.preload + (this.modeFx.preAdd || 0)) * h;
           const Jd = clamp(need, -maxJ, maxJ);
           wl.omega -= Jd / wl.Ieff; wr.omega += Jd / wr.Ieff;
         }
@@ -491,8 +561,9 @@ export class Vehicle {
       this.wingAngle += clamp(tgt - this.wingAngle, -aero.wingRate * dt, aero.wingRate * dt);
     }
     const wingDelta = aero.active ? (this.wingAngle - aero.wingBase) : 0;
-    const ClAr = aero.ClAr + (aero.active ? wingDelta * aero.wingClPerDeg : 0);
-    const CdA = aero.CdA + (aero.active ? Math.abs(wingDelta) * aero.wingCdPerDeg : 0);
+    const clMul = this.modeFx.clMul || 1, cdMul = this.modeFx.cdMul || 1;
+    const ClAr = (aero.ClAr + (aero.active ? wingDelta * aero.wingClPerDeg : 0)) * clMul;
+    const CdA = (aero.CdA + (aero.active ? Math.abs(wingDelta) * aero.wingCdPerDeg : 0)) * cdMul;
     // efeito solo: perde eficiência muito perto do chão ou com o carro inclinado/de lado
     let groundEff = 1;
     if (aero.groundEffect) {
@@ -500,7 +571,7 @@ export class Vehicle {
       groundEff = clamp(1 + aero.groundEffect * clamp(-rh, -0.05, 0.03) * 8, 0.75, 1.25) * clamp(1 - Math.abs(this.beta) * 1.2, 0.3, 1);
     }
     const yawLoss = clamp(1 - Math.abs(this.beta) * 0.9, 0.35, 1);
-    const DF = qf * aero.ClAf * groundEff * yawLoss, DR = qf * ClAr * groundEff * yawLoss;
+    const DF = qf * aero.ClAf * clMul * groundEff * yawLoss, DR = qf * ClAr * groundEff * yawLoss;
     const drag = qd * CdA;
     this.aero.drag = drag; this.aero.downF = DF; this.aero.downR = DR;
     if (speed > 0.1) {

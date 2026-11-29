@@ -100,5 +100,16 @@ export class AIDriver {
     for (let q = 0; q < 60; q += 6) if (tr.lineCurv[(i + q) % N] > 1 / 300) { straight = false; break; }
     v.input.nitro = straight && sp > 20 && v.nitro > 0.25 && this.nitroCool < 0 && Math.random() < this.p.nitro ? 1 : 0;
     if (!straight && v.input.nitro) this.nitroCool = 2;
+    // modo da fabricante: mesmas condições e custos do jogador; a IA só decide quando usar
+    const m = v.rt.mode, ms = v.mode;
+    if (ms.state === 'ready' && m && m.fx) {
+      const fx = m.fx;
+      let want = false;
+      if (fx.tq || fx.boostMul) want = (straight && sp > 15) || (fx.hi <= 0.65 && sp < 25 && thr > 0.9);
+      if (fx.cdMul && fx.cdMul < 1) want = straight && sp > 40;
+      else if (fx.clMul > 1) want = !straight && sp > 25;
+      if (fx.lockAdd && !fx.tq) want = Math.abs(v.beta) > 0.15 || (sp < 20 && thr > 0.9);
+      if (want && Math.random() < this.p.nitro * dt * 4) v.requestMode();
+    }
   }
 }

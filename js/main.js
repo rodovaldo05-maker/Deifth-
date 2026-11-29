@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -505,6 +505,7 @@ class App {
           break;
         }
         case 'respawn': hud.alert('REPOSICIONADO', 'warn', 1.2); break;
+        case 'mode': if (e.on) { hud.alert(S.player.v.rt.mode.name.toUpperCase(), 'good', 1.2); A.ui?.('ok'); } else if (e.reason === 'temperatura') hud.alert('MODO BLOQUEADO: TEMPERATURA', 'warn', 1.6); else if (e.reason === 'curva') hud.alert('MODO DESLIGADO', '', 0.9); break;
       }
     }
   }
@@ -586,6 +587,7 @@ class App {
     } else if (this.paused && inp.pressed('pause') && this.screen === 'race') this.setPaused(false);
     const running = !this.paused && this.screen !== 'results';
     if (running && inp.pressed('nitro')) inp.state.nitroPress = true;
+    if (running && inp.pressed('mode')) inp.state.modePress = true;
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
     const nb = document.querySelector('#touch [data-act="nitro"]');
     if (nb) nb.classList.toggle('latched', !!S.nitroLatch);
@@ -680,6 +682,7 @@ class App {
       sel('Assistência de drift', [[0, 'Simulação (desligada)'], [1, 'Profissional (padrão)'], [2, 'Arcade (drift automático)'], [3, 'Iniciante (drift automático)']], () => a.driftAssist, (v) => (a.driftAssist = +v));
       B.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:12px">Profissional: o drift depende de você (freio de mão, acelerador e contraesterço); a assistência só ajuda um pouco no contraesterço. Arcade/Iniciante: o freio de mão inicia a rotação (também em AWD/FWD), o ângulo é mantido sozinho (~30°; direção para dentro da curva abre até ~40°, contraesterço fecha) e tirar o pé alinha o carro. Inclui proteção anti-capotamento.</p>');
       sel('Nitro', [['toggle', 'Tocar para ligar/desligar'], ['hold', 'Segurar o botão']], () => s.nitroMode || 'toggle', (v) => (s.nitroMode = v));
+      tog('Modos das fabricantes', () => s.brandModes !== false, (v) => (s.brandModes = v), 'Tecla M / botão MODO / L3. Cada marca tem um modo próprio (ex.: Street Boost, Drift Master, Thunder Overdrive) com duração, recarga e limite térmico. Desligado vale para você e para a IA.');
       sel('Controle de estabilidade', [[0, 'Desligado'], [1, 'Profissional'], [2, 'Arcade'], [3, 'Iniciante']], () => a.stability, (v) => (a.stability = +v));
       tog('Redução do esterço com a velocidade', () => a.steerAssist > 0, (v) => (a.steerAssist = v ? 1 : 0));
       h('Sandbox');

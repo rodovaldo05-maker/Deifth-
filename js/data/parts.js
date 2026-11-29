@@ -2,6 +2,7 @@
 // Toda peça altera parâmetros físicos reais (massa, torque, rigidez, aero...). Sem bônus por etiqueta.
 import { springRateFromFreq, criticalDamping, interpTable, G, DEG, clamp } from '../physics/math.js';
 import { buildTire, COMPOUNDS } from '../physics/tire.js';
+import { resolveMode } from './dna.js';
 
 export const LEVELS = ['Original', 'Street', 'Sport', 'Racing', 'Extreme'];
 
@@ -317,7 +318,7 @@ export function buildRuntime(car, cfg) {
   const front = a + dims.ohF, rear = -(b + ohR);
   const yb = -cg + dims.clearance, yt = -cg + H * 0.94;
 
-  return {
+  const out = {
     id: car.id, name: `${car.maker} ${car.name}`,
     mass, inertia, cgHeight: cg, wheelbase: wb, a, b, trackF: dims.trackF, trackR: dims.trackR,
     bodyRearZ: rear, bodyFrontZ: front,
@@ -334,6 +335,9 @@ export function buildRuntime(car, cfg) {
     tcs: car.electronics?.tcs || null,
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },
   };
+  // modo de desempenho da fabricante (só se o equipamento instalado suportar)
+  out.mode = resolveMode(car, out);
+  return out;
 }
 
 // Verificações da oficina: interferência e curso

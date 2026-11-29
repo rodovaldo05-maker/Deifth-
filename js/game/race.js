@@ -41,6 +41,7 @@ export class RaceSession {
       const v = new Vehicle(rt, tr);
       const slot = tr.gridSlot(k);
       v.reset(slot.x, slot.y + rt.cgHeight + 0.05, slot.z, slot.heading);
+      v.modesEnabled = this.settings.brandModes !== false; v.initMode(); // mesmas regras para jogador e IA
       if (isPlayer) Object.assign(v.assists, this.settings.assists);
       else v.assists = { abs: true, tcs: true, autoGear: true, steerAssist: 1, driftAssist: 0, stability: 1 };
       const model = buildCarModel(carDef, rt, cfg.paint, { aeroLevel: cfg.upgrades.aero | 0 });
@@ -127,6 +128,7 @@ export class RaceSession {
     if (!this.player.finished || this.mode === 'free') {
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake;
       pi.clutch = input.clutch;
+      if (input.modePress) { if (running) p.requestMode(); input.modePress = false; }
       // nitro: modo "tocar" (padrão) liga/desliga; modo "segurar" exige manter o botão
       if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
       else {
@@ -161,6 +163,7 @@ export class RaceSession {
     }
     // eventos físicos do jogador
     for (const e of p.events) {
+      if (e.type === 'modeOn' || e.type === 'modeOff') this.emit({ t: 'mode', on: e.type === 'modeOn', reason: e.reason || '' });
       if (e.type === 'wall') { this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: true }); if (e.impulse > 2500) this.drift.crash(); }
     }
     for (const c of this.cars) if (!c.isPlayer) for (const e of c.v.events) if (e.type === 'wall' && e.impulse > 2000) this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: false });
@@ -206,6 +209,7 @@ export class RaceSession {
     const lapsTotal = MODES[this.mode].laps ? this.laps : Infinity;
     if (c.lapTimes.length >= lapsTotal && !c.finished) {
       c.finished = true; c.finishTime = this.time;
+      c.v.cancelMode('chegada'); c.v.modesEnabled = false; c.v.initMode(); c.v.mode.reason = 'Prova encerrada';
       this.finishOrder.push(c);
       if (c.isPlayer) { this.state = 'finished'; this.drift.bank(); this.emit({ t: 'finish', pos: this.finishOrder.length }); }
     }

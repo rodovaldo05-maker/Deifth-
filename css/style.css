@@ -515,3 +515,43 @@ body.tilt .tgroup.left { display: none; }
 #btn-brands { flex: none; white-space: nowrap; }
 #scr-dealer .pagehead .wallet { flex: none; }
 @media (max-width: 1100px) { #btn-brands { font-size: 0; padding: 0 12px; } #btn-brands::before { content: '☰'; font-size: 16px; } }
+
+/* ---- HUD: modo da fabricante ---- */
+.hud-mode { position: absolute; right: calc(290px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 6px; min-width: 168px; background: rgba(8,11,16,.72); border: 1px solid rgba(255,255,255,.08); border-left: 3px solid var(--mc, var(--cyan)); border-radius: 4px; transform: scale(var(--hud-scale)); transform-origin: bottom right; }
+.hud-mode img { width: 34px; height: 34px; opacity: .55; filter: grayscale(.6); }
+.hud-mode .hm-body { display: grid; gap: 2px; flex: 1; }
+.hud-mode b { font-family: var(--font-display); font-style: italic; font-size: 13px; letter-spacing: .02em; text-transform: uppercase; }
+.hud-mode small { font-size: 11px; color: var(--muted, #9aa6b4); }
+.hud-mode i { display: block; height: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.hud-mode i u { display: block; height: 100%; transform-origin: left; background: var(--mc, var(--cyan)); text-decoration: none; }
+.hud-mode i.hm-heat { height: 3px; }
+.hud-mode i.hm-heat u { background: linear-gradient(90deg, #ffb547, #ff3b3b); }
+.hud-mode[data-state="ready"] img, .hud-mode[data-state="active"] img { opacity: 1; filter: none; }
+.hud-mode[data-state="active"] { box-shadow: 0 0 18px color-mix(in srgb, var(--mc) 55%, transparent); border-color: var(--mc); }
+.hud-mode[data-state="active"] b { color: var(--mc); }
+.hud-mode[data-state="blocked"] small, .hud-mode.hot small { color: #ff6a5a; }
+.hud-mode[data-state="unavailable"] { opacity: .55; }
+body.hud-min .hud-mode { display: none; }
+.tbtn.mode { font-size: 11px; font-weight: 700; letter-spacing: .04em; background: rgba(0,217,255,.18); }
+@media (max-width: 900px), (max-height: 520px) {
+  body.in-race .hud-mode { right: auto; left: 50%; bottom: calc(148px + var(--safe-b)); transform: translateX(-50%) scale(var(--hud-scale)); transform-origin: bottom center; min-width: 0; padding: 3px 8px 3px 4px; }
+  body.in-race .hud-mode img { width: 22px; height: 22px; }
+  body.in-race .hud-mode b { font-size: 11px; }
+  body.in-race .hud-mode small { font-size: 10px; }
+}
+
+/* ---- DNA das fabricantes ---- */
+.dna { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dna h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #9aa6b4); }
+.dna.full h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.dna p { margin: 4px 0 8px; font-size: 13px; }
+.dna-mode { display: flex; gap: 10px; align-items: flex-start; padding: 8px; margin: 6px 0; background: rgba(255,255,255,.03); border-left: 3px solid var(--bc); border-radius: 3px; }
+.dna-mode img { width: 36px; height: 36px; flex: none; }
+.dna-mode b { font-family: var(--font-display); font-style: italic; text-transform: uppercase; color: var(--bc); }
+.dna-mode small { display: block; font-size: 11px; color: var(--muted, #9aa6b4); }
+.dna-mode p { margin: 2px 0 4px; font-size: 12px; }
+.dna-pros { list-style: none; padding: 0; margin: 6px 0; font-size: 12px; display: grid; gap: 2px; }
+.dna-pros li { color: #7fe0a8; } .dna-pros li.neg { color: #ff8a7a; }
+.dna .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.dna-measure { margin-top: 8px; }
+.brand-card .bc-tech { display: block; font-size: 11px; color: var(--bc); margin-top: 2px; }

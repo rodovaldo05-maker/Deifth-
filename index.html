@@ -100,7 +100,7 @@
 <section id="scr-garage" class="screen">
   <header class="pagehead"><button class="back" data-back aria-label="Voltar">‹</button><h1>Garagem</h1>
     <div class="tabs" id="garage-tabs" role="tablist">
-      <button class="tab on" data-tab="perf">Desempenho</button><button class="tab" data-tab="tune">Ajustes</button><button class="tab" data-tab="paint">Pintura</button><button class="tab" data-tab="tests">Dinamômetro</button><button class="tab" data-tab="presets">Presets</button>
+      <button class="tab on" data-tab="perf">Desempenho</button><button class="tab" data-tab="tune">Ajustes</button><button class="tab" data-tab="paint">Pintura</button><button class="tab" data-tab="tests">Dinamômetro</button><button class="tab" data-tab="presets">Presets</button><button class="tab" data-tab="dna">DNA</button>
     </div>
     <div class="wallet small"><span class="cur">R$</span> <b class="num" data-bind="credits">0</b></div>
   </header>
@@ -171,6 +171,11 @@
     <canvas id="gauge" width="320" height="320"></canvas>
     <div class="nitro" id="h-nitro"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
+  <div class="hud-mode" id="h-mode" aria-live="polite">
+    <img id="h-mode-ic" src="assets/icons/engine.png" alt="">
+    <div class="hm-body"><b id="h-mode-name">—</b><small id="h-mode-st"></small>
+      <i class="hm-bar"><u id="h-mode-bar"></u></i><i class="hm-heat" title="Reserva térmica"><u id="h-mode-heat"></u></i></div>
+  </div>
   <div class="hud-fps num" id="h-fps"></div>
 </section>
 
@@ -183,6 +188,7 @@
   <div class="tgroup right">
     <button class="tbtn small" data-act="handbrake" aria-label="Freio de mão">FM</button>
     <button class="tbtn small nitro" data-act="nitro" aria-label="Nitro"><img src="assets/icons/nitro.png" alt=""></button>
+    <button class="tbtn small mode" data-act="mode" aria-label="Modo da fabricante">MODO</button>
     <button class="tbtn brake" data-act="brake" aria-label="Freio">FREIO</button>
     <button class="tbtn gas" data-act="throttle" aria-label="Acelerador">ACEL</button>
   </div>

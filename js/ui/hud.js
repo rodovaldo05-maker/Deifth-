@@ -9,6 +9,8 @@ export function fmtTime(t) {
   return `${m}:${s.toFixed(3).padStart(6, '0')}`;
 }
 
+const MODE_COLORS = { atlas: '#1aa3c4', grandal: '#c9883f', kaze: '#00d9ff', corvara: '#ff3a42', aurex: '#e3c77a', tempest: '#2e95ff', navor: '#1e5bff', rotek: '#9b5cff', borevan: '#8fd3f0', mordrak: '#ff6a1f', westforge: '#d0213c', veltrix: '#c9d0d8', rhevon: '#ff3048', solvane: '#f0a83a', nordvex: '#12d9f2', elytron: '#6ef51a', terravox: '#cfa74e', luminor: '#ffe11a' };
+
 export class HUD {
   constructor() {
     this.el = $('hud');
@@ -63,6 +65,8 @@ export class HUD {
     if (order.length > 1) {
       st.innerHTML = order.slice(0, 6).map((c, i) => `<li class="${c.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${c.name}</span><span>${i === 0 ? '' : gapText(order[0], c, session)}</span></li>`).join('');
     } else st.innerHTML = '';
+    // modo da fabricante: ícone, estado, tempo/recarga e reserva térmica
+    this.updateMode(v);
     // nitro
     const segs = Math.round(v.nitro * 10);
     this.nitroBars.forEach((b, i) => b.classList.toggle('on', i < segs));
@@ -153,10 +157,31 @@ export class HUD {
     }
     g.restore();
   }
+
+  updateMode(v) {
+    const m = v.rt.mode, st = v.mode, el = $('h-mode');
+    if (!el) return;
+    const key = m.id + st.state;
+    if (this._modeKey !== key) {
+      this._modeKey = key;
+      el.dataset.state = st.state;
+      el.style.setProperty('--mc', MODE_COLORS[m.brand] || '#00d9ff');
+      $('h-mode-name').textContent = m.name || '—';
+      $('h-mode-ic').src = `assets/icons/${m.icon || 'engine'}.png`;
+    }
+    const label = { unavailable: 'Indisponível', ready: 'Pronto · M', active: 'Ativo', recovery: 'Recarregando', blocked: 'Bloqueado' }[st.state];
+    const t = st.state === 'active' || st.state === 'recovery' ? ` ${Math.ceil(st.t)} s` : '';
+    const txt = st.state === 'unavailable' || st.state === 'blocked' ? (st.reason || label) : label + t;
+    if (this._modeTxt !== txt) { this._modeTxt = txt; $('h-mode-st').textContent = txt; }
+    $('h-mode-bar').style.transform = `scaleX(${v.modeCharge().toFixed(3)})`;
+    $('h-mode-heat').style.transform = `scaleX(${Math.min(1, st.heat).toFixed(3)})`;
+    el.classList.toggle('hot', st.heat > 0.7);
+  }
 }
 
 function gapText(leader, c, session) {
   const d = leader.progress - c.progress;
   const sp = Math.max(10, c.v.speed);
   return '+' + (d / sp).toFixed(1) + 's';
+
 }

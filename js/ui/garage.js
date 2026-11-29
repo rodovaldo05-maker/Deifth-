@@ -3,7 +3,8 @@
 // pintura, dinamômetro + testes medidos, presets. Concessionária.
 import { CARS, CAR_BY_ID } from '../data/cars.js';
 import { UPGRADES, DIFFS, TIRE_PRICES, COMPOUNDS, partPrice, tuneSchema, defaultTune, sanitizeTune, buildRuntime, buildWarnings, newBuildConfig } from '../data/parts.js';
-import { measureCached, dynoCurve } from '../game/measure.js';
+import { measureCached, dynoCurve, measureMode } from '../game/measure.js';
+import { BRAND_DNA, VEHICLE_DNA } from '../data/dna.js';
 import { $, $$, esc, money, toast, confirmModal, slider, lineChart } from './ui.js';
 import { BRANDS, BRAND_BY_ID, symbolSvg } from '../data/brands.js';
 import { RHO_AIR, ackermannAngles, criticalDamping } from '../physics/math.js';
@@ -37,11 +38,11 @@ export class Garage {
   render() {
     this.renderCars();
     this.renderStats();
-    const focus = { perf: 'wide', tune: 'wheel', paint: 'front', tests: 'side', presets: 'wide' }[this.tab];
+    const focus = { perf: 'wide', tune: 'wheel', paint: 'front', tests: 'side', presets: 'wide', dna: 'rear' }[this.tab];
     this.app.showroom.focus(focus);
     const P = $('#garage-panel');
     P.innerHTML = '';
-    this[{ perf: 'renderPerf', tune: 'renderTune', paint: 'renderPaint', tests: 'renderTests', presets: 'renderPresets' }[this.tab]](P);
+    this[{ perf: 'renderPerf', tune: 'renderTune', paint: 'renderPaint', tests: 'renderTests', presets: 'renderPresets', dna: 'renderDNA' }[this.tab]](P);
   }
 
   renderCars() {
@@ -290,6 +291,27 @@ export class Garage {
   }
 
   // ---------- presets ----------
+  // aba DNA: identidade da fabricante, tecnologia, equipamentos do modelo, modo e medição antes/depois
+  renderDNA(P) {
+    const car = this.car, cfg = this.cfg, rt = buildRuntime(car, clone(cfg));
+    P.innerHTML = dnaHTML(car, rt, true);
+    const box = P.querySelector('.dna-measure');
+    if (!box || rt.mode.unavailable) return;
+    box.innerHTML = '<p class="muted">Medindo com o modo desligado e ligado…</p>';
+    setTimeout(() => {
+      const rows = [];
+      for (const v0 of [60, 150]) {
+        const r = measureMode(car, cfg, v0);
+        if (!r) continue;
+        const pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)} %`;
+        rows.push(`<span>Aceleração ${v0}→ (3 s)</span><b>${pct(r.acc)}</b>`);
+        if (Math.abs(r.cl) > 0.005) rows.push(`<span>Apoio a ${v0} km/h</span><b>${pct(r.cl)}</b>`);
+        if (Math.abs(r.cd) > 0.005) rows.push(`<span>Arrasto a ${v0} km/h</span><b>${pct(r.cd)}</b>`);
+      }
+      box.innerHTML = `<h4>Medido pela física (antes → depois)</h4><div class="kv">${rows.join('')}</div><p class="muted" style="font-size:11px">Ganho ≈ 0 quando o carro já está no limite de aderência: o modo não cria tração.</p>`;
+    }, 30);
+  }
+
   renderPresets(P) {
     const car = this.car, cfg = this.cfg, s = this.save;
     const mine = (s.presets[car.id] = s.presets[car.id] || []);
@@ -312,6 +334,24 @@ export class Garage {
 }
 
 // cabeçalho da fabricante: símbolo + nome na cor da marca
+// bloco de DNA (concessionária: resumo; garagem: completo)
+export function dnaHTML(car, rt, full = false) {
+  const d = BRAND_DNA[car.brand], vd = VEHICLE_DNA[car.id] || {}, m = rt.mode, b = BRAND_BY_ID[car.brand];
+  if (!d) return '';
+  const st = m.unavailable ? `<span class="badge warn">Indisponível: ${esc(m.unavailable)}</span>` : '<span class="badge ok">Disponível</span>';
+  const mode = `<div class="dna-mode" style="--bc:${b?.colors.primary || '#00d9ff'}"><img src="assets/icons/${m.icon || 'engine'}.png" alt=""><div><b>${esc(m.name)}</b>${m.variant ? `<small>${esc(m.variant)}</small>` : ''}<p>${esc(m.desc || '')}</p><small>${m.duration} s ativo · ${m.recovery} s de recarga · tecla M / botão MODO</small> ${st}</div></div>`;
+  const pros = `<ul class="dna-pros">${d.strengths.map((x) => `<li>+ ${esc(x)}</li>`).join('')}<li class="neg">− ${esc(d.weakness)}</li></ul>`;
+  if (!full) return `<div class="dna"><h4>DNA · ${esc(d.tech)}</h4><p class="muted">${esc(d.philosophy)}</p>${mode}${pros}</div>`;
+  return `<div class="dna full"><h3>${symbolSvg(car.brand, 28, b?.colors.primary)} ${esc(b?.displayName || '')} · ${esc(d.tech)}</h3>
+    <p>${esc(d.philosophy)}</p>${mode}
+    <div class="kv"><span>Divisão esportiva</span><b>${esc(d.division)}</b><span>Família de motores</span><b>${esc(d.engines)}</b><span>Motor deste modelo</span><b>${esc(car.engine.layout)}</b>
+    <span>Passiva de fábrica</span><b>${esc(d.passive)}</b><span>Tecnologia adaptativa</span><b>${esc(d.adaptive)}</b><span>Nitro</span><b>${esc(d.nitro.style)}</b><span>Assinatura sonora</span><b>${esc(d.audio)}</b>
+    ${vd.armor ? `<span>Storm Armor</span><b>${esc(vd.armor)} (já incluída na massa)</b>` : ''}</div>
+    <h4>Equipamentos do modelo</h4><div class="chips">${(vd.equipment || []).map((x) => `<span class="badge">${esc(x.replace(/_/g, ' '))}</span>`).join(' ')}</div>
+    ${pros}<div class="dna-measure"></div>
+    <p class="muted" style="font-size:11px">Propostas de design do guia; valores iniciais de balanceamento. O modo atua em parâmetros físicos (pressão, mapa de torque, diferencial, aerodinâmica) e não aumenta o atrito dos pneus.</p></div>`;
+}
+
 function brandHead(car) {
   const b = BRAND_BY_ID[car.brand];
   if (!b) return '';
@@ -353,7 +393,7 @@ export class Dealer {
         const cars = CARS.filter((c) => c.brand === b.id);
         return `<button class="brand-card ${cars.length ? '' : 'soon'}" data-b="${b.id}" style="--bc:${b.colors.primary}" ${cars.length ? '' : 'aria-disabled="true"'}>
           ${symbolSvg(b.id, 64, b.colors.primary)}
-          <b>${esc(b.displayName)}</b><small>${esc(b.segment)}</small><em>${esc(b.personality)}</em>
+          <b>${esc(b.displayName)}</b><small>${esc(b.segment)}</small><em>${esc(b.personality)}</em>${BRAND_DNA[b.id] ? `<span class="bc-tech">${esc(BRAND_DNA[b.id].tech)} · ${esc(BRAND_DNA[b.id].division)}</span>` : ''}
           <span class="bc-sw"><i style="background:${b.colors.primary}"></i><i style="background:${b.colors.secondary}"></i></span>
           <span class="bc-models">${cars.length ? cars.map((c) => esc(c.name)).join(' · ') + ` <span class="badge ok">${cars.length} no jogo</span>` : `<span class="badge warn">sem modelos ainda</span> ${esc((b.proposed || []).join(' · '))}`}</span>
         </button>`;
@@ -390,7 +430,8 @@ export class Dealer {
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>
       <div class="kv"><span>Projeto</span><b>${esc(car.project)}</b><span>Motor</span><b>${esc(car.engine.layout)}</b><span>Potência</span><b>${Math.round(m.stats.peakPower / 735.5)} cv</b><span>Massa</span><b>${car.mass} kg</b><span>Tração</span><b>${car.drive}</b>
       <span>Entre-eixos</span><b>${car.dims.wheelbase.toFixed(3)} m</b><span>Bitola D/T</span><b>${car.dims.trackF.toFixed(2)} / ${car.dims.trackR.toFixed(2)} m</b><span>Distribuição</span><b>${Math.round(car.weightFront * 100)}/${Math.round(100 - car.weightFront * 100)}</b>
-      <span>Cd · A</span><b>${car.aero.Cd} · ${car.aero.A} m²</b><span>0–100 (medido)</span><b>${m.t0_100?.toFixed(2)} s</b><span>Final (medida)</span><b>${Math.round(m.top)} km/h</b></div>`;
+      <span>Cd · A</span><b>${car.aero.Cd} · ${car.aero.A} m²</b><span>0–100 (medido)</span><b>${m.t0_100?.toFixed(2)} s</b><span>Final (medida)</span><b>${Math.round(m.top)} km/h</b></div>
+      ${dnaHTML(car, buildRuntime(car, clone(cfg)))}`;
     $('#dealer-actions').innerHTML = `<h2>${owned ? 'Na sua garagem' : money(car.price)}</h2>
       ${Object.entries(r.idx).map(([k, v]) => `<div class="stat"><span>${IDX_LABELS[k]}</span><div class="bar"><i style="width:${v}%"></i></div><b class="num">${v}</b></div>`).join('')}
       <button class="btn wide" id="d-test">Test drive</button>

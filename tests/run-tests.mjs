@@ -10,6 +10,10 @@ import { springRateFromFreq, criticalDamping, ackermannAngles } from '../js/phys
 import { measure } from '../js/game/measure.js';
 import { DriftScorer } from '../js/game/drift.js';
 import { migrate, SAVE_VERSION } from '../js/game/save.js';
+import { TECHNOLOGIES, BRAND_DNA, VEHICLE_DNA } from '../js/data/dna.js';
+import { BRANDS } from '../js/data/brands.js';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '—', e.message); } };
@@ -185,6 +189,100 @@ t('padrão: drift não é automático (toque no freio de mão não sustenta o de
 t('save com carro inexistente é saneado', () => {
   const s = migrate({ version: 2, owned: { naoexiste: {} }, selected: 'naoexiste' });
   ok(s.owned[s.selected]);
+});
+
+console.log('DNA das fabricantes e modos de desempenho');
+const DTm = 1 / 120;
+// arranca, chega a v0 km/h e (opcionalmente) ativa o modo; devolve aceleração média nos próximos 'secs' s
+function modeRun(id, on, v0 = 80, secs = 3, enabled = true, gear = 0) {
+  const car = CAR_BY_ID[id];
+  const v = new Vehicle(buildRuntime(car, newBuildConfig(car)), new FlatWorld());
+  v.modesEnabled = enabled; v.initMode();
+  v.reset(0, v.rt.cgHeight + 0.02, 0, 0);
+  v.input.throttle = 1;
+  let g = 0; while (v.speed * 3.6 < v0 && g++ < 120 * 60) v.step(DTm);
+  if (gear) { v.assists.autoGear = false; v.gear = gear; for (let i = 0; i < 30; i++) v.step(DTm); }
+  if (on) v.requestMode();
+  const s0 = v.speed; let t = 0, drag = 0, down = 0, n = 0;
+  while (t < secs) { v.step(DTm); t += DTm; drag += v.aero.drag / (v.speed * v.speed); down += (v.aero.downF + v.aero.downR) / Math.max(1, v.speed * v.speed); n++; }
+  return { acc: (v.speed - s0) / secs, v, cd: drag / n, cl: down / n };
+}
+t('18 fabricantes com DNA, tecnologia e modo cadastrados; ids estáveis sem acento', () => {
+  ok(BRANDS.length === 18);
+  for (const b of BRANDS) { const d = BRAND_DNA[b.id]; ok(d && d.tech && d.mode && d.division && d.weakness, b.id); ok(TECHNOLOGIES[d.mode], d.mode); ok(/^[a-z_]+$/.test(d.mode), d.mode); }
+  for (const c of CARS) ok(VEHICLE_DNA[c.id], c.id);
+});
+for (const car of CARS) {
+  t(`${car.id}: modo ${buildRuntime(car, newBuildConfig(car)).mode.name} disponível com o equipamento original`, () => {
+    const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && !m.unavailable, m.unavailable);
+    ok(m.duration >= 3 && m.duration <= 8 && m.recovery >= 15 && m.recovery <= 35, 'faixas do guia');
+    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= 0.12, 'torque 5–12 %');
+  });
+}
+t('requisitos físicos: Drift Master exige tração traseira; Street Boost exige turbo', () => {
+  const atlas = buildRuntime(CAR_BY_ID.atlas_mille, newBuildConfig(CAR_BY_ID.atlas_mille));
+  const grandal = buildRuntime(CAR_BY_ID.grandal_ss6, newBuildConfig(CAR_BY_ID.grandal_ss6));
+  ok(TECHNOLOGIES.drift_master.requires(atlas)); ok(TECHNOLOGIES.street_boost.requires(grandal)); ok(!TECHNOLOGIES.street_boost.requires(atlas));
+});
+t('modo não acionado = física idêntica a modos desligados (sem bônus escondido)', () => {
+  for (const id of ['atlas_mille', 'tempest_trovoada', 'aurex_tempesta']) {
+    const a = modeRun(id, false, 60, 4, true).v, b = modeRun(id, false, 60, 4, false).v;
+    ok(a.pos.z === b.pos.z && a.speed === b.speed, id);
+  }
+});
+// cenários em que o equipamento pode render (o modo não cria aderência: limitado por tração dá ganho ≈ 0)
+for (const [id, v0, gear, lo, hi, why] of [
+  ['atlas_mille', 60, 0, 0.02, 0.15, 'turbo +25 % de pressão'], ['grandal_ss6', 60, 4, 0.04, 0.15, 'retomada em 4ª'],
+  ['tempest_trovoada', 180, 0, 0.02, 0.15, 'alta rotação'], ['tempest_estrondo', 60, 0, 0.01, 0.12, 'mapa sustentado'],
+  ['tempest_exorcista', 140, 0, 0.0, 0.12, 'limitado por tração até ~140 km/h'],
+]) {
+  t(`${id}: ganho com o modo ${(lo * 100).toFixed(0)}–${(hi * 100).toFixed(0)} % (${why}, ${v0} km/h)`, () => {
+    const off = modeRun(id, false, v0, 3, true, gear), on = modeRun(id, true, v0, 3, true, gear);
+    const g = on.acc / off.acc - 1; ok(g >= lo && g <= hi, (g * 100).toFixed(1) + ' %');
+  });
+}
+t('kaze_sora: Drift Master não aumenta potência em linha reta', () => {
+  const off = modeRun('kaze_sora', false, 60, 3), on = modeRun('kaze_sora', true, 60, 3);
+  near(on.acc / off.acc, 1, 0.01, 'aceleração');
+});
+t('corvara_taurion: Aero Attack = +25 % de apoio e +8 % de arrasto', () => {
+  const off = modeRun('corvara_taurion', false, 150, 2), on = modeRun('corvara_taurion', true, 150, 2);
+  near(on.cl / off.cl, 1.25, 0.04, 'apoio'); near(on.cd / off.cd, 1.08, 0.02, 'arrasto');
+});
+t('aurex_tempesta: Hyper Speed reduz arrasto em reta e desliga ao esterçar', () => {
+  const off = modeRun('aurex_tempesta', false, 200, 2), on = modeRun('aurex_tempesta', true, 200, 2);
+  near(on.cd / off.cd, 0.9, 0.02, 'arrasto');
+  const v = on.v; v.input.steer = 0.8; for (let i = 0; i < 60; i++) v.step(DTm);
+  ok(v.mode.state === 'recovery', v.mode.state);
+});
+t('máquina de estados: pronto → ativo (duração) → recuperação → pronto', () => {
+  const { v } = modeRun('atlas_mille', true, 30, 0.01);
+  const m = v.rt.mode; ok(v.mode.state === 'active');
+  v.input.throttle = 0.3;
+  let t1 = 0; while (v.mode.state === 'active' && t1 < 20) { v.step(DTm); t1 += DTm; }
+  near(t1, m.duration, 0.05, 'duração'); ok(v.mode.state === 'recovery');
+  let t2 = 0; while (v.mode.state === 'recovery' && t2 < 60) { v.step(DTm); t2 += DTm; }
+  near(t2, m.recovery, 0.05, 'recuperação'); ok(v.mode.state === 'ready');
+  v.requestMode(); v.step(DTm); ok(v.mode.state === 'active', 'reativa');
+});
+t('bloqueio por temperatura e por dano; reposicionar encerra o modo', () => {
+  const { v } = modeRun('tempest_exorcista', true, 30, 0.01);
+  v.mode.heat = 0.99; for (let i = 0; i < 30; i++) v.step(DTm);
+  ok(v.mode.state === 'blocked' && v.modeFx.tq === undefined, v.mode.state);
+  v.mode.heat = 0.3; v.step(DTm); ok(v.mode.state === 'recovery');
+  const r = modeRun('kaze_sora', true, 30, 0.01).v; r.damage = 0.7; r.step(DTm); ok(r.mode.state === 'blocked' && /dano/.test(r.mode.reason));
+  const q = modeRun('grandal_ss6', true, 30, 0.01).v; q.reset(0, 1, 0, 0); ok(q.mode.state === 'recovery');
+});
+t('TEMPEST protegida: dados dos 3 modelos e arquivos da marca inalterados (hash)', () => {
+  const T = CARS.filter((c) => c.brand === 'tempest');
+  ok(T.length === 3);
+  ok(createHash('sha256').update(JSON.stringify(T)).digest('hex') === '8f2a40f1faf3ebdff268038307d64cc1444760d19abc59593f1eca96201f9d94', 'cars.js (tempest) mudou');
+  const H = { 'assets/brands/tempest/symbol.webp': '6a0a90706c4093fdc52ea4e41ab71de9d1a69ce56e9bff930c461820829c497d', 'assets/brands/tempest/kirin_decal.webp': 'b28ff886e62724efc29f4b70a49f943716602e070e440c04fc7145dc0f0c15a9' };
+  for (const [f, h] of Object.entries(H)) ok(createHash('sha256').update(readFileSync(new URL('../' + f, import.meta.url))).digest('hex') === h, f);
+});
+t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
+  const s = migrate({ version: 4, settings: { keys: { throttle: ['KeyW'] } }, owned: { atlas_mille: {} }, selected: 'atlas_mille' });
+  ok(s.version === SAVE_VERSION && s.settings.brandModes === true && s.settings.keys.mode[0] === 'KeyM');
 });
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

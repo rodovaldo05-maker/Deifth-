@@ -187,7 +187,7 @@ export function paintCanvas(car, paint) {
     for (const o of [-0.03, 0.03]) { const v = 0.5 + o; g.fillRect(from, (1 - v) * H - 18, W - from, 36); }
   }
   // pintura original TEMPEST (camadas: cor base do jogador + secundárias fixas + Kirin + textos)
-  if (m.livery && paint.stripe === 'livery') drawLivery(g, car, paint, U, V);
+  if (m.livery && paint.stripe === 'livery') (car.brand === 'tempest' ? drawLivery : drawBrandLivery)(g, car, paint, U, V);
   // número de corrida
   if (paint.number) {
     for (const side of [1, -1]) {
@@ -233,6 +233,33 @@ function sideImage(g, side, img, cx, cy, w, h) {
 function zigzag(g, pts, col, lw) {
   g.save(); g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'miter'; g.shadowColor = col; g.shadowBlur = 14;
   g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore();
+}
+
+// pinturas originais das demais fabricantes (separadas da TEMPEST, que fica protegida em drawLivery)
+function drawBrandLivery(g, car, paint, U, V) {
+  const m = car.model, L = car.dims.length, W = g.canvas.width;
+  const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  for (const side of [1, -1]) {
+    if (m.livery === 'atlas') {
+      // ATLAS: duas lâminas trapezoidais azul-petróleo (pernas do A) + filete grafite na soleira
+      const PET = paint.stripeColor && paint.stripeColor !== '#111318' ? paint.stripeColor : '#176B82';
+      g.fillStyle = PET;
+      poly([[U(L * 0.16), V(2.2, side)], [U(L * 0.27), V(2.2, side)], [U(L * 0.47), V(6.4, side)], [U(L * 0.36), V(6.4, side)]]); g.fill();
+      poly([[U(L * 0.30), V(2.2, side)], [U(L * 0.35), V(2.2, side)], [U(L * 0.55), V(6.4, side)], [U(L * 0.50), V(6.4, side)]]); g.fill();
+      g.fillStyle = '#2b3036'; g.fillRect(U(0.2), Math.min(V(1.0, side), V(1.6, side)), U(L - 0.4), Math.abs(V(1.6, side) - V(1.0, side)));
+      g.fillStyle = '#c5ced6'; g.fillRect(U(0.2), V(1.7, side) - 2, U(L - 0.4), 4);
+      sideText(g, side, 'ATLAS', U(L * 0.72), V(2.4, side), 40, '#2b3036');
+    } else if (m.livery === 'kaze') {
+      // KAZE: duas linhas de fluxo ciano subindo da roda dianteira até a traseira + saia em carbono
+      const CY = paint.stripeColor && paint.stripeColor !== '#111318' ? paint.stripeColor : '#00B8D9';
+      g.lineCap = 'round';
+      for (const [k0, k1, lw] of [[2.0, 5.6, 16], [1.6, 4.6, 7]]) {
+        g.strokeStyle = CY; g.lineWidth = lw;
+        g.beginPath(); g.moveTo(U(L * 0.78), V(k0, side)); g.bezierCurveTo(U(L * 0.55), V(k0 + 0.3, side), U(L * 0.35), V(k1 - 0.8, side), U(L * 0.08), V(k1, side)); g.stroke();
+      }
+      sideText(g, side, 'KAZE', U(L * 0.9), V(2.6, side), 44, '#1b2026');
+    }
+  }
 }
 
 function drawLivery(g, car, paint, U, V) {
@@ -470,7 +497,8 @@ function rimShape(style, r) {
       const a0 = i * Math.PI / 5, a1 = (i + 1) * Math.PI / 5;
       const h = sector(a0, a1, r * (i % 2 ? 0.55 : 0.34), r * 0.92, r * (i % 2 ? 0.06 : 0.16)); if (h) holes.push(h);
     }
-  } else addSectors(5, r * 0.36, r * 0.9, r * 0.22);
+  } else if (style === 'twelve') addSectors(12, r * 0.3, r * 0.93, r * 0.055); // leve, raios finos (KAZE)
+  else addSectors(5, r * 0.36, r * 0.9, r * 0.22); // 'five' e padrão: cinco raios robustos (ATLAS)
   s.holes = holes;
   return s;
 }
@@ -639,7 +667,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     }
   }
   // grade e tomadas
-  addDecal(TX.grilleCanvas(lights.grille.kind), 0, lights.grille.y, L + 1, FWD, lights.grille.w, lights.grille.h * 1.8, { metalness: 0.5, roughness: 0.4 });
+  addDecal(TX.grilleCanvas(lights.grille.kind), 0, lights.grille.y, L + 1, FWD, lights.grille.w, lights.grille.h * 1.8, lights.grille.mat || { metalness: 0.5, roughness: 0.4 });
   const intake = TX.intakeCanvas();
   if (lights.lowerIntake) {
     if (lights.lowerIntake.side) {
@@ -732,9 +760,10 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const buildSpoiler = (kind) => {
     aeroParts.clear(); activeWing = null;
     if (kind === 'roof') {
-      const z = m.cabin.roofRear - 0.02, y = deckY(z) + 0.01;
+      // aba presa ao fim do teto, acompanhando a queda do vidro traseiro (só a Atlas usa)
+      const z = m.cabin.roofRear - 0.12, y = deckY(z) + 0.012;
       const sp = new THREE.Mesh(new THREE.BoxGeometry(body.prof(z).Tw * 2 * 0.95, 0.02, 0.22), paintMat);
-      sp.position.set(0, y, z - 0.1); sp.rotation.x = 0.25; aeroParts.add(sp);
+      sp.position.set(0, y, z); sp.rotation.x = 0.12; aeroParts.add(sp);
     } else if (kind === 'ducktail' || kind === 'lip') {
       const z = 0.12, y = deckY(z);
       const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.3, 0); shape.lineTo(0.02, kind === 'lip' ? 0.025 : 0.065); shape.lineTo(0, 0.06); shape.closePath();

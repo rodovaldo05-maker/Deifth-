@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 45 testes automatizados (física, suspensão, aero, pista, drift, saves)
+npm test           # 68 testes automatizados (física, suspensão, aero, pista, drift, saves)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -62,6 +62,10 @@ Teclas remapeáveis em Configurações → Controles. No celular: botões multit
 ## Vitrine (menu, garagem, concessionária)
 
 Estúdio escuro sem luminárias de teto (`js/render/showroom.js`): piso espelhado com reflexo real e desfocado do carro (Reflector a meia resolução; desligado nas qualidades "baixo"/"muito baixo"), plataforma embutida com anel de LED, parede de painéis com frisos e sanca de LED, halo que fica sempre atrás do carro para recortar a silhueta, luz principal e contraluzes que acompanham a órbita da câmera, sombra de contato e poeira em suspensão. A cor de destaque da sala muda para a cor da fabricante do carro exibido (TEMPEST azul, Corvara vermelho, Aurex dourado…). O enquadramento é calculado pelo tamanho do carro e pelo espaço livre entre os painéis de cada tela (PC e celular). Nos menus o bloom é mais contido e a vinheta mais forte.
+
+## DNA das fabricantes e modos de desempenho
+
+Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, pontos fortes e fraqueza (`js/data/dna.js`). Cada carro tem um **modo** (tecla **M**, botão **MODO** no toque, L3/R3 no controle) que muda parâmetros físicos reais por alguns segundos, com recarga e limite térmico — Street Boost (Atlas), Torque Reserve (Grandal), Drift Master (Kaze), Aero Attack (Corvara), Hyper Speed (Aurex) e Thunder Overdrive (TEMPEST, um mapa por modelo). Nenhum modo aumenta a aderência dos pneus; a IA usa as mesmas regras. Detalhes, medições e pendências em [`docs/DNA_relatorio.md`](docs/DNA_relatorio.md).
 
 ## Fabricantes
 

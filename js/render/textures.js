@@ -143,6 +143,29 @@ export function headlightCanvases(kind) {
       ctx.beginPath(); ctx.moveTo(70, 90); ctx.lineTo(120, 170); ctx.lineTo(220, 170); ctx.lineTo(250, 90); ctx.moveTo(290, 80); ctx.lineTo(310, 160); ctx.lineTo(420, 150); ctx.lineTo(470, 60); ctx.stroke(); };
     led(g, '#5aa8ff', 18); led(ge, '#fff', 20);
     lensShine(g, W, H);
+  } else if (kind === 'atlasA') {
+    // ATLAS: caixa trapezoidal angular, projetor retangular e DRL em "A" abstrato (duas pernas + travessa)
+    const shape = [[8, 52], [W - 36, 22], [W - 8, H - 34], [26, H - 18]];
+    poly(g, shape); g.fillStyle = '#14181e'; g.fill(); g.lineWidth = 10; g.strokeStyle = '#8a939d'; g.stroke();
+    rr(g, 300, 70, 150, 110, 10); g.fillStyle = chromeGrad(g, 300, 70, 450, 180); g.fill();
+    rr(g, 312, 82, 126, 86, 8); const lg = g.createLinearGradient(312, 82, 438, 168); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#a9c7dd'); lg.addColorStop(1, '#16222e'); g.fillStyle = lg; g.fill();
+    rr(ge, 318, 88, 114, 74, 8); ge.fillStyle = '#e8e8e8'; ge.fill();
+    const A = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+      ctx.beginPath(); ctx.moveTo(40, 200); ctx.lineTo(118, 70); ctx.lineTo(284, 52); ctx.moveTo(150, 196); ctx.lineTo(196, 120); ctx.stroke(); };
+    A(g, '#dff3ff', 14); A(ge, '#ffffff', 16); // perna + ápice do A abstratos (sem letra literal)
+    g.fillStyle = 'rgba(255,170,40,0.85)'; poly(g, [[W - 60, 30], [W - 30, 26], [W - 16, 90], [W - 50, 92]]); g.fill();
+    lensShine(g, W, H);
+  } else if (kind === 'kazeCurve') {
+    // KAZE: caixa afilada em curva (fluxo), sobrancelha de LED curva e projetor único
+    const path = (ctx) => { ctx.beginPath(); ctx.moveTo(6, 150); ctx.quadraticCurveTo(150, 40, W - 8, 30); ctx.quadraticCurveTo(W - 40, 120, 300, 190); ctx.quadraticCurveTo(140, 236, 6, 150); ctx.closePath(); };
+    path(g); g.fillStyle = '#0f1318'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2a3038'; g.stroke();
+    g.fillStyle = chromeGrad(g, 120, 90, 250, 210); g.beginPath(); g.arc(185, 150, 56, 0, 7); g.fill();
+    const lg = g.createRadialGradient(172, 138, 4, 185, 150, 44); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.45, '#8fdcff'); lg.addColorStop(1, '#0a1a26'); g.fillStyle = lg; g.beginPath(); g.arc(185, 150, 42, 0, 7); g.fill();
+    ge.fillStyle = '#ddd'; ge.beginPath(); ge.arc(185, 150, 32, 0, 7); ge.fill();
+    const brow = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(40, 132); ctx.quadraticCurveTo(170, 60, W - 34, 46); ctx.stroke(); };
+    brow(g, '#d8fbff', 12); brow(ge, '#ffffff', 14);
+    g.fillStyle = 'rgba(255,165,30,0.85)'; g.beginPath(); g.moveTo(W - 120, 92); g.quadraticCurveTo(W - 60, 70, W - 40, 56); g.lineTo(W - 56, 104); g.closePath(); g.fill();
+    lensShine(g, W, H);
   }
   return { c, e };
 }
@@ -191,6 +214,21 @@ export function taillightCanvases(kind) {
   } else if (kind === 'segment') {
     poly(g, [[0, 60], [W, 40], [W - 10, 200], [10, 210]]); g.fillStyle = '#100508'; g.fill();
     for (let i = 0; i < 6; i++) { const x = 24 + i * 78; const p = [[x, 80], [x + 60, 80], [x + 46, 170], [x - 14, 170]]; poly(g, p); g.fillStyle = i % 3 === 2 ? '#ff4050' : '#ff1e2c'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
+  } else if (kind === 'atlasSeg') {
+    // ATLAS: lanterna vertical segmentada (quatro blocos trapezoidais) + ré e pisca separados
+    rr(g, 40, 4, W - 80, H - 8, 10); g.fillStyle = '#1a0406'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#3b4048'; g.stroke();
+    for (let i = 0; i < 4; i++) { const y = 18 + i * 34; const p = [[64, y], [W - 64, y + 6], [W - 64, y + 28], [64, y + 22]]; poly(g, p); g.fillStyle = '#d0121c'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
+    g.fillStyle = '#f0a020'; rr(g, 64, 160, W - 128, 34, 4); g.fill();
+    g.fillStyle = '#ececec'; rr(g, 64, 202, W - 128, 34, 4); g.fill();
+  } else if (kind === 'kazeArc') {
+    // KAZE: lanternas em arcos concêntricos
+    g.beginPath(); g.moveTo(0, 60); g.quadraticCurveTo(W / 2, 0, W, 50); g.lineTo(W - 20, 200); g.quadraticCurveTo(W / 2, 250, 16, 196); g.closePath(); g.fillStyle = '#16060a'; g.fill();
+    for (const cx of [150, 360]) {
+      const arcs = (ctx, col) => { ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(cx, 128, 74, Math.PI * 0.62, Math.PI * 2.38); ctx.stroke(); ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(cx, 128, 46, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke(); };
+      arcs(g, '#ff2330'); arcs(ge, '#ffffff');
+      g.fillStyle = '#5a0a10'; g.beginPath(); g.arc(cx, 128, 26, 0, 7); g.fill();
+    }
+    g.fillStyle = '#e8e8e8'; rr(g, 228, 186, 56, 26, 6); g.fill();
   }
   lensShine(g, W, H);
   return { c, e };
@@ -235,6 +273,21 @@ export function grilleCanvas(kind) {
     g.restore();
     g.fillStyle = '#c0161f'; g.beginPath(); g.ellipse(W / 2, 46, 40, 22, 0, 0, 7); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('AX', W / 2, 56);
+  }
+  if (kind === 'atlasNarrow') {
+    // ATLAS: grade estreita, moldura prata acetinada, filete azul-petróleo e símbolo oficial
+    rr(g, 4, 70, W - 8, 116, 14); g.fillStyle = chromeGrad(g, 0, 70, 0, 186); g.fill();
+    rr(g, 14, 80, W - 28, 96, 8); g.fillStyle = '#0d1014'; g.fill();
+    for (let y = 92; y < 170; y += 18) { g.fillStyle = '#262b32'; g.fillRect(24, y, W - 48, 8); }
+    g.fillStyle = '#1a8fa8'; g.fillRect(24, 124, W - 48, 6);
+    const im = IMAGES.sym_atlas; if (im) { g.fillStyle = '#0d1014'; g.fillRect(W / 2 - 50, 84, 100, 88); g.drawImage(im, W / 2 - 42, 86, 84, 84); }
+  } else if (kind === 'kazeLow') {
+    // KAZE: entrada baixa e larga com topo curvo, aletas finas e filete ciano
+    g.beginPath(); g.moveTo(10, 90); g.quadraticCurveTo(W / 2, 40, W - 10, 90); g.lineTo(W - 50, H - 20); g.lineTo(50, H - 20); g.closePath();
+    g.fillStyle = '#07090b'; g.fill(); g.save(); g.clip();
+    g.strokeStyle = '#2c3239'; g.lineWidth = 4; for (let y = 70; y < H; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#00d9ff'; g.lineWidth = 5; g.beginPath(); g.moveTo(22, 94); g.quadraticCurveTo(W / 2, 48, W - 22, 94); g.stroke();
   }
   if (kind === 'tvertical') {
     // grade vertical central com moldura dourada e monograma T
