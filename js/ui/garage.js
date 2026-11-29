@@ -86,7 +86,8 @@ export class Garage {
     let html = '';
     for (const [cat, U] of Object.entries(UPGRADES)) {
       const inst = up[cat] | 0, pvl = pv ? pv.upgrades[cat] | 0 : inst;
-      html += `<div class="part"><h3>${esc(U.name)} <small class="muted">${esc(U.levels[inst].name)}</small></h3><div class="desc">${esc(U.desc)}</div><div class="lv">`;
+      const ico = { engine: 'engine', turbo: 'turbo', transmission: 'gearbox', brakes: 'brakes', weight: 'weight', suspension: 'suspension', aero: 'aero', nitro: 'nitro' }[cat];
+      html += `<div class="part"><h3><img class="pi" src="assets/icons/${ico}.png" alt=""><span class="pn">${esc(U.name)}</span><small class="muted">${esc(U.levels[inst].name)}</small></h3><div class="desc">${esc(U.desc)}</div><div class="lv">`;
       U.levels.forEach((L, i) => {
         const cls = i === inst ? 'inst' : i === pvl ? 'prev' : '';
         const price = partPrice(car, cat, i);
@@ -95,13 +96,13 @@ export class Garage {
       html += '</div></div>';
     }
     // pneus e diferencial (seleção)
-    html += `<div class="part"><h3>Pneus</h3><div class="desc">Composto define pico/queda da curva de força, janela térmica e desgaste.</div><div class="lv">`;
+    html += `<div class="part"><h3><img class="pi" src="assets/icons/tires.png" alt=""><span class="pn">Pneus</span></h3><div class="desc">Composto define pico/queda da curva de força, janela térmica e desgaste.</div><div class="lv">`;
     for (const [id, c] of Object.entries(COMPOUNDS)) {
       const cls = id === up.tires ? 'inst' : pv && pv.upgrades.tires === id ? 'prev' : '';
       html += `<button data-tire="${id}" class="${cls}">${esc(c.name)}<small>${id === up.tires ? 'instalado' : money((TIRE_PRICES[id] || 0) * (car.price > 2e5 ? 3 : 1))}</small></button>`;
     }
     html += `</div><div class="lv">${[0, 1, 2, 3].map((w) => `<button data-tw="${w}" class="${w === (up.tireWidth | 0) ? 'inst' : pv && (pv.upgrades.tireWidth | 0) === w ? 'prev' : ''}">Largura +${w * 10} mm<small>${w === (up.tireWidth | 0) ? 'instalado' : money(w * 1500)}</small></button>`).join('')}</div></div>`;
-    html += `<div class="part"><h3>Diferencial</h3><div class="desc">Aberto envia torque igual (roda leve patina); autoblocante transfere para a roda mais lenta; soldado trava o eixo.</div><div class="lv">`;
+    html += `<div class="part"><h3><img class="pi" src="assets/icons/diff.png" alt=""><span class="pn">Diferencial</span></h3><div class="desc">Aberto envia torque igual (roda leve patina); autoblocante transfere para a roda mais lenta; soldado trava o eixo.</div><div class="lv">`;
     for (const [id, d] of Object.entries(DIFFS)) {
       const cls = id === up.diff ? 'inst' : pv && pv.upgrades.diff === id ? 'prev' : '';
       html += `<button data-diff="${id}" class="${cls}">${esc(d.name)}<small>${id === up.diff ? 'instalado' : money(d.price)}</small></button>`;

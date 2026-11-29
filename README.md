@@ -10,7 +10,24 @@ npm test           # 25 testes automatizados (física, suspensão, aero, pista, 
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
-Para APK: empacote a pasta inteira com Capacitor/Cordova (WebView com WebGL2); não há dependências externas em tempo de execução.
+
+## APK Android
+
+O APK pronto fica em `dist/OVERDRIVE-<versão>-debug.apk` (anexado aos releases/arquivos do projeto; não é versionado no git).
+Para gerar de novo (Capacitor 7 + Android SDK 35 + JDK 21):
+
+```bash
+npm install
+export ANDROID_HOME=/caminho/android-sdk   # ou crie android/local.properties com sdk.dir=...
+npm run android:apk                        # copia o jogo para www/, sincroniza e roda ./gradlew assembleDebug
+# saída: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+O app abre em paisagem, tela cheia imersiva, mantém a tela ligada e libera áudio sem gesto extra. O ícone é o emblema OVERDRIVE fornecido pelo autor (ícone adaptativo com fundo #0A1230). O APK de depuração é assinado com a chave de debug padrão — serve para instalar direto no aparelho (habilite "instalar apps de fontes desconhecidas"). Para publicar na loja é preciso gerar um build de release assinado com sua própria keystore.
+
+## Artes
+
+Fundos (menu, carregamento, garagem), artes dos cartões de modo e os 10 ícones de peças foram gerados com SpriteCook para este projeto (`assets/art`, `assets/icons`). Os carros das artes são genéricos/fictícios, sem marcas. O ícone do app (`assets/icon-*.png`, `assets/logo-badge.png`) é a arte enviada pelo autor.
 
 ## Controles
 

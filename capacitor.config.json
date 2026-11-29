@@ -1,0 +1,11 @@
+{
+  "appId": "com.overdrive.racing",
+  "appName": "OVERDRIVE",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#090C12",
+    "webContentsDebuggingEnabled": false
+  },
+  "server": { "androidScheme": "https" }
+}

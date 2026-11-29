@@ -50,7 +50,7 @@ export class Showroom {
     key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = -5; key.shadow.camera.right = 5; key.shadow.camera.top = 5; key.shadow.camera.bottom = -5; key.shadow.bias = -0.0005;
     s.add(key);
     const rim = new THREE.DirectionalLight(0x7fd6ff, 1.2); rim.position.set(-6, 3, -6); s.add(rim);
-    const spot = new THREE.SpotLight(0xffe2c4, 12, 30, 0.5, 0.6); spot.position.set(0, 10, 0); spot.target.position.set(0, 0, 0); s.add(spot, spot.target);
+    const spot = new THREE.SpotLight(0xffe2c4, 5, 30, 0.5, 0.6); spot.position.set(0, 10, 0); spot.target.position.set(0, 0, 0); s.add(spot, spot.target);
   }
 
   setCar(car, rt, paint, aeroLevel) {

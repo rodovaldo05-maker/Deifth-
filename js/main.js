@@ -19,7 +19,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -38,6 +38,7 @@ const QUALITY = {
   ultra: { resScale: 1.25, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
 };
 const DIFFS = ['Fácil', 'Normal', 'Difícil', 'Lenda'];
+const artUrl = (name) => `url("${new URL('assets/art/' + name + '.webp', location.href).href}")`;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 class App {
@@ -251,12 +252,11 @@ class App {
   // ================= modos / configuração =================
   renderModes() {
     const f = this.modeFilter || 'all';
-    const art = { race: 'linear-gradient(135deg,#11314a,#0b1119 60%), radial-gradient(circle at 80% 20%, #00d9ff55, transparent 50%)', drift: 'linear-gradient(135deg,#2d1650,#0b1119 60%)', timeattack: 'linear-gradient(135deg,#4a2010,#0b1119 60%)', free: 'linear-gradient(135deg,#123a2a,#0b1119 60%)' };
-    const icon = { race: '🏁', drift: '💨', timeattack: '⏱', free: '🛠' };
+    const art = { race: ['mode_race', '#00D9FF'], drift: ['mode_drift', '#A878FF'], timeattack: ['mode_timeattack', '#FF6533'], free: ['mode_free', '#48E39B'] };
     const cards = Object.values(MODES).filter((m) => f === 'all' || m.tag === f).map((m) => `
-      <button class="mode-card" data-mode="${m.id}" style="--art:${art[m.id]}"><span class="icon">${icon[m.id]}</span><h2>${esc(m.name)}</h2><p>${esc(m.desc)}</p>
+      <button class="mode-card" data-mode="${m.id}" style='--img:${artUrl(art[m.id][0])};--accent:${art[m.id][1]}'><i class="stripe"></i><h2>${esc(m.name)}</h2><p>${esc(m.desc)}</p>
       <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div></button>`).join('');
-    const online = (f === 'all' || f === 'online') ? `<div class="mode-card disabled" style="--art:linear-gradient(135deg,#222,#0b1119)"><span class="icon">🌐</span><h2>Online</h2><p>Requer servidor autoritativo — não implementado neste build.</p><div class="meta"><span class="badge warn">INDISPONÍVEL</span></div></div>` : '';
+    const online = (f === 'all' || f === 'online') ? `<div class="mode-card disabled" style='--img:${artUrl("mode_race")};--accent:#7d8a9c'><i class="stripe"></i><h2>Online</h2><p>Requer servidor autoritativo — não implementado neste build.</p><div class="meta"><span class="badge warn">INDISPONÍVEL</span></div></div>` : '';
     $('#mode-cards').innerHTML = cards + online;
     $$('#mode-cards [data-mode]').forEach((b) => b.addEventListener('click', () => { this.save.last.mode = b.dataset.mode; this.persist(); this.go('setup'); }));
   }
@@ -264,6 +264,9 @@ class App {
   renderSetup() {
     const l = this.save.last, mode = MODES[l.mode], tr = this.track;
     $('#setup-title').textContent = mode.name;
+    let banner = $('#scr-setup .setup-banner');
+    if (!banner) { banner = document.createElement('div'); banner.className = 'setup-banner'; $('#scr-setup').prepend(banner); }
+    banner.style.setProperty('--img', artUrl('mode_' + l.mode));
     const rec = this.save.records[`${this.recKey(l.track, l.mode)}`];
     let curves = 0; for (let i = 0; i < tr.N; i++) { const a = Math.abs(tr.curv[i]) > 1 / 80, b = Math.abs(tr.curv[(i + 1) % tr.N]) > 1 / 80; if (a && !b) curves++; }
     $('#setup-track').innerHTML = `<h2>${esc(tr.def.name)}</h2><canvas class="track-map" id="tmap"></canvas>
@@ -452,6 +455,7 @@ class App {
       if (lv) toast(`Nível ${s.profile.level}!`, 'ok', 3000);
     }
     if (newRec.length) this.audio.ui('record');
+    $('#results-body').style.setProperty('--img', artUrl('mode_' + res.mode));
     $('#results-body').innerHTML = `<div class="stagger">
       <div class="row"><div class="big">${res.mode === 'race' ? res.position + 'º' : res.mode === 'drift' ? res.drift.toLocaleString('pt-BR') : fmtTime(res.bestLap)}</div>
         <div><h2>${esc(MODES[res.mode].name)}</h2><div class="muted">${esc(res.trackName)} · ${esc(carName)}</div></div></div>
@@ -478,6 +482,7 @@ class App {
     this.input.update(dt);
     this.nav.pollGamepad();
     if (this.session) this.raceFrame(dt);
+    else if (this.screen === 'title' || this.screen === 'loading') { /* tela com arte estática: poupa GPU/bateria */ }
     else {
       this.showroom.active = true;
       this.showroom.update(dt, this.camera.aspect);
