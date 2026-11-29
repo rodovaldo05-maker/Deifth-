@@ -33,6 +33,9 @@ export const SURFACES = [
   { id: 'gravel',  name: 'Cascalho',  grip: 0.70, roll: 0.05,  drag: 260, particle: 'dust' },
   { id: 'concrete',name: 'Concreto',  grip: 0.96, roll: 0.012, drag: 0,   particle: 'smoke' },
   { id: 'sand',    name: 'Areia',     grip: 0.58, roll: 0.08,  drag: 320, particle: 'dust' },
+  { id: 'ice',     name: 'Asfalto com gelo', grip: 0.6, roll: 0.011, drag: 0, particle: 'snow' },
+  { id: 'snow',    name: 'Neve',      grip: 0.45, roll: 0.07,  drag: 260, particle: 'snow' },
+  { id: 'dusty',   name: 'Asfalto com areia', grip: 0.9, roll: 0.013, drag: 0, particle: 'dust' },
 ];
 
 // Calcula forças de pneu.

@@ -7,7 +7,7 @@ import { buildNature, buildSky, runoffTexture } from './nature.js';
 const SECTOR = 60; // amostras por setor (~120 m)
 
 function asphaltTextures(theme = 'city') {
-  const P = { city: ['#26282c', 40, '#8a8a8a'], desert: ['#45403b', 0, '#b8b8b8'], forest: ['#303236', 0, '#a4a4a4'] }[theme] || ['#26282c', 40, '#8a8a8a'];
+  const P = { city: ['#26282c', 40, '#8a8a8a'], desert: ['#45403b', 0, '#b8b8b8'], forest: ['#303236', 0, '#a4a4a4'], ice: ['#7d8794', 30, '#4a4a4a'], sandy: ['#6b5e50', 0, '#c0c0c0'] }[theme] || ['#26282c', 40, '#8a8a8a'];
   const S = 1024;
   const c = TX.canvas(S, S), g = c.getContext('2d');
   const r = TX.canvas(S, S), gr = r.getContext('2d');
@@ -135,7 +135,7 @@ export function buildWorld(track, scene, opts = {}) {
   const R = rng(1337);
   const quality = opts.quality ?? 2;
   const theme = track.def.theme || 'city';
-  const city = theme === 'city', guardrail = theme === 'forest';
+  const city = theme === 'city', guardrailTheme = theme === 'forest';
   const { map: aMap, rough: aRough } = asphaltTextures(theme);
   const asphalt = new THREE.MeshStandardMaterial({ map: aMap, roughnessMap: aRough, roughness: 1.0, metalness: 0.05, envMapIntensity: 0.9 });
   const concrete = new THREE.MeshStandardMaterial({ map: concreteTexture(false), roughness: 0.85, metalness: 0 });
@@ -151,12 +151,20 @@ export function buildWorld(track, scene, opts = {}) {
     const k = ((i % N) + N) % N;
     return [track.px[k] + (-track.tz[k]) * d, track.py[k] + d * track.slope[k] + dy, track.pz[k] + track.tx[k] * d];
   };
+  // pistas de biomas (Tríplice): asfalto, escape e proteção por trecho
+  const tri = theme === 'tri';
+  const triMats = tri ? (() => {
+    const mk = (t) => { const { map, rough } = asphaltTextures(t); return new THREE.MeshStandardMaterial({ map, roughnessMap: rough, roughness: 1.0, metalness: 0.05, envMapIntensity: t === 'ice' ? 1.4 : 0.9 }); };
+    return { road: [asphalt, mk('sandy'), mk('ice'), mk('forest')], run: [runMat, new THREE.MeshStandardMaterial({ map: runoffTexture('desert'), roughness: 0.95 }), new THREE.MeshStandardMaterial({ map: runoffTexture('snow'), roughness: 0.7 }), new THREE.MeshStandardMaterial({ map: runoffTexture('forest'), roughness: 0.95 })] };
+  })() : null;
   const tunnel = track.zones.find((z) => z.type === 'tunnel');
   const inTunnel = (i) => !!track.inZone(i, 'tunnel');
 
   // ---------- pista por setores ----------
   for (let s0 = 0; s0 < N; s0 += SECTOR) {
     const s1 = Math.min(N, s0 + SECTOR);
+    const bio = tri ? track.biomeAt(Math.min(N - 1, s0 + (SECTOR >> 1))) : 0;
+    const guardrail = tri ? bio === 3 : guardrailTheme;
     const road = new Builder(true), run = new Builder(true), kerb = new Builder(true), wall = new Builder(), neon = [new Builder(), new Builder(), new Builder()];
     const COLS = 6;
     for (let i = s0; i < s1; i++) {
@@ -219,7 +227,7 @@ export function buildWorld(track, scene, opts = {}) {
       }
     }
     const add = (b, mat, receive = true) => { if (!b.n) return; const m = new THREE.Mesh(b.build(), mat); m.receiveShadow = receive; root.add(m); return m; };
-    add(road, asphalt); add(run, runMat); add(kerb, kerbMat); add(wall, guardrail ? railMat : wallMat);
+    add(road, tri ? triMats.road[bio] : asphalt); add(run, tri ? triMats.run[bio] : runMat); add(kerb, kerbMat); add(wall, guardrail ? railMat : wallMat);
     neon.forEach((b, k) => add(b, neonMats[k], false));
   }
 

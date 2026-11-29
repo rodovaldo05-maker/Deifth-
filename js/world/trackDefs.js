@@ -67,5 +67,35 @@ export const TRACKS = [
     sectors: [0.33, 0.66],
     laps: 3,
   },
+  {
+    id: 'triplice',
+    name: 'Tríplice Fronteira',
+    region: 'Deserto · Gelo · Floresta',
+    subtitle: 'Pista grande em 3 biomas',
+    desc: 'Circuito de ~8 km que atravessa três biomas: deserto (dunas e rampas de salto), gelo (aderência baixa e S de drift) e floresta (morros, rampa e trecho rápido com radar). Cada bioma tem um desafio: maior salto, melhor drift no gelo e velocidade no radar.',
+    theme: 'tri', time: 'Dia',
+    runoff: 5, wallH: 0.9, bank: 4, kerbCurv: 1 / 110, surfaceRunoff: 2, groundY: 0, ambient: 30,
+    points: [
+      // deserto (saída para o norte): reta, rampa de salto, dunas e cânion em S
+      [0, -400, 0, 9], [0, -150, 0, 9], [0, 120, 0, 9], [0, 260, 1.5, 9], [0, 320, 4.2, 9], [0, 350, 1.2, 9], [10, 430, 0.4, 9],
+      [70, 560, 1.5, 9.5], [210, 650, 3, 9.5], [380, 610, 4.5, 9.5], [530, 700, 2, 9.5],
+      [640, 830, 0.5, 9.5], [600, 980, 0.5, 9.5], [720, 1110, 0.8, 9.5], [880, 1190, 1.5, 9.5],
+      // gelo (leste): planalto gelado, S de drift largo, rampa e grampo
+      [1060, 1230, 3, 10.5], [1250, 1170, 4, 11], [1400, 1260, 4, 12], [1530, 1150, 4, 12], [1660, 1260, 4, 12], [1790, 1160, 4, 12],
+      [1900, 1180, 5.5, 11], [1950, 1182, 7.8, 11], [1985, 1178, 4.6, 11], [2080, 1130, 4, 11.5], [2150, 1010, 4, 12], [2100, 880, 4, 12],
+      // floresta (volta para sudoeste): morros, rampa no topo, trecho rápido com radar e S rápido
+      [1940, 790, 6, 9], [1740, 690, 11, 9], [1540, 560, 8, 9], [1330, 500, 13, 9], [1150, 420, 13.5, 9], [1060, 380, 16, 9], [1020, 362, 12, 9],
+      [800, 220, 6, 9], [560, 160, 3, 9], [380, 60, 2, 9], [250, -100, 1, 9], [200, -330, 0, 9], [140, -560, 0, 9.5], [40, -640, 0, 10], [-30, -560, 0, 9.5],
+    ],
+    zones: [
+      { type: 'desert', from: [-30, -560], to: [1060, 1230] },
+      { type: 'ice', from: [1060, 1230], to: [1940, 790] },
+      { type: 'forest', from: [1940, 790], to: [40, -640] },
+      { type: 'drift', from: [1400, 1260], to: [1790, 1160] },
+      { type: 'radar', from: [560, 160], to: [380, 60] },
+    ],
+    sectors: [0.33, 0.66],
+    laps: 2,
+  },
 ];
 export const TRACK_BY_ID = Object.fromEntries(TRACKS.map((t) => [t.id, t]));

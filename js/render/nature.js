@@ -15,6 +15,11 @@ export const THEMES = {
     exposure: 0.95, env: 'sunset', headlights: false,
     sky: { top: 0x1f1d4a, mid: 0xb5487a, hor: 0xff9a52, sun: 0xffd2a0, sunSize: 0.9995, haze: 0.55, clouds: 0.25 },
   },
+  tri: {
+    fog: [0xbcd0e0, 0.0006], hemi: [0xd4e4f5, 0x4a4630, 0.75], sun: [0xfff2dc, 2.4], sunDir: [0.4, 0.6, -0.7],
+    exposure: 0.92, env: 'day', headlights: false,
+    sky: { top: 0x2a6ac4, mid: 0x86b8e8, hor: 0xe4eef4, sun: 0xfff6e0, sunSize: 0.9997, haze: 0.4, clouds: 0.45 },
+  },
   forest: {
     fog: [0xa9c2d6, 0.0007], hemi: [0xc4dcf5, 0x34421f, 0.7], sun: [0xfff0d4, 2.3], sunDir: [0.45, 0.55, -0.7],
     exposure: 0.92, env: 'day', headlights: false,
@@ -142,7 +147,10 @@ export function buildSky(theme) {
 // ---------- cenário natural completo ----------
 export function buildNature(track, root, opts = {}) {
   const theme = track.def.theme;
+  const tri = theme === 'tri';
   const desert = theme === 'desert';
+  // Tríplice: bioma pelo trecho de pista mais próximo (1 deserto, 2 gelo, 3 floresta)
+  const bioAt = (x, z) => (tri ? track.biomeAt(field.nearest(x, z).i) : desert ? 1 : 3);
   const R = rng(desert ? 77 : 91);
   const field = makeTrackField(track);
   const runoff = track.runoff;
@@ -157,7 +165,10 @@ export function buildNature(track, root, opts = {}) {
     const wallD = n.hw + runoff;
     const near = n.y - 0.4;
     let far;
-    if (desert) {
+    if (tri) {
+      far = base + fbm(x * 0.005, z * 0.005) * 7 + fbm(x * 0.02 + 40, z * 0.02) * 1.6;
+      far += Math.max(0, Math.hypot(x - cx, z - cz) - 1300) * 0.08;
+    } else if (desert) {
       far = base + fbm(x * 0.006, z * 0.006) * 9 + fbm(x * 0.02 + 40, z * 0.02) * 2.2;
       far += Math.max(0, Math.hypot(x - cx, z - cz) - 900) * 0.03;
     } else {
@@ -212,7 +223,10 @@ export function buildNature(track, root, opts = {}) {
     const slope = 1 - nor[k * 3 + 1];
     const x = pos[k * 3], z = pos[k * 3 + 2];
     const nn = fbm(x * 0.03, z * 0.03) * 0.5 + 0.5;
-    if (desert) {
+    const bio = tri ? bioAt(x, z) : 0;
+    if (bio === 2) {
+      tmp.setRGB(0.9, 0.93, 0.97).lerp(new THREE.Color(0.72, 0.8, 0.9), nn * 0.6).lerp(stone, smoothstep(0.35, 0.7, slope) * 0.6);
+    } else if (desert || bio === 1) {
       tmp.copy(sand).lerp(sandDark, nn * 0.7);
       tmp.lerp(rock, smoothstep(0.12, 0.35, slope)).lerp(rockDark, smoothstep(0.45, 0.8, slope) * 0.7);
     } else {
@@ -282,21 +296,32 @@ export function buildNature(track, root, opts = {}) {
   const rockPts = scatter(Math.round((desert ? 520 : 260) * dens), 2, desert ? 220 : 160, 2.2);
   instanced(mergeGeos([rockGeo]), vcMat(0.9), rockPts, () => { const s = 0.6 + Math.pow(R(), 3) * 5; return [s * (0.8 + R() * 0.6), s * (0.5 + R() * 0.5), s * (0.8 + R() * 0.6), s * 0.25]; });
 
-  if (desert) {
+  const keep = (want) => (pts) => (tri ? pts.filter((p) => { const bb = bioAt(p[0], p[2]); return want.includes(bb); }) : pts);
+  const onlyDesert = keep([1]), onlyForest = keep([3]), onlyIce = keep([2]);
+  if (tri) {
+    // gelo: pinheiros nevados, blocos de gelo e montanhas brancas
+    const trunkS = tint(new THREE.CylinderGeometry(0.18, 0.3, 3, 6).translate(0, 1.5, 0), [0.32, 0.24, 0.16]);
+    const s1 = tint(new THREE.ConeGeometry(2.4, 4.0, 8).translate(0, 4.0, 0), [0.86, 0.9, 0.94]);
+    const s2 = tint(new THREE.ConeGeometry(1.8, 3.4, 8).translate(0, 6.0, 0), [0.92, 0.95, 0.98]);
+    instanced(mergeGeos([trunkS, s1, s2]), vcMat(0.8), onlyIce(scatter(Math.round(1800 * dens), 3, 190, 1.4)), () => { const s = 0.75 + R() * 0.7; return [s, s * (0.9 + R() * 0.4), s, 0.2]; });
+    const ice = jitterGeo(new THREE.OctahedronGeometry(1, 0), 0.3, 31); tint(ice, [0.7, 0.86, 0.98]);
+    instanced(mergeGeos([ice]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }), onlyIce(scatter(Math.round(300 * dens), 2, 120, 2)), () => { const s = 0.5 + R() * 2.2; return [s, s * (1 + R()), s, 0.2]; });
+  }
+  if (desert || tri) {
     // cactos
     const trunk = tint(new THREE.CylinderGeometry(0.32, 0.38, 4.2, 8).translate(0, 2.1, 0), [0.28, 0.46, 0.22]);
     const arm1 = tint(new THREE.CylinderGeometry(0.22, 0.22, 1.6, 7).translate(0.75, 2.6, 0), [0.28, 0.46, 0.22]);
     const elb1 = tint(new THREE.CylinderGeometry(0.22, 0.22, 0.8, 7).rotateZ(Math.PI / 2).translate(0.4, 1.9, 0), [0.28, 0.46, 0.22]);
     const arm2 = tint(new THREE.CylinderGeometry(0.2, 0.2, 1.2, 7).translate(-0.7, 3.0, 0), [0.26, 0.43, 0.2]);
     const elb2 = tint(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 7).rotateZ(Math.PI / 2).translate(-0.38, 2.5, 0), [0.26, 0.43, 0.2]);
-    instanced(mergeGeos([trunk, arm1, elb1, arm2, elb2]), vcMat(0.7), scatter(Math.round(260 * dens), 4, 180), () => { const s = 0.7 + R() * 0.7; return [s, s * (0.8 + R() * 0.5), s, 0]; });
+    instanced(mergeGeos([trunk, arm1, elb1, arm2, elb2]), vcMat(0.7), onlyDesert(scatter(Math.round(260 * dens), 4, 180)), () => { const s = 0.7 + R() * 0.7; return [s, s * (0.8 + R() * 0.5), s, 0]; });
     // arbustos secos
     const bush = jitterGeo(new THREE.IcosahedronGeometry(1, 0), 0.5, 9);
     tint(bush, [0.55, 0.45, 0.28]);
-    instanced(mergeGeos([bush]), vcMat(1), scatter(Math.round(700 * dens), 1, 140), () => { const s = 0.35 + R() * 0.6; return [s * 1.3, s * 0.7, s * 1.3, 0.1]; }, false);
+    instanced(mergeGeos([bush]), vcMat(1), onlyDesert(scatter(Math.round(700 * dens), 1, 140)), () => { const s = 0.35 + R() * 0.6; return [s * 1.3, s * 0.7, s * 1.3, 0.1]; }, false);
     // mesetas no horizonte
     const mesas = [];
-    for (let k = 0; k < 28; k++) {
+    for (let k = 0; k < (tri ? 0 : 28); k++) {
       const a = k / 28 * Math.PI * 2 + R() * 0.15, rad = 1400 + R() * 900;
       const r = 80 + R() * 220, hgt = 60 + R() * 160;
       const g = jitterGeo(new THREE.CylinderGeometry(r * 0.85, r * 1.15, hgt, 9, 3), r * 0.12, 20 + k);
@@ -304,19 +329,20 @@ export function buildNature(track, root, opts = {}) {
       tint(g, [0.66 + R() * 0.1, 0.33, 0.2]);
       mesas.push(g);
     }
-    root.add(new THREE.Mesh(mergeGeos(mesas), vcMat(1)));
-  } else {
+    if (mesas.length) root.add(new THREE.Mesh(mergeGeos(mesas), vcMat(1)));
+  }
+  if (!desert) {
     // pinheiros (tronco + 3 cones) e árvores de copa
     const trunkG = tint(new THREE.CylinderGeometry(0.18, 0.3, 3, 6).translate(0, 1.5, 0), [0.36, 0.24, 0.14]);
     const c1 = tint(new THREE.ConeGeometry(2.6, 4.2, 8).translate(0, 4.2, 0), [0.16, 0.34, 0.16]);
     const c2 = tint(new THREE.ConeGeometry(2.0, 3.6, 8).translate(0, 6.3, 0), [0.18, 0.38, 0.18]);
     const c3 = tint(new THREE.ConeGeometry(1.3, 3.0, 8).translate(0, 8.2, 0), [0.2, 0.42, 0.2]);
     const pine = mergeGeos([trunkG, c1, c2, c3]);
-    const pinePts = scatter(Math.round(2400 * dens), 2.5, 190, 1.4);
+    const pinePts = onlyForest(scatter(Math.round(2400 * dens), 2.5, 190, 1.4));
     instanced(pine, vcMat(0.9), pinePts, () => { const s = 0.75 + R() * 0.75; return [s * (0.85 + R() * 0.3), s * (0.9 + R() * 0.5), s * (0.85 + R() * 0.3), 0.2]; });
     const leafy = [tint(new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6).translate(0, 1.3, 0), [0.4, 0.28, 0.16])];
     for (let k = 0; k < 5; k++) leafy.push(tint(jitterGeo(new THREE.IcosahedronGeometry(1.4 + R() * 0.6, 1), 0.4, 40 + k).translate((R() - 0.5) * 2, 3.4 + R() * 1.6, (R() - 0.5) * 2), [0.24 + R() * 0.08, 0.46 + R() * 0.1, 0.18]));
-    instanced(mergeGeos(leafy), vcMat(0.85), scatter(Math.round(700 * dens), 3, 160), () => { const s = 0.8 + R() * 0.6; return [s, s, s, 0.2]; });
+    instanced(mergeGeos(leafy), vcMat(0.85), onlyForest(scatter(Math.round(700 * dens), 3, 160)), () => { const s = 0.8 + R() * 0.6; return [s, s, s, 0.2]; });
     // montanhas no horizonte
     const mts = [];
     for (let k = 0; k < 22; k++) {
@@ -324,7 +350,7 @@ export function buildNature(track, root, opts = {}) {
       const r = 300 + R() * 350, hgt = 220 + R() * 380;
       const g = jitterGeo(new THREE.ConeGeometry(r, hgt, 10, 4), r * 0.1, 60 + k);
       g.translate(cx + Math.cos(a) * rad, H_EDGE + hgt / 2 - 20, cz + Math.sin(a) * rad);
-      tint(g, [0.24, 0.36 + R() * 0.06, 0.3]);
+      tint(g, tri && k % 2 ? [0.86, 0.9, 0.95] : [0.24, 0.36 + R() * 0.06, 0.3]);
       mts.push(g);
     }
     root.add(new THREE.Mesh(mergeGeos(mts), vcMat(1)));
@@ -335,6 +361,13 @@ export function buildNature(track, root, opts = {}) {
 // texturas de faixa de escape (areia / grama)
 export function runoffTexture(theme) {
   const S = 256, c = TX.canvas(S, S), g = c.getContext('2d');
+  if (theme === 'snow') {
+    g.fillStyle = '#e8eef4'; g.fillRect(0, 0, S, S);
+    const R0 = rng(21), id0 = g.getImageData(0, 0, S, S);
+    for (let i = 0; i < id0.data.length; i += 4) { const n = (R0() - 0.5) * 18; id0.data[i] += n; id0.data[i + 1] += n; id0.data[i + 2] += n * 0.6; }
+    g.putImageData(id0, 0, 0);
+    return TX.tex(c, { repeat: [1, 1] });
+  }
   g.fillStyle = theme === 'desert' ? '#c99561' : '#4b7a2c'; g.fillRect(0, 0, S, S);
   const R = rng(13), id = g.getImageData(0, 0, S, S);
   for (let i = 0; i < id.data.length; i += 4) { const n = (R() - 0.5) * 40; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n * (theme === 'desert' ? 0.8 : 0.5); }

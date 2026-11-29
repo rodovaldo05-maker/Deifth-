@@ -178,12 +178,15 @@ export class Track {
 
   updateHint(x, z, hint) { return this.nearestIndex(x, z, hint); }
 
+  // bioma do trecho (pistas com zonas 'desert' / 'ice' / 'forest'): muda asfalto, escape e cenário
+  biomeAt(i) { if (!this._biome) { this._biome = new Int8Array(this.N); for (let k = 0; k < this.N; k++) this._biome[k] = this.inZone(k, 'ice') ? 2 : this.inZone(k, 'desert') ? 1 : this.inZone(k, 'forest') ? 3 : 0; } return this._biome[i]; }
   surfaceAt(i, d) {
-    const hw = this.hw[i], ad = Math.abs(d);
-    if (ad <= hw - 0.9) return 0;
-    if (this.kerb[i] && ad <= hw + 0.5) return 1;
-    if (ad <= hw) return 0;
-    return this.surfaceRunoff;
+    const hw = this.hw[i], ad = Math.abs(d), bio = this.biomeAt(i);
+    const road = bio === 2 ? 6 : bio === 1 ? 8 : 0;
+    if (ad <= hw - 0.9) return road;
+    if (this.kerb[i] && ad <= hw + 0.5) return bio === 2 ? 6 : 1;
+    if (ad <= hw) return road;
+    return bio === 2 ? 7 : bio === 1 ? 5 : bio === 3 ? 2 : this.surfaceRunoff;
   }
 
   groundAt(x, z, hint, out) {
@@ -305,13 +308,14 @@ export class Track {
     for (let i = 0; i < N; i++) {
       const k = Math.max(this.lineCurv[i], 1e-5);
       // v² k = mu (g + c v²)  =>  v² = mu g / (k - mu c)
-      const den = k - mu * downforcePerV2OverM;
-      v[i] = den > 1e-6 ? Math.min(vmax, Math.sqrt(mu * g / den)) : vmax;
+      const sg = this.biomeAt(i) === 2 ? 0.6 : this.biomeAt(i) === 1 ? 0.92 : 1; // aderência do asfalto do bioma (gelo/areia)
+      const mi = mu * sg, den = k - mi * downforcePerV2OverM;
+      v[i] = den > 1e-6 ? Math.min(vmax, Math.sqrt(mi * g / den)) : vmax;
     }
     for (let pass = 0; pass < 2; pass++) {
       for (let q = N * 2; q >= 0; q--) {
         const i = q % N, nx = (i + 1) % N;
-        const lim = Math.sqrt(v[nx] * v[nx] + 2 * brakeG * g * this.ds);
+        const lim = Math.sqrt(v[nx] * v[nx] + 2 * brakeG * (this.biomeAt(i) === 2 ? 0.6 : 1) * g * this.ds);
         if (v[i] > lim) v[i] = lim;
       }
     }
