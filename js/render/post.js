@@ -78,6 +78,7 @@ export class Post {
   setSize(w, h) { this.composer.setSize(w, h); this.bloom.resolution.set(w / 2, h / 2); }
   draw(speedKmh, nitro) {
     const s = this.settings;
+    if (s.lite) { this.renderer.render(this.render.scene, this.render.camera); return; } // modo mínimo: sem pós-processamento
     const mb = s.motionBlur === false || s.reduceMotion ? 0 : Math.max(0, Math.min(1, (speedKmh - 70) / 260));
     const ln = s.speedLines === false || s.reduceMotion ? 0 : Math.max(0, Math.min(1, (speedKmh - 150) / 200)) + (nitro ? 0.35 : 0);
     this.speed.uniforms.lines.value += (Math.min(1, ln) - this.speed.uniforms.lines.value) * 0.08;

@@ -102,6 +102,13 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Salas com código curto e modo para celular fraco (v0.14)
+
+- **Online › Criar sala** gera um código de 5 letras (ex.: `K7QPX`) e o botão **Enviar convite** abre o compartilhamento (WhatsApp etc.). O amigo toca em **Online › Entrar com código**, digita as 5 letras e entra sozinho; o anfitrião vê a lista de jogadores e toca em **Iniciar corrida**. Dá para mudar pista/carro sem fechar a sala.
+- A apresentação dos aparelhos usa a biblioteca **PeerJS** (MIT, em `js/vendor/peerjs/`) com o servidor público gratuito `0.peerjs.com`; a corrida em si continua direto entre os aparelhos (WebRTC). Se esse servidor estiver fora do ar, a opção **"Não conecta? Usar código longo"** mantém o método antigo, que não depende de servidor.
+- Testado com duas janelas e um servidor PeerJS local (a rede deste ambiente de desenvolvimento não permite WebSocket para o servidor público). Sem TURN, algumas redes 4G restritas podem não conectar.
+- **Qualidade › Mínimo (celular fraco):** resolução 0,45×, sem antisserrilhado (vale ao reabrir o jogo), sem sombras, brilho, desfoque e linhas de velocidade, desenho direto sem pós-processamento, limite de ~30 qps, física a 60 Hz, cenário com ~30% da vegetação/objetos, terreno mais simples, neblina mais densa com alcance de visão menor, carros rivais sempre simplificados e no máximo 3 rivais de IA. Medido no mesmo trecho: ~3,4× menos tempo por quadro e ~70% menos triângulos que o "Alto". Na primeira abertura num celular com ≤3 GB de RAM ou ≤4 núcleos o jogo já começa nesse modo.
+
 ## Amistoso, online P2P, tela dividida e Tríplice Fronteira (v0.13)
 
 - **Modo Amistoso**, com duas variantes:

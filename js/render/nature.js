@@ -196,7 +196,7 @@ export function buildNature(track, root, opts = {}) {
     const w = smoothstep(0, 220, e);
     return H_EDGE + (h - H_EDGE) * w;
   };
-  const res = opts.quality >= 2 ? 9 : 13;
+  const res = opts.quality >= 2 ? 9 : opts.quality >= 1 ? 13 : 18;
   const nx = Math.ceil((x1 - x0) / res) + 1, nz = Math.ceil((z1 - z0) / res) + 1;
   const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
   const hs = new Float32Array(nx * nz);
@@ -288,7 +288,7 @@ export function buildNature(track, root, opts = {}) {
     return im;
   };
   const vcMat = (rough = 0.85) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 });
-  const dens = opts.quality >= 2 ? 1 : 0.55;
+  const dens = opts.quality >= 2 ? 1 : opts.quality >= 1 ? 0.55 : 0.25;
 
   // rochas (ambos)
   const rockGeo = jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.45, 3);

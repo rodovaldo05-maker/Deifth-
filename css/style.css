@@ -709,3 +709,22 @@ body.in-race #toasts { top: calc(50px + var(--safe-t)); left: 50%; right: auto; 
 body.split #hud .hud-br { transform: scale(calc(var(--hud-scale) * 0.7)); transform-origin: top left; }
 body.split #hud .hud-tl { left: calc(160px * var(--hud-scale) + 14px + var(--safe-l)); }
 .net-steps { margin: 8px 0 12px 18px; display: grid; gap: 6px; line-height: 1.4; }
+/* ===== v0.14: sala com código curto ===== */
+.net-code-box { display: grid; justify-items: center; gap: 8px; padding: 12px; background: #070a0f; border: 1px solid rgba(0,217,255,.3); border-radius: 10px; text-align: center; }
+.net-code-box small { letter-spacing: .2em; color: var(--text-2, #9aa6b4); font-size: 11px; }
+.net-code { font: 800 clamp(40px, 9vw, 64px)/1 var(--font-ui, monospace); letter-spacing: .18em; color: #fff; text-shadow: 0 0 18px rgba(0,217,255,.6); user-select: all; }
+.net-box input.net-code-in { width: min(320px, 100%); text-align: center; font: 800 40px/1.2 var(--font-ui, monospace); letter-spacing: .3em; text-transform: uppercase; padding: 6px 10px; }
+.net-manual summary { cursor: pointer; color: var(--text-2, #9aa6b4); font-size: 13px; }
+.net-manual .net-tabs { margin-top: 8px; }
+.net-box .err { color: #ff6a5a; }
+.net-box.in-room > .net-tabs { display: none; }
+.net-box.in-room .net-lobby { padding: 6px 10px; background: rgba(255,255,255,.04); border-radius: 8px; }
+@media (max-height: 520px) {
+  .net-modal { padding: 6px; }
+  .net-box { gap: 6px; padding: 10px 12px; }
+  .net-code { font-size: 34px; }
+  .net-code-box { padding: 8px; gap: 4px; }
+  .net-code-box p { display: none; }
+  .net-box input.net-code-in { font-size: 28px; }
+  .net-box h2 { font-size: 16px; margin: 0; }
+}

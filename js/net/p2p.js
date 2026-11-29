@@ -9,6 +9,19 @@
 //   st    {pid, p, q, v, rpm, thr, gear, lap} estado do carro, ~15 Hz (repassado pelo anfitrião)
 //   fin   {pid, time}                  chegada (repassada)
 //   bye   {pid}                        saiu
+const PREFIX = 'ovrd-v1-';
+let peerJsP = null;
+function loadPeerJs() {
+  if (globalThis.Peer) return Promise.resolve(globalThis.Peer);
+  return (peerJsP ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = new URL('../vendor/peerjs/peerjs.min.js', import.meta.url).href;
+    s.onload = () => res(globalThis.Peer); s.onerror = () => { peerJsP = null; rej(new Error('Falha ao carregar o módulo de rede')); };
+    document.head.appendChild(s);
+  }));
+}
+const netMsg = (e) => ({ network: 'Sem conexão com o servidor de salas (sem internet?)', 'server-error': 'Servidor de salas fora do ar, tente de novo ou use o código longo', 'socket-error': 'Sem conexão com o servidor de salas', 'browser-incompatible': 'Este aparelho não suporta conexão direta (atualize o Android System WebView)' }[e?.type] || e?.message || 'Erro de rede');
+const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ROOM_CHARS[b % ROOM_CHARS.length]).join('');
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 
 async function pack(obj) {
@@ -84,8 +97,68 @@ export class NetSession {
     return pack({ v: 1, sdp: pc.localDescription.sdp });
   }
 
+  // ---------- sala por código curto ----------
+  // PeerJS (biblioteca oficial, MIT, em js/vendor/peerjs) só apresenta os aparelhos pelo servidor público gratuito
+  // 0.peerjs.com; depois a corrida segue direto entre eles pelo mesmo canal WebRTC.
+  async peer(id) {
+    const Peer = await loadPeerJs();
+    const opts = { debug: 0, config: { iceServers: ICE }, ...(globalThis.__peerOpts || {}) };
+    const pr = new Peer(id, opts);
+    this.pj = pr;
+    await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('Sem resposta do servidor de salas')), 12000);
+      pr.on('open', () => { clearTimeout(t); res(); });
+      pr.on('error', (e) => { clearTimeout(t); rej(e); });
+    });
+    // depois de aberto: só registra erros (perda do servidor não derruba quem já está conectado)
+    pr.removeAllListeners?.('error');
+    pr.on('error', (e) => this.emit({ t: '_err', type: e.type, msg: e.message }, null));
+    return pr;
+  }
+  // canal PeerJS com a mesma cara do RTCDataChannel usado no resto do código
+  adapt(conn) {
+    const dc = { get readyState() { return conn.open ? 'open' : 'closed'; }, send: (s) => conn.send(s), close: () => conn.close(), onopen: null, onclose: null, onmessage: null };
+    conn.on('open', () => dc.onopen?.());
+    conn.on('data', (d) => dc.onmessage?.({ data: typeof d === 'string' ? d : JSON.stringify(d) }));
+    conn.on('close', () => dc.onclose?.());
+    conn.on('error', () => dc.onclose?.());
+    return dc;
+  }
+  async hostRoom() {
+    for (let i = 0; i < 4; i++) {
+      const code = roomCode();
+      try { await this.peer(PREFIX + code); this.room = code; break; }
+      catch (e) { this.closeBroker(); if (e.type !== 'unavailable-id') throw new Error(netMsg(e)); }
+    }
+    if (!this.room) throw new Error('Não foi possível criar a sala, tente de novo');
+    this.pj.on('connection', (conn) => {
+      const dc = this.adapt(conn);
+      const link = { pc: conn.peerConnection, dc, pid: 'g' + this.nextPid++, open: false };
+      this.wire(link, dc); this.links.push(link);
+      if (conn.open) dc.onopen();
+    });
+    return this.room;
+  }
+  async joinRoom(code) {
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) throw new Error('Digite o código da sala');
+    try { await this.peer(PREFIX + 'g' + Math.random().toString(36).slice(2, 10)); } catch (e) { this.closeBroker(); throw new Error(netMsg(e)); }
+    const conn = this.pj.connect(PREFIX + code, { reliable: true, serialization: 'raw' });
+    const dc = this.adapt(conn), link = { pc: null, dc, pid: 'h', open: false };
+    this.links = [link]; this.wire(link, dc);
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => { off(); rej(new Error('O anfitrião não respondeu (rede restrita?). Tente os dois no mesmo Wi-Fi ou use o código longo.')); }, 20000);
+      const off = this.on((m) => {
+        if (m.t === '_open') { clearTimeout(t); off(); res(); }
+        if (m.t === '_err' && m.type === 'peer-unavailable') { clearTimeout(t); off(); rej(new Error('Sala ' + code + ' não encontrada. Confira o código.')); }
+      });
+    });
+  }
+  closeBroker() { try { this.pj?.disconnect(); } catch { /* */ } }
+  destroyPeer() { try { this.pj?.destroy(); } catch { /* */ } this.pj = null; }
+
   wire(link, dc) {
-    dc.onopen = () => { link.open = true; this.emit({ t: '_open', pid: link.pid }, link.pid); };
+    dc.onopen = () => { link.open = true; if (this.role === 'host') { try { dc.send(JSON.stringify({ t: 'welcome', pid: link.pid })); } catch { /* */ } } this.emit({ t: '_open', pid: link.pid }, link.pid); };
     dc.onclose = () => { link.open = false; this.emit({ t: '_close', pid: link.pid }, link.pid); if (this.role === 'host') { this.players = this.players.filter((p) => p.pid !== link.pid); this.broadcastLobby(); } };
     dc.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -94,6 +167,7 @@ export class NetSession {
         // repassa estado/chegada aos outros convidados
         if (m.t === 'st' || m.t === 'fin' || m.t === 'bye') for (const l of this.links) if (l !== link && l.open) l.dc.send(e.data);
       }
+      if (m.t === 'welcome' && this.role === 'guest') this.pid = m.pid;
       if (m.t === 'lobby' && this.role === 'guest') { this.lobbyInfo = m; this.players = m.players; }
       this.emit(m, link.pid);
     };
@@ -106,6 +180,6 @@ export class NetSession {
   setLobby(info) { this.lobbyInfo = info; this.broadcastLobby(); }
   broadcastLobby() { if (this.role !== 'host') return; const m = { t: 'lobby', players: this.players, ...(this.lobbyInfo || {}) }; this.send(m); this.emit(m, 'h'); }
   start(extra) { const m = { t: 'start', players: this.players, ...(this.lobbyInfo || {}), ...extra }; this.send(m); this.emit(m, 'h'); }
-  close() { this.send({ t: 'bye', pid: this.pid }); for (const l of this.links) { try { l.dc?.close(); l.pc.close(); } catch { /* */ } } this.links = []; this.handlers.clear(); }
+  close() { this.send({ t: 'bye', pid: this.pid }); for (const l of this.links) { try { l.dc?.close(); l.pc.close(); } catch { /* */ } } this.links = []; this.handlers.clear(); this.destroyPeer(); }
 }
 export { pack, unpack };

@@ -413,7 +413,7 @@ export class RaceSession {
       c.model.update(c.v, frameDt, this.time);
       if (camPos) {
         const d = r.position.distanceTo(camPos);
-        const lod = c.isPlayer || c.human ? 0 : d < 25 ? 0 : d < 90 ? 1 : 2;
+        const lod = c.isPlayer || c.human ? 0 : this.settings.lite ? (d < 30 ? 1 : 2) : d < 25 ? 0 : d < 90 ? 1 : 2;
         if (c.lod !== lod) { c.model.setLOD(lod); c.lod = lod; }
       }
     }

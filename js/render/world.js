@@ -417,7 +417,7 @@ export function buildWorld(track, scene, opts = {}) {
     if (proj.i >= 0 && Math.abs(proj.d) < track.hw[proj.i] + track.runoff + 6 + r) return false;
     return true;
   };
-  const density = quality >= 2 ? 1 : 0.6;
+  const density = quality >= 2 ? 1 : quality >= 1 ? 0.6 : 0.3;
   for (let i = 0; i < N; i += 6) {
     for (const sd of [-1, 1]) {
       if (R() > density) continue;

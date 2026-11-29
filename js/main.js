@@ -23,7 +23,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.13.2';
+const VERSION = '0.14.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -35,11 +35,13 @@ const TIPS = [
   'V troca a câmera, B olha para trás, R reposiciona o carro.',
 ];
 const QUALITY = {
-  'muito baixo': { resScale: 0.6, shadows: false, bloom: false, motionBlur: false, physicsHz: 60 },
-  baixo: { resScale: 0.75, shadows: false, bloom: false, motionBlur: true, physicsHz: 60 },
-  'médio': { resScale: 0.9, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
-  alto: { resScale: 1, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
-  ultra: { resScale: 1.25, shadows: true, bloom: true, motionBlur: true, physicsHz: 120 },
+  // celular muito fraco: resolução baixa, sem pós-processamento/sombra/antisserrilhado, 30 qps, cenário enxuto, carros simplificados
+  'mínimo': { resScale: 0.45, shadows: false, bloom: false, motionBlur: false, speedLines: false, physicsHz: 60, lite: true },
+  'muito baixo': { resScale: 0.6, shadows: false, bloom: false, motionBlur: false, physicsHz: 60, lite: false },
+  baixo: { resScale: 0.75, shadows: false, bloom: false, motionBlur: true, physicsHz: 60, lite: false, speedLines: true },
+  'médio': { resScale: 0.9, shadows: true, bloom: true, motionBlur: true, physicsHz: 120, lite: false, speedLines: true },
+  alto: { resScale: 1, shadows: true, bloom: true, motionBlur: true, physicsHz: 120, lite: false, speedLines: true },
+  ultra: { resScale: 1.25, shadows: true, bloom: true, motionBlur: true, physicsHz: 120, lite: false, speedLines: true },
 };
 const DIFFS = ['Fácil', 'Normal', 'Difícil', 'Lenda'];
 const artUrl = (name) => `url("${new URL('assets/art/' + name + '.webp', location.href).href}")`;
@@ -56,8 +58,8 @@ class App {
     $('#ver').textContent = VERSION;
     $('#load-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
     const steps = [
-      ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
+      ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])), ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].filter((b) => b !== 'tempest' && BRAND_BY_ID[b]?.decal).map((b) => ['decal_' + b, BRAND_BY_ID[b].decal])), flames_desordem: 'assets/brands/desordem/flames_purple.webp', ...Object.fromEntries(Object.entries(BRAND_BY_ID.minogon?.decals || {}).map(([k, v]) => ['decal_minogon_' + k, v])) })],
       ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'showroom'); }],
       ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
@@ -81,14 +83,16 @@ class App {
     requestAnimationFrame((t) => this.frame(t));
     this.go('title', false);
     if (this.recovered) toast('Save principal corrompido: recuperado do backup.', 'warn', 5000);
+    if (this.autoLite) toast('Aparelho mais simples detectado: gráficos no modo MÍNIMO (mude em Configurações › Gráficos).', 'ok', 6000);
     window.__overdrive = this;
   }
 
   initRenderer() {
     const canvas = $('#gl');
-    const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+    const aa = !this.settings?.lite; // antisserrilhado custa caro em GPU fraca (só muda ao reabrir o jogo)
+    const gl = canvas.getContext('webgl2', { antialias: aa, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 indisponível neste dispositivo/navegador.');
-    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: aa });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
@@ -102,6 +106,11 @@ class App {
     const { save, recovered } = loadSave();
     this.save = save; this.recovered = recovered;
     this.settings = save.settings;
+    // primeira vez num aparelho fraco: já começa no modo mínimo
+    const fresh = !save.stats?.races && !save.settings.qualityChosen;
+    const mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 8;
+    const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    if (fresh && mobile && (mem <= 3 || cores <= 4)) { Object.assign(this.settings, QUALITY['mínimo'], { quality: 'mínimo' }); this.autoLite = true; }
   }
 
   initRaceScene() {
@@ -128,11 +137,12 @@ class App {
     const tr = this.tracks[id];
     if (this.world && this.worldId === id) { this.track = tr; return; }
     if (this.world) { this.raceScene.remove(this.world); disposeTree(this.world); this.world.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
-    const q = { 'muito baixo': 1, baixo: 1, 'médio': 2, alto: 2, ultra: 2 }[this.settings.quality] ?? 2;
+    const q = this.settings.lite ? 0 : ({ 'muito baixo': 1, baixo: 1, 'médio': 2, alto: 2, ultra: 2 }[this.settings.quality] ?? 2);
     this.world = buildWorld(tr, this.raceScene, { quality: q });
     this.worldId = id; this.track = tr;
     const T = THEMES[tr.def.theme] || THEMES.city, sc = this.raceScene;
-    sc.fog.color.set(T.fog[0]); sc.fog.density = T.fog[1];
+    sc.fog.color.set(T.fog[0]); sc.fog.density = T.fog[1] * (this.settings.lite ? 1.8 : 1);
+    this.camera.far = this.settings.lite ? 1100 : 6000; this.camera.updateProjectionMatrix();
     this.hemi.color.set(T.hemi[0]); this.hemi.groundColor.set(T.hemi[1]); this.hemi.intensity = T.hemi[2];
     this.moon.color.set(T.sun[0]); this.moon.intensity = T.sun[1];
     this.sunDir = new THREE.Vector3(...T.sunDir).normalize();
@@ -170,8 +180,8 @@ class App {
     $('#btn-quick').addEventListener('click', () => this.quickRace());
     $('#btn-start').addEventListener('click', () => this.startFromSetup());
     // Amistoso: botão do online P2P ao lado de LARGAR
-    $('#online-host').addEventListener('click', () => { this.save.last.mode = 'friendly'; this.persist(); this.go('setup'); toast('Escolha pista, variante e carro e toque em ONLINE', 'ok'); });
-    $('#online-join').addEventListener('click', () => { this.openOnline(); $('#net-join').click(); });
+    $('#online-host').addEventListener('click', () => this.openOnline('host'));
+    $('#online-join').addEventListener('click', () => this.openOnline('join'));
     { const b = document.createElement('button'); b.className = 'btn xl'; b.id = 'btn-online'; b.textContent = 'ONLINE'; b.hidden = true; $('#btn-start').insertAdjacentElement('beforebegin', b); b.addEventListener('click', () => this.openOnline()); }
     $('#p-resume').addEventListener('click', () => this.setPaused(false));
     $('#p-restart').addEventListener('click', () => { this.setPaused(false); this.restartRace(); });
@@ -447,7 +457,7 @@ class App {
     } else this.track = this.tracks[tid];
     this.raceOpts = o;
     const settings = this.settings;
-    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings, variant: o.variant, net: o.net || null, player2: o.player2 || null });
+    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: this.settings.lite ? Math.min(3, o.opponents) : o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings, variant: o.variant, net: o.net || null, player2: o.player2 || null });
     const rec = this.save.records[this.recKey(this.track.def.id, o.mode)];
     this.session.recordLap = rec?.lap;
     const pm = this.session.player.model;
@@ -496,33 +506,110 @@ class App {
     const car = CAR_BY_ID[freeAll && CAR_BY_ID[l.freeCar] ? l.freeCar : this.save.selected];
     return { car, cfg: freeAll ? newBuildConfig(car) : JSON.parse(JSON.stringify(this.save.owned[car.id])) };
   }
-  openOnline() {
+  // intent: 'host' (criar sala já), 'join' (entrar), ou nada (escolher / reabrir a sala em andamento)
+  openOnline(intent) {
     let m = $('#net-modal');
     if (!m) { m = document.createElement('div'); m.id = 'net-modal'; m.className = 'net-modal'; document.body.appendChild(m); }
     const l = this.save.last, name = (this.save.profile.name || 'PILOTO').toUpperCase();
+    l.mode = 'friendly'; if (!l.variant) l.variant = 'liberado';
     m.classList.remove('hidden');
     m.innerHTML = `<div class="net-box">
       <div class="row"><h2>Amistoso online</h2><span class="spacer"></span><button class="btn" id="net-close">Fechar</button></div>
-      <p class="muted">Conexão direta entre aparelhos (sem servidor). Troque os códigos por mensagem. Pista, voltas e variante são as do anfitrião. Redes muito restritas (alguns 4G/NAT) podem não conectar.</p>
       <div class="row"><label>Seu nome <input id="net-name" maxlength="14" value="${esc(name)}"></label></div>
-      <div class="net-tabs"><button class="btn" id="net-host">Criar sala</button><button class="btn" id="net-join">Entrar em sala</button></div>
-      <div id="net-body"></div><div id="net-lobby" class="net-lobby"></div></div>`;
-    $('#net-close').onclick = () => { m.classList.add('hidden'); if (this.net && !this.session) { this.net.close(); this.net = null; } };
+      <div class="net-tabs"><button class="btn" id="net-host-q">Criar sala</button><button class="btn" id="net-join-q">Entrar com código</button></div>
+      <div id="net-body"></div><div id="net-lobby" class="net-lobby"></div>
+      <details class="net-manual"><summary>Não conecta? Usar código longo (sem servidor de salas)</summary>
+        <div class="net-tabs"><button class="btn" id="net-host">Criar convite longo</button><button class="btn" id="net-join">Colar convite longo</button></div></details></div>`;
+    const close = () => { m.classList.add('hidden'); };
+    $('#net-close').onclick = () => { close(); if (this.net && !this.session && !this.net.room) { this.net.close(); this.net = null; } };
     const body = $('#net-body'), lobby = $('#net-lobby');
+    const variantTxt = (v) => v === 'garagem' ? 'Meus carros (R$ 10k/8k/5k/2k)' : 'Todos liberados (R$ 5k/4k/2,5k/1k)';
     const showLobby = (players, info) => {
-      lobby.innerHTML = `<div class="group-title">Sala${info ? ` · ${esc(info.trackName || info.track)} · ${info.laps} voltas · ${info.variant === 'garagem' ? 'Meus carros (R$ 10k/8k/5k/2k)' : 'Todos liberados (R$ 5k/4k/2,5k/1k)'}` : ''}</div>
+      lobby.innerHTML = `<div class="group-title">Sala${info ? ` · ${esc(info.trackName || info.track)} · ${info.laps} voltas · ${variantTxt(info.variant)}` : ''}</div>
         <ul>${(players || []).map((p) => `<li><b>${esc(p.name)}</b> · ${esc(CAR_BY_ID[p.car] ? CAR_BY_ID[p.car].maker + ' ' + CAR_BY_ID[p.car].name : p.car)}</li>`).join('')}</ul>`;
     };
     const copyBtn = (id) => `<button class="btn" data-copy="${id}">Copiar</button>`;
     const wireCopy = () => $$('#net-body [data-copy]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.copy); t.select(); navigator.clipboard?.writeText(t.value).catch(() => {}); try { document.execCommand('copy'); } catch { /* */ } toast('Código copiado', 'ok'); }));
     const startFrom = (msg) => {
-      m.classList.add('hidden');
+      close(); this.net.closeBroker?.();
       const me = this.net.pid, mine = msg.players.find((p) => p.pid === me);
       const car = CAR_BY_ID[mine?.car] || this.setupCarChoice(msg.variant).car;
       const cfg = mine?.cfg || newBuildConfig(car);
       this.startRace({ mode: 'friendly', track: msg.track, laps: msg.laps, opponents: 0, difficulty: 1, wet: false, car, cfg, returnTo: 'menu', variant: msg.variant, net: { session: this.net, me, players: msg.players } });
     };
-    $('#net-host').onclick = async () => {
+    const hostInfo = () => ({ track: l.track, trackName: this.tracks[l.track]?.def.name, laps: l.laps, variant: l.variant || 'liberado' });
+    const share = async (code) => {
+      const txt = `Bora correr no OVERDRIVE! Abra o jogo › Online › Entrar com código e digite: ${code}`;
+      try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_system');
+    };
+    // ---------- criar sala com código curto ----------
+    const renderHostRoom = (net) => {
+      const code = net.room;
+      body.innerHTML = `<div class="net-code-box"><small>CÓDIGO DA SALA</small><b class="net-code">${code}</b>
+          <div class="row"><button class="btn primary" id="net-share">Enviar convite</button><button class="btn" id="net-copy">Copiar código</button></div>
+          <p class="muted">Seus amigos abrem <b>Online › Entrar com código</b> e digitam <b>${code}</b>. Eles entram sozinhos, sem você precisar fazer nada.</p></div>
+        <div id="net-lobby-slot"></div>
+        <div class="row"><button class="btn" id="net-change">Mudar pista / carro</button><span class="spacer"></span><button class="btn action" id="net-start" disabled>Iniciar corrida »</button></div>`;
+      $('#net-lobby-slot').replaceWith(lobby); m.querySelector('.net-box').classList.add('in-room');
+      $('#net-share').onclick = () => share(code);
+      $('#net-copy').onclick = () => { navigator.clipboard?.writeText(code).catch(() => {}); toast('Código copiado: ' + code, 'ok'); };
+      $('#net-change').onclick = () => { close(); this.go('setup'); toast('Ajuste e toque em ONLINE para voltar à sala', 'ok'); };
+      $('#net-start').disabled = net.connected() < 1;
+      $('#net-start').onclick = () => { net.setLobby(hostInfo()); net.start({ trackName: this.tracks[l.track]?.def.name }); };
+      showLobby(net.players, net.lobbyInfo);
+    };
+    const quickHost = async () => {
+      // reabre a sala que já existe (ex.: voltou da tela de pista/carro)
+      if (this.net && this.net.role === 'host' && this.net.room && this.net.pj && !this.net.pj.destroyed) {
+        const { car, cfg } = this.setupCarChoice(l.variant); this.net.setHostPlayer(car.id, cfg); this.net.setLobby(hostInfo());
+        renderHostRoom(this.net); return;
+      }
+      if (this.net) this.net.close();
+      const net = this.net = new NetSession('host', ($('#net-name').value || name).toUpperCase());
+      const { car, cfg } = this.setupCarChoice(l.variant);
+      net.setHostPlayer(car.id, cfg);
+      net.setLobby(hostInfo());
+      net.on((msg) => {
+        if (msg.t === 'lobby') showLobby(msg.players, msg);
+        if (msg.t === '_open') { toast('Amigo conectado!', 'ok'); this.audio?.ui?.('ok'); }
+        if (msg.t === '_close') toast('Um amigo saiu', 'warn');
+        const sb = $('#net-start'); if (sb) sb.disabled = net.connected() < 1;
+        if (msg.t === 'start') startFrom(msg);
+      });
+      body.innerHTML = '<p>Criando sala…</p>';
+      try { await net.hostRoom(); renderHostRoom(net); }
+      catch (e) { body.innerHTML = `<p class="err">${esc(e.message)}</p><p class="muted">Tente de novo ou use o código longo abaixo.</p>`; $('.net-manual').open = true; net.close(); this.net = null; }
+    };
+    // ---------- entrar com código curto ----------
+    const quickJoin = () => {
+      m.querySelector('.net-box').classList.add('in-room');
+      body.innerHTML = `<div class="net-code-box"><small>DIGITE O CÓDIGO DA SALA</small>
+        <input id="net-room" class="net-code-in" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="•••••">
+        <button class="btn primary" id="net-enter">Entrar</button></div><p class="muted" id="net-jst"></p>`;
+      const inp = $('#net-room'); inp.focus();
+      inp.oninput = () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (inp.value.length === 5) $('#net-enter').click(); };
+      $('#net-enter').onclick = async () => {
+        if (this.net) this.net.close();
+        const net = this.net = new NetSession('guest', ($('#net-name').value || name).toUpperCase());
+        const st = $('#net-jst'); st.textContent = 'Procurando a sala…'; $('#net-enter').disabled = true;
+        const hello = (variant) => { const { car, cfg } = this.setupCarChoice(variant); net.send({ t: 'hello', name: net.name, car: car.id, cfg }); };
+        net.on((msg) => {
+          if (msg.t === '_open') { st.textContent = 'Conectado! Aguardando o anfitrião iniciar a corrida…'; toast('Conectado à sala', 'ok'); hello(net.lobbyInfo?.variant); }
+          if (msg.t === 'lobby') { showLobby(msg.players, msg); if (net._sentVariant !== msg.variant) { net._sentVariant = msg.variant; hello(msg.variant); } }
+          if (msg.t === 'start') startFrom(msg);
+          if (msg.t === '_close' && !this.session) { toast('Conexão encerrada', 'warn'); st.textContent = 'Conexão encerrada.'; }
+        });
+        try {
+          st.textContent = 'Procurando a sala ' + inp.value.toUpperCase() + '…';
+          await net.joinRoom(inp.value);
+        } catch (e) { st.textContent = e.message; $('#net-enter').disabled = false; if (this.net === net) { net.close(); this.net = null; } }
+      };
+    };
+    $('#net-host-q').onclick = quickHost;
+    $('#net-join-q').onclick = quickJoin;
+    const manualHost = async () => {
       if (this.net) this.net.close();
       const net = this.net = new NetSession('host', ($('#net-name').value || name).toUpperCase());
       const { car, cfg } = this.setupCarChoice(l.variant);
@@ -545,7 +632,7 @@ class App {
       showLobby(net.players, net.lobbyInfo);
       invite();
     };
-    $('#net-join').onclick = () => {
+    const manualJoin = () => {
       if (this.net) this.net.close();
       const net = this.net = new NetSession('guest', ($('#net-name').value || name).toUpperCase());
       body.innerHTML = `<div class="opt"><label>1) Cole o convite do anfitrião</label><textarea id="net-inv" rows="3" placeholder="código de convite"></textarea><button class="btn primary" id="net-go">Gerar resposta</button></div><div id="net-ans-box"></div>`;
@@ -564,6 +651,10 @@ class App {
         } catch (e) { toast('Convite inválido: ' + e.message, 'err'); }
       };
     };
+    $('#net-host').onclick = manualHost;
+    $('#net-join').onclick = manualJoin;
+    if (intent === 'join') quickJoin();
+    else if (intent === 'host' || (this.net && this.net.role === 'host' && this.net.room)) quickHost();
   }
   // envio do estado e recepção durante a corrida online
   netFrame(S, dt) {
@@ -764,6 +855,7 @@ class App {
   // ================= laço principal =================
   frame(t) {
     requestAnimationFrame((tt) => this.frame(tt));
+    if (this.settings?.lite && t - this.last < 30) return; // modo mínimo: ~30 qps (menos calor e bateria)
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     this.frameTimes.push(dt * 1000); if (this.frameTimes.length > 240) this.frameTimes.shift();
@@ -883,7 +975,7 @@ class App {
     const rng = (label, min, max, step, get, set, unit = '') => { const e = document.createElement('div'); e.className = 'slider'; e.innerHTML = `<label>${esc(label)}</label><span class="val num">${(+get()).toFixed(step < 1 ? 2 : 0)}${unit}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${get()}">`; const v = e.querySelector('.val'); e.querySelector('input').addEventListener('input', (ev) => { set(+ev.target.value); v.textContent = (+ev.target.value).toFixed(step < 1 ? 2 : 0) + unit; save(); }); B.appendChild(e); };
     if (tab === 'gfx') {
       h('Predefinição');
-      sel('Qualidade', Object.keys(QUALITY).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), () => s.quality, (v) => { s.quality = v; Object.assign(s, QUALITY[v]); this.renderSettings('gfx'); });
+      sel('Qualidade', Object.keys(QUALITY).map((k) => [k, k === 'mínimo' ? 'Mínimo (celular fraco)' : k[0].toUpperCase() + k.slice(1)]), () => s.quality, (v) => { const was = !!s.lite; s.quality = v; s.qualityChosen = true; Object.assign(s, QUALITY[v]); if (was !== !!s.lite) { this.worldId = null; toast(s.lite ? 'Modo mínimo: o antisserrilhado sai ao reabrir o jogo' : 'Antisserrilhado volta ao reabrir o jogo', 'ok', 4000); } this.renderSettings('gfx'); });
       h('Detalhes');
       rng('Escala de resolução', 0.5, 1.5, 0.05, () => s.resScale, (v) => (s.resScale = v), '×');
       tog('Sombras', () => s.shadows, (v) => (s.shadows = v));

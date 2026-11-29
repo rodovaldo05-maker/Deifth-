@@ -184,7 +184,7 @@ export class Showroom {
 
   // reflexo real só em qualidade média ou acima (custa uma renderização extra a meia resolução)
   setQuality(q) {
-    const hi = !['muito baixo', 'baixo'].includes(q);
+    const hi = !['mínimo', 'muito baixo', 'baixo'].includes(q);
     if (this.floor && this.reflective === hi) return;
     if (this.floor) { this.scene.remove(this.floor); this.floor.getRenderTarget?.().dispose(); this.floor.material.dispose(); }
     this.reflective = hi;
