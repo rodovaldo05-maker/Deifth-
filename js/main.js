@@ -294,12 +294,11 @@ class App {
   // ================= modos / configuração =================
   renderModes() {
     const f = this.modeFilter || 'all';
-    const art = { race: ['mode_race', '#00D9FF'], drift: ['mode_drift', '#A878FF'], timeattack: ['mode_timeattack', '#FF6533'], free: ['mode_free', '#48E39B'] };
+    const art = { friendly: ['mode_race', '#FFC64A'], race: ['mode_race', '#00D9FF'], drift: ['mode_drift', '#A878FF'], timeattack: ['mode_timeattack', '#FF6533'], free: ['mode_free', '#48E39B'] };
     const cards = Object.values(MODES).filter((m) => f === 'all' || m.tag === f).map((m) => `
       <button class="mode-card" data-mode="${m.id}" style='--img:${artUrl(art[m.id][0])};--accent:${art[m.id][1]}'><i class="stripe"></i><h2>${esc(m.name)}</h2><p>${esc(m.desc)}</p>
-      <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div><span class="play">Jogar »</span></button>`).join('');
-    const online = (f === 'all' || f === 'online') ? `<div class="mode-card disabled" style='--img:${artUrl("mode_race")};--accent:#7d8a9c'><i class="stripe"></i><h2>Online</h2><p>Requer servidor autoritativo — não implementado neste build.</p><div class="meta"><span class="badge warn">INDISPONÍVEL</span></div></div>` : '';
-    $('#mode-cards').innerHTML = cards + online;
+      <div class="meta"><span class="badge">${m.ai ? 'Rivais IA' : 'Solo'}</span><span class="badge">${m.laps ? 'Voltas' : 'Livre'}</span><span class="badge ok">${m.id === 'friendly' ? 'Online · R$ fixo' : m.id === 'race' ? 'R$ por posição' : m.id === 'drift' ? 'R$ por pontos' : m.id === 'timeattack' ? 'Recorde' : 'Sem recompensa'}</span></div><span class="play">Jogar »</span></button>`).join('');
+    $('#mode-cards').innerHTML = cards;
     $$('#mode-cards [data-mode]').forEach((b) => b.addEventListener('click', () => { this.save.last.mode = b.dataset.mode; this.persist(); this.go('setup'); }));
   }
 
@@ -329,7 +328,8 @@ class App {
     // configuração (steppers ‹ ›)
     const steppers = [];
     if (mode.laps) steppers.push(['laps', 'Nº de voltas', [1, 2, 3, 5, 8], (v) => String(v)]);
-    if (mode.ai) { steppers.push(['opponents', 'Oponentes IA', [1, 3, 5, 7], (v) => String(v)]); steppers.push(['difficulty', 'Dificuldade', [0, 1, 2, 3], (v) => DIFFS[v]]); }
+    if (l.mode === 'friendly') steppers.push(['variant', 'Variante', ['liberado', 'garagem'], (v) => (v === 'garagem' ? 'Meus carros' : 'Todos liberados')]);
+    if (mode.ai) { steppers.push(['opponents', l.mode === 'friendly' ? 'Vagas com IA' : 'Oponentes IA', [1, 3, 5, 7], (v) => String(v)]); steppers.push(['difficulty', 'Dificuldade', [0, 1, 2, 3], (v) => DIFFS[v]]); }
     steppers.push(['wet', 'Clima', [false, true], (v) => (v ? 'Chuva' : 'Seco')]);
     $('#race-config').innerHTML = `<div class="cfg-title">Configuração da corrida</div><div class="steppers">${steppers.map(([k, label, vals, fmt]) => {
       const i = Math.max(0, vals.findIndex((v) => String(v) === String(l[k])));
@@ -345,13 +345,18 @@ class App {
       }));
     });
     // carro ativo
-    const owned = Object.keys(this.save.owned), car = CAR_BY_ID[this.save.selected], { r } = measureCached(car, this.save.owned[car.id]);
+    // Amistoso "todos liberados": qualquer carro do jogo (configuração de fábrica); demais: só os carros da garagem
+    const freeAll = l.mode === 'friendly' && (l.variant || 'liberado') === 'liberado';
+    const owned = freeAll ? CARS.map((c) => c.id) : Object.keys(this.save.owned);
+    const curId = freeAll ? (CAR_BY_ID[l.freeCar] ? l.freeCar : this.save.selected) : this.save.selected;
+    const car = CAR_BY_ID[curId], { r } = measureCached(car, freeAll ? newBuildConfig(car) : this.save.owned[car.id]);
     $('#race-car').innerHTML = `<button class="rc-arrow" data-c="-1" aria-label="Carro anterior" ${owned.length < 2 ? 'disabled' : ''}>‹</button>
       <div class="rc-mid"><small>Carro</small><b>${BRAND_BY_ID[car.brand] ? symbolSvg(car.brand, 14, BRAND_BY_ID[car.brand].colors.primary, false) + ' ' : ''}${esc(car.maker)} ${esc(car.name)}</b><span><span class="badge cls cls-${r.cls.replace('+', 'p')}">${r.cls}</span> PI ${r.PI}</span></div>
       <button class="rc-arrow" data-c="1" aria-label="Próximo carro" ${owned.length < 2 ? 'disabled' : ''}>›</button>`;
     $$('#race-car [data-c]').forEach((b) => b.addEventListener('click', () => {
-      const i = owned.indexOf(this.save.selected);
-      this.save.selected = owned[(i + +b.dataset.c + owned.length) % owned.length]; this.persist(); this.audio.ui('focus'); this.renderSetup();
+      const i = owned.indexOf(curId), nid = owned[(i + +b.dataset.c + owned.length) % owned.length];
+      if (freeAll) l.freeCar = nid; else this.save.selected = nid;
+      this.persist(); this.audio.ui('focus'); this.renderSetup();
     }));
   }
 
@@ -368,11 +373,11 @@ class App {
     if (big) for (const z of tr.zones) {
       let zp = '', i = z.i0, guard = 0;
       while (i !== z.i1 && guard++ < tr.N) { zp += (zp ? 'L' : 'M') + X(tr.px[i]) + ' ' + Y(tr.pz[i]); i = (i + 2) % tr.N; }
-      const col = { tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533' }[z.type] || '#fff';
+      const col = { tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533', desert: '#E0A060', ice: '#BFE6FF', forest: '#48C060', radar: '#FF3D3D' }[z.type] || '#fff';
       zones += `<path d="${zp}" stroke="${col}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
     }
     const sx = X(tr.px[0]), sy = Y(tr.pz[0]);
-    const legend = big && tr.zones.length ? `<g font-size="9" fill="#A9B7C8">${tr.zones.map((z, k) => `<text x="6" y="${H - 6 - k * 11}"><tspan fill="${{ tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533' }[z.type]}">■</tspan> ${{ tunnel: 'túnel', viaduct: 'viaduto', drift: 'área de drift', canyon: 'cânion' }[z.type] || z.type}</text>`).join('')}</g>` : '';
+    const legend = big && tr.zones.length ? `<g font-size="9" fill="#A9B7C8">${tr.zones.map((z, k) => `<text x="6" y="${H - 6 - k * 11}"><tspan fill="${{ tunnel: '#FFB547', viaduct: '#FF6533', drift: '#A878FF', canyon: '#FF6533', desert: '#E0A060', ice: '#BFE6FF', forest: '#48C060', radar: '#FF3D3D' }[z.type]}">■</tspan> ${{ tunnel: 'túnel', viaduct: 'viaduto', drift: 'área de drift', canyon: 'cânion', desert: 'deserto (maior salto)', ice: 'gelo (drift)', forest: 'floresta', radar: 'radar' }[z.type] || z.type}</text>`).join('')}</g>` : '';
     return `<svg class="${big ? 'track-svg' : 'track-mini'}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${path}" stroke="${big ? '#1e2a38' : 'rgba(243,246,250,.25)'}" stroke-width="${big ? 8 : 4}" fill="none" stroke-linejoin="round"/><path d="${path}" stroke="#00D9FF" stroke-width="${big ? 2.6 : 1.6}" fill="none" stroke-linejoin="round"/>${zones}<circle cx="${sx}" cy="${sy}" r="${big ? 4.5 : 2.5}" fill="#FF303F" stroke="#fff" stroke-width="1.2"/>${legend}</svg>`;
   }
 
@@ -385,8 +390,10 @@ class App {
 
   startFromSetup() {
     const l = this.save.last;
-    const car = CAR_BY_ID[this.save.selected];
-    this.startRace({ mode: l.mode, track: l.track, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg: this.save.owned[car.id], returnTo: 'menu' });
+    const freeAll = l.mode === 'friendly' && (l.variant || 'liberado') === 'liberado';
+    const car = CAR_BY_ID[freeAll && CAR_BY_ID[l.freeCar] ? l.freeCar : this.save.selected];
+    const cfg = freeAll ? newBuildConfig(car) : this.save.owned[car.id];
+    this.startRace({ mode: l.mode, track: l.track, laps: l.laps, opponents: l.opponents, difficulty: l.difficulty, wet: l.wet, car, cfg, returnTo: 'menu', variant: l.mode === 'friendly' ? (l.variant || 'liberado') : undefined });
   }
 
   testDrive(car, cfg, returnTo) {
@@ -422,7 +429,7 @@ class App {
     } else this.track = this.tracks[tid];
     this.raceOpts = o;
     const settings = this.settings;
-    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings });
+    this.session = new RaceSession({ scene: this.raceScene, track: this.track, mode: o.mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, playerCar: o.car, playerCfg: o.cfg, settings, variant: o.variant, net: o.net || null });
     const rec = this.save.records[this.recKey(this.track.def.id, o.mode)];
     this.session.recordLap = rec?.lap;
     const pm = this.session.player.model;
@@ -562,7 +569,7 @@ class App {
           if (e.best && (!rec || e.time < rec)) A.ui('record');
           break;
         }
-        case 'finish': hud.alert(S.mode === 'race' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = 2.5; break;
+        case 'finish': hud.alert(S.mode === 'race' || S.mode === 'friendly' ? `CHEGADA · ${e.pos}º` : 'FIM', 'good', 3); this.finishTimer = 2.5; break;
         case 'wall': case 'carhit':
           this.fx.sparksAt(e.x, e.y, e.z, 0, 0, Math.min(40, (e.impulse / 400) | 0));
           if (e.player) { this.chase.addShake(Math.min(1, e.impulse / 15000)); if (e.t === 'carhit') A.impact(e.impulse); if (this.settings.vibration && navigator.vibrate && e.impulse > 5000) navigator.vibrate(30); }
@@ -585,7 +592,11 @@ class App {
     const S = this.session, res = S.results(), s = this.save, sand = this.settings.sandbox;
     const diffMul = [0.7, 1, 1.35, 1.7][S.difficulty] ?? 1;
     let credits = 0, xp = 0, rep = 0;
-    if (res.mode === 'race') { credits = ([12000, 8000, 6000, 4000, 2500, 1500, 1000, 800][res.position - 1] || 500) * diffMul * (S.opponents / 5 + 0.4); xp = 350 + (res.total - res.position) * 120; rep = res.position === 1 ? 40 : 10; }
+    if (res.mode === 'friendly') {
+      // prêmios fixos do Amistoso (sem multiplicador de dificuldade)
+      const tbl = S.variant === 'garagem' ? [10000, 8000, 5000, 2000] : [5000, 4000, 2500, 1000];
+      credits = tbl[Math.min(res.position, 4) - 1]; xp = 250 + (res.total - res.position) * 80; rep = res.position === 1 ? 25 : 8;
+    } else if (res.mode === 'race') { credits = ([12000, 8000, 6000, 4000, 2500, 1500, 1000, 800][res.position - 1] || 500) * diffMul * (S.opponents / 5 + 0.4); xp = 350 + (res.total - res.position) * 120; rep = res.position === 1 ? 40 : 10; }
     else if (res.mode === 'drift') { credits = res.drift * 0.4; xp = res.drift * 0.04; rep = Math.round(res.drift / 4000); }
     else if (res.mode === 'timeattack') { credits = isFinite(res.bestLap) ? 3000 : 0; xp = 300; }
     if (sand || this.raceOpts.testDrive) { credits = 0; xp = 0; rep = 0; }
@@ -600,7 +611,7 @@ class App {
       s.records[key] = rec;
       s.profile.credits += credits; s.profile.rep += rep;
       const lv = addXP(s, xp);
-      s.stats.races++; if (res.mode === 'race' && res.position === 1) s.stats.wins++;
+      s.stats.races++; if ((res.mode === 'race' || res.mode === 'friendly') && res.position === 1) s.stats.wins++;
       s.stats.driftBest = Math.max(s.stats.driftBest, res.driftBest || 0);
       this.persist();
       if (lv) toast(`Nível ${s.profile.level}!`, 'ok', 3000);
@@ -608,12 +619,13 @@ class App {
     if (newRec.length) this.audio.ui('record');
     $('#results-body').style.setProperty('--img', artUrl('mode_' + res.mode));
     $('#results-body').innerHTML = `<div class="stagger">
-      <div class="row"><div class="big">${res.mode === 'race' ? res.position + 'º' : res.mode === 'drift' ? res.drift.toLocaleString('pt-BR') : fmtTime(res.bestLap)}</div>
+      <div class="row"><div class="big">${res.mode === 'race' || res.mode === 'friendly' ? res.position + 'º' : res.mode === 'drift' ? res.drift.toLocaleString('pt-BR') : fmtTime(res.bestLap)}</div>
         <div><h2>${esc(MODES[res.mode].name)}</h2><div class="muted">${esc(res.trackName)} · ${esc(carName)}</div></div></div>
       ${newRec.length ? `<div class="badge ok" style="margin:8px 0">NOVO RECORDE: ${newRec.join(' · ')}${sand ? ' (sandbox)' : ''}</div>` : ''}
       <table class="tbl"><tr><th>#</th><th>Piloto</th><th>Carro</th><th class="r">Tempo</th><th class="r">Melhor volta</th></tr>
       ${res.order.map((r, i) => `<tr style="${r.player ? 'color:var(--cyan)' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.car)}</td><td class="r">${r.time ? fmtTime(r.time) : 'em pista'}</td><td class="r">${isFinite(r.best) ? fmtTime(r.best) : '—'}</td></tr>`).join('')}</table>
       <div class="kv" style="margin:10px 0"><span>Voltas</span><b class="num">${res.lapTimes.map(fmtTime).join(' · ') || '—'}</b><span>Pontos de drift</span><b class="num">${res.drift.toLocaleString('pt-BR')}</b><span>Danos</span><b>${Math.round(res.damage * 100)}%</b></div>
+      ${res.challenges ? `<div class="group-title" style="margin-top:8px">Desafios dos biomas</div><table class="tbl">${res.challenges.map((c) => `<tr><td>${esc(c.name)}</td><td>${c.win ? `${esc(c.win.name)} · <b>${Math.round(c.win.value).toLocaleString('pt-BR')} ${c.unit}</b>${c.win.player ? ' 🏆' : ''}` : '—'}</td><td class="r">Você: ${Math.round(c.mine).toLocaleString('pt-BR')} ${c.unit}</td></tr>`).join('')}</table>` : ''}
       <div class="reward">Recompensa: <b>${money(credits)}</b> · ${xp} XP · +${rep} REP${sand ? ' <span class="badge warn">SANDBOX</span>' : ''}</div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="r-garage">Garagem</button><button class="btn" id="r-menu">Menu</button><button class="btn primary" id="r-again">Repetir</button></div></div>`;
     $('#scr-results').classList.add('active');

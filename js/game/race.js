@@ -14,6 +14,7 @@ export const MODES = {
   race: { id: 'race', name: 'Corrida em Circuito', desc: 'Voltas contra rivais com a mesma física. Posição final define a recompensa.', ai: true, laps: true, tag: 'corrida' },
   drift: { id: 'drift', name: 'Drift Solo', desc: 'Pontue por ângulo, velocidade, transições e proximidade. Colisões zeram a cadeia.', ai: false, laps: true, tag: 'drift' },
   timeattack: { id: 'timeattack', name: 'Contra-relógio', desc: 'Volta mais rápida possível. Setores e delta para o recorde.', ai: false, laps: true, tag: 'corrida' },
+  friendly: { id: 'friendly', name: 'Amistoso', desc: 'Corrida amistosa online (convite por código) ou com IA. Variante Liberado: qualquer carro, R$ 5k/4k/2,5k/1k. Variante Garagem: seus carros, R$ 10k/8k/5k/2k.', ai: true, laps: true, tag: 'online' },
   free: { id: 'free', name: 'Treino Livre', desc: 'Sem regras. Teste ajustes, telemetria e técnicas de drift.', ai: false, laps: false, tag: 'treino' },
 };
 
@@ -221,7 +222,28 @@ export class RaceSession {
     for (const c of this.cars) if (c.v.flipTime > 1.5 || (c.v.pos.y < -20)) this.respawn(c);
   }
 
+  // desafios por bioma (pista com zonas de bioma): maior salto no deserto, drift no gelo, velocidade no radar
+  trackChallenges(c, dt) {
+    const tr = this.track, i = c.v.trackHint ?? 0;
+    if (!tr.biomeAt || this.state !== 'running') return;
+    const ch = c.ch || (c.ch = { air: 0, airCur: 0, ice: 0, radar: 0 });
+    const bio = tr.biomeAt(i), v = c.v;
+    if (bio === 1) { if (v.airTime > 0) { ch.airCur = v.airTime * v.speed; ch.air = Math.max(ch.air, ch.airCur); } } // distância de salto ≈ tempo no ar × velocidade
+    if (bio === 2 && v.speed > 8 && Math.abs(v.beta) > 0.15 && Math.abs(v.beta) < 1.2) ch.ice += Math.abs(v.beta) * v.speed * dt * 10;
+    if (tr.inZone(i, 'radar')) ch.radar = Math.max(ch.radar, v.speed * 3.6);
+  }
+  challenges() {
+    if (!this.track.zones.some((z) => z.type === 'ice' || z.type === 'desert')) return null;
+    const best = (key) => { let w = null; for (const c of this.cars) if (c.ch && (!w || c.ch[key] > w.ch[key])) w = c; return w && w.ch[key] > 0 ? { name: w.name, value: w.ch[key], player: w.isPlayer } : null; };
+    const me = this.player.ch || { air: 0, ice: 0, radar: 0 };
+    return [
+      { id: 'air', name: 'Deserto · maior salto', unit: 'm', win: best('air'), mine: me.air },
+      { id: 'ice', name: 'Gelo · drift', unit: 'pts', win: best('ice'), mine: me.ice },
+      { id: 'radar', name: 'Floresta · radar', unit: 'km/h', win: best('radar'), mine: me.radar },
+    ];
+  }
   trackProgress(c, dt) {
+    this.trackChallenges(c, dt);
     const tr = this.track, L = tr.length;
     const pr = tr.project(c.v.pos.x, c.v.pos.z, c.v.trackHint, c.proj);
     if (pr.i < 0) return;
@@ -347,7 +369,7 @@ export class RaceSession {
       mode: this.mode, track: this.track.def.id, trackName: this.track.name,
       position: order.indexOf(p) + 1, total: order.length,
       time: p.finished ? p.finishTime : this.time, bestLap: p.bestLap, lapTimes: [...p.lapTimes],
-      drift: this.drift.total, driftBest: this.drift.best, damage: p.v.damage,
+      drift: this.drift.total, driftBest: this.drift.best, damage: p.v.damage, challenges: this.challenges(),
       order: order.map((c) => ({ name: c.name, car: `${c.car.maker} ${c.car.name}`, time: c.finished ? c.finishTime : null, best: c.bestLap, player: c.isPlayer })),
     };
   }
