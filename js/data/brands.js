@@ -46,9 +46,9 @@ export const BRANDS = [
     decal: 'assets/brands/tempest/kirin_decal.webp',
   },
   {
-    proposed: ['Apocalipse'],
-    id: 'desordem', image: 'assets/brands/desordem/symbol.webp', displayName: 'DESORDEM', segment: 'Widebody blindados', personality: 'Caos controlado',
-    colors: { primary: '#9B30FF', secondary: '#C9D0D8', dark: '#0A0C12' },
+    proposed: ['Apocalipse', 'Caçador'],
+    id: 'desordem', image: 'assets/brands/desordem/symbol.webp', displayName: 'DESORDEM', segment: 'Predadores blindados (Apocalipse e Caçador)', personality: 'Agressividade, perseguição e potência',
+    colors: { primary: '#A000FF', secondary: '#A8A8B2', dark: '#090909', graphite: '#35343B', energy: '#E000FF' },
     concept: 'Cabeça de lobo angular com olhos roxos (arte do autor)', decal: 'assets/brands/desordem/wolf_side.webp',
   },
   // ---- fabricantes do guia ainda sem modelos no catálogo (símbolos oficiais enviados pelo autor) ----

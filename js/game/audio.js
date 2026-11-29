@@ -44,7 +44,7 @@ export class AudioEngine {
   createEngineVoice(carDef, out = this.bus.engine) {
     const ctx = this.ctx;
     const snd = carDef.engine.sound;
-    const v = { cyl: carDef.engine.cyl, snd, turbo: !!carDef.engine.turbo };
+    const v = { cyl: carDef.engine.cyl, snd, turbo: !!carDef.engine.turbo, sc: !!carDef.engine.supercharger };
     v.out = ctx.createGain(); v.out.gain.value = 0; v.out.connect(out);
     v.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const dest = v.pan ? (v.pan.connect(v.out), v.pan) : v.out;
@@ -85,7 +85,8 @@ export class AudioEngine {
     v.out.gain.setTargetAtTime(vol, t, 0.04);
     v.nzf.frequency.setTargetAtTime(f * 3, t, 0.03);
     v.nzg.gain.setTargetAtTime(0.06 + 0.25 * load * (rpm / 8000), t, 0.05);
-    if (v.tb) { v.tb.frequency.setTargetAtTime(2200 + boost * 5200, t, 0.05); v.tbg.gain.setTargetAtTime(Math.max(0, boost) * 0.05 * (0.3 + load), t, 0.08); }
+    if (v.tb && v.sc) { v.tb.frequency.setTargetAtTime(700 + rpm * 0.75, t, 0.03); v.tbg.gain.setTargetAtTime(0.03 * (0.25 + load) * (0.4 + rpm / 9000) * (opts.gain ?? 1), t, 0.06); } // assobio do compressor (acompanha o giro)
+    else if (v.tb) { v.tb.frequency.setTargetAtTime(2200 + boost * 5200, t, 0.05); v.tbg.gain.setTargetAtTime(Math.max(0, boost) * 0.05 * (0.3 + load), t, 0.08); }
     if (v.pan && opts.pan !== undefined) v.pan.pan.setTargetAtTime(clamp(opts.pan, -1, 1), t, 0.05);
   }
 
@@ -100,6 +101,7 @@ export class AudioEngine {
     this.stopCar();
     const ctx = this.ctx;
     this.player = this.createEngineVoice(carDef);
+    this.carDef = carDef;
     // pneus
     const tn = this.noise(); const tf = ctx.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = 950; tf.Q.value = 4;
     const tf2 = ctx.createBiquadFilter(); tf2.type = 'peaking'; tf2.frequency.value = 1600; tf2.gain.value = 8;
@@ -143,7 +145,9 @@ export class AudioEngine {
     for (const ev of v.events) {
       if (ev.type === 'blowoff') this.burst(3200, 0.35 * ev.amount, 0.35, 'highpass');
       else if (ev.type === 'backfire') this.pop();
-      else if (ev.type === 'shift') this.click(0.12);
+      else if (ev.type === 'shift') { this.click(0.12); if (this.carDef?.engine.sound.shiftPop) this.pop(); } // estalo seco na troca (DESORDEM)
+      else if (ev.type === 'modeOn' && v.rt.mode?.flames) this.roar(v.rt.mode.flames); // rugido sintetizado do modo especial
+      else if (ev.type === 'nitroOn' && this.carDef?.brand === 'desordem') this.roar('nitro');
       else if (ev.type === 'wall') this.thump(clamp(ev.impulse / 12000, 0.1, 1));
     }
     // rival mais próximo com Doppler
@@ -163,6 +167,20 @@ export class AudioEngine {
     n.connect(f); f.connect(g); g.connect(this.bus.fx); n.start(t, Math.random()); n.stop(t + dur + 0.05);
   }
   pop() { this.burst(180 + Math.random() * 200, 0.6, 0.09, 'lowpass'); }
+  // rugido mecânico estilizado (sintetizado, não é gravação): serra grave modulada + ruído com filtro varrendo
+  roar(kind = 'abyss') {
+    if (!this.ready) return;
+    const P = { abyss: [46, 2.2, 700, 0.55], hunter: [68, 1.2, 1500, 0.5], nitro: [58, 0.9, 1100, 0.32] }[kind] || [55, 1.2, 1000, 0.4];
+    const [f0, dur, fc, amp] = P, ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.35, t + dur * 0.4); o.frequency.linearRampToValueAtTime(f0 * 0.8, t + dur);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = kind === 'abyss' ? 14 : 22; const lg = ctx.createGain(); lg.gain.value = f0 * 0.25; lfo.connect(lg); lg.connect(o.frequency);
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf; const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.setValueAtTime(fc * 0.4, t); nf.frequency.exponentialRampToValueAtTime(fc, t + dur * 0.5); nf.Q.value = 1.5;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(fc * 0.5, t); f.frequency.exponentialRampToValueAtTime(fc * 1.6, t + dur * 0.5); f.frequency.exponentialRampToValueAtTime(fc * 0.4, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    const sh = ctx.createWaveShaper(); sh.curve = distCurve(80);
+    o.connect(f); n.connect(nf); nf.connect(f); f.connect(sh); sh.connect(g); g.connect(this.bus.fx);
+    o.start(t); lfo.start(t); n.start(t, Math.random()); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05); n.stop(t + dur + 0.05);
+  }
   thump(a) { this.burst(120, 0.9 * a, 0.25, 'lowpass'); this.burst(2400, 0.25 * a, 0.18, 'bandpass'); }
   click(a) { this.burst(900, a, 0.04, 'bandpass'); }
 

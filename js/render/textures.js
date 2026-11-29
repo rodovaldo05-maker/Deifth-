@@ -166,6 +166,17 @@ export function headlightCanvases(kind) {
     brow(g, '#d8fbff', 12); brow(ge, '#ffffff', 14);
     g.fillStyle = 'rgba(255,165,30,0.85)'; g.beginPath(); g.moveTo(W - 120, 92); g.quadraticCurveTo(W - 60, 70, W - 40, 56); g.lineTo(W - 56, 104); g.closePath(); g.fill();
     lensShine(g, W, H);
+  } else if (kind === 'predatorEye') {
+    // CAÇADOR: olho estreito de predador — amêndoa afilada, íris violeta com pupila em fenda, sobrancelha de LED
+    const eye = (ctx) => { ctx.beginPath(); ctx.moveTo(8, 168); ctx.quadraticCurveTo(170, 46, W - 10, 40); ctx.quadraticCurveTo(W - 90, 168, 250, 206); ctx.quadraticCurveTo(120, 220, 8, 168); ctx.closePath(); };
+    eye(g); g.fillStyle = '#060309'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#2a2233'; g.stroke();
+    const glow = g.createRadialGradient(300, 128, 6, 300, 128, 120); glow.addColorStop(0, '#ffffff'); glow.addColorStop(0.18, '#f0c8ff'); glow.addColorStop(0.45, '#b03cff'); glow.addColorStop(1, 'rgba(60,0,90,0)');
+    g.save(); eye(g); g.clip(); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#12001c'; g.beginPath(); g.ellipse(300, 128, 9, 44, 0.25, 0, 7); g.fill(); g.restore();
+    const brow = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(20, 160); ctx.quadraticCurveTo(170, 58, W - 24, 48); ctx.stroke(); ctx.beginPath(); ctx.moveTo(60, 192); ctx.quadraticCurveTo(200, 214, W - 110, 150); ctx.stroke(); };
+    brow(g, '#e4a6ff', 10); brow(ge, '#ffffff', 12);
+    ge.save(); eye(ge); ge.clip(); const ge2 = ge.createRadialGradient(300, 128, 4, 300, 128, 110); ge2.addColorStop(0, '#fff'); ge2.addColorStop(0.5, '#aaa'); ge2.addColorStop(1, '#000'); ge.fillStyle = ge2; ge.fillRect(0, 0, W, H); ge.fillStyle = '#000'; ge.beginPath(); ge.ellipse(300, 128, 9, 44, 0.25, 0, 7); ge.fill(); ge.restore();
+    lensShine(g, W, H);
   } else if (kind === 'wolfEye') {
     // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
     const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
@@ -238,6 +249,13 @@ export function taillightCanvases(kind) {
     for (let i = 0; i < 4; i++) { const y = 18 + i * 34; const p = [[64, y], [W - 64, y + 6], [W - 64, y + 28], [64, y + 22]]; poly(g, p); g.fillStyle = '#d0121c'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
     g.fillStyle = '#f0a020'; rr(g, 64, 160, W - 128, 34, 4); g.fill();
     g.fillStyle = '#ececec'; rr(g, 64, 202, W - 128, 34, 4); g.fill();
+  } else if (kind === 'predatorTail') {
+    // CAÇADOR: lanternas predadoras — olho vermelho estreito e afilado com contorno em garra
+    const eye = (ctx) => { ctx.beginPath(); ctx.moveTo(6, 120); ctx.quadraticCurveTo(200, 30, W - 8, 66); ctx.lineTo(W - 40, 150); ctx.quadraticCurveTo(220, 210, 6, 120); ctx.closePath(); };
+    eye(g); g.fillStyle = '#140306'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#2b2430'; g.stroke();
+    const led = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'miter'; ctx.beginPath(); ctx.moveTo(24, 118); ctx.quadraticCurveTo(200, 46, W - 26, 76); ctx.lineTo(W - 52, 136); ctx.stroke(); ctx.beginPath(); ctx.moveTo(120, 140); ctx.lineTo(260, 150); ctx.lineTo(330, 118); ctx.stroke(); };
+    led(g, '#ff2a36', 18); led(ge, '#ffffff', 20);
+    g.fillStyle = '#ff5a64'; g.beginPath(); g.ellipse(360, 104, 34, 14, -0.2, 0, 7); g.fill(); ge.fillStyle = '#fff'; ge.beginPath(); ge.ellipse(360, 104, 34, 14, -0.2, 0, 7); ge.fill();
   } else if (kind === 'wolfTail') {
     // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
     poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();

@@ -51,7 +51,7 @@ export class Vehicle {
     this.wingAngle = rt.aero.wingBase ?? 0; this.wingTarget = this.wingAngle;
     this.damage = 0;
     this.time = 0;
-    this.modeFx = NO_FX;
+    this.modeFx = NO_FX; this.modeRamp = 0;
     this.mode = { state: 'unavailable', t: 0, heat: 0, reason: '', uses: 0, activeTime: 0 };
     this.modesEnabled = true;
     this.initMode();
@@ -72,7 +72,7 @@ export class Vehicle {
   cancelMode(reason = '') {
     const st = this.mode, m = this.rt.mode;
     if (st.state === 'active') { st.state = 'recovery'; st.t = m.recovery; this.events.push({ type: 'modeOff', reason }); }
-    this.modeFx = NO_FX;
+    this.modeFx = NO_FX; this.modeRamp = 0;
   }
 
   updateMode(dt) {
@@ -85,6 +85,7 @@ export class Vehicle {
       case 'ready':
         if (req && this.gear > 0) {
           if (st.heat > 1 - m.heat * 1.5) { st.reason = 'Temperatura alta'; break; }
+          if (m.nitroMin && this.nitro < m.nitroMin) { st.reason = 'Nitro insuficiente'; this.events.push({ type: 'modeDenied', reason: 'nitro' }); break; }
           st.state = 'active'; st.t = m.duration; st.uses++; st.reason = '';
           this.events.push({ type: 'modeOn', id: m.id });
         }
@@ -92,6 +93,7 @@ export class Vehicle {
       case 'active':
         st.t -= dt; st.activeTime += dt;
         st.heat += m.heat * dt;
+        if (m.nitroCost) { this.nitro = Math.max(0, this.nitro - m.nitroCost * dt); if (this.nitro <= 0) { st.state = 'recovery'; st.t = m.recovery; st.reason = 'Nitro esgotado'; this.events.push({ type: 'modeOff', reason: 'nitro' }); break; } }
         if (m.fx.straightOnly && (Math.abs(this.steerFiltered) > 0.3 || this.brk > 0.3)) { this.cancelMode('curva'); st.reason = 'Desligado: curva/frenagem'; break; }
         if (st.heat >= 1) { this.cancelMode('temperatura'); st.state = 'blocked'; st.reason = 'Bloqueado por temperatura'; break; }
         if (st.t <= 0 || this.gear <= 0) { st.state = 'recovery'; st.t = m.recovery; this.events.push({ type: 'modeOff' }); }
@@ -104,7 +106,9 @@ export class Vehicle {
         if (this.damage < DAMAGE_BLOCK && st.heat <= HEAT_RELEASE) { st.state = 'recovery'; st.t = Math.max(st.t, m.recovery * 0.5); st.reason = ''; }
         break;
     }
-    this.modeFx = st.state === 'active' ? m.fx : NO_FX;
+    if (st.state === 'active') this.modeRamp = m.rampIn ? Math.min(1, this.modeRamp + dt / m.rampIn) : 1;
+    else this.modeRamp = m.rampOut ? Math.max(0, this.modeRamp - dt / m.rampOut) : 0;
+    this.modeFx = this.modeRamp > 0 ? m.fx : NO_FX;
   }
 
   // 0..1 para o HUD: tempo restante (ativo) ou recarga (recuperação)
@@ -143,9 +147,11 @@ export class Vehicle {
   engineTorqueAt(rpm, throttle, boost) {
     const e = this.rt.engine;
     let base = interpTable(e.torque, rpm);
-    const fx = this.modeFx;
-    if (fx.tq) { const f = rpm / e.redline; base *= 1 + fx.tq * smoothstep(fx.lo - 0.05, fx.lo, f) * (1 - smoothstep(fx.hi, fx.hi + 0.05, f)); }
-    const turboMul = e.turbo ? 1 + boost * e.turbo.gain : 1;
+    const fx = this.modeFx, ramp = this.modeRamp;
+    if (fx.tq) { const f = rpm / e.redline; base *= 1 + fx.tq * ramp * smoothstep(fx.lo - 0.05, fx.lo, f) * (1 - smoothstep(fx.hi, fx.hi + 0.05, f)); }
+    let turboMul = e.turbo ? 1 + boost * e.turbo.gain : 1;
+    // limite do modo: torque final no máximo (1 + cap) × o torque nominal (pressão normal) nesta rotação
+    if (fx.cap) { const nom = interpTable(e.torque, rpm) * (e.turbo ? 1 + Math.min(boost, e.turbo.maxBoost) * e.turbo.gain : 1); const capT = nom * (1 + fx.cap * ramp); if (base * turboMul > capT) turboMul = capT / base; }
     const fric = e.friction * (0.25 + 0.75 * rpm / e.redline);
     return base * turboMul * throttle - fric * (1 - throttle);
   }
@@ -395,8 +401,8 @@ export class Vehicle {
     if (e.turbo) {
       const tb = e.turbo;
       const spool = smoothstep(tb.spoolStart, tb.spoolFull, eng.rpm);
-      const target = tb.maxBoost * this.thr * spool * (this.modeFx.boostMul || 1);
-      const rate = target > eng.boost ? tb.lagRate : tb.lagRate * 3;
+      const target = tb.maxBoost * this.thr * spool * (1 + ((this.modeFx.boostMul || 1) - 1) * this.modeRamp);
+      const rate = target > eng.boost ? tb.lagRate * (1 + ((this.modeFx.lagMul || 1) - 1) * this.modeRamp) : tb.lagRate * 3;
       if (this.thr < 0.15 && eng.boost > tb.maxBoost * 0.45 && this.prevThr >= 0.15) this.events.push({ type: 'blowoff', amount: eng.boost / tb.maxBoost });
       eng.boost += (target - eng.boost) * Math.min(1, rate * dt);
     }
@@ -731,7 +737,7 @@ export class Vehicle {
     }
     if (wallHit > 300) {
       this.events.push({ type: 'wall', impulse: wallHit, x: hitX, y: hitY, z: hitZ });
-      this.damage = Math.min(1, this.damage + wallHit / 3.0e5);
+      this.damage = Math.min(1, this.damage + wallHit / 3.0e5 * (this.rt.armor ?? 1));
     }
   }
 

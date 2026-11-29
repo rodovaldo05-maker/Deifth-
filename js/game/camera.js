@@ -33,6 +33,7 @@ export class ChaseCamera {
     // FOV horizontal de referência -> vertical pelo aspecto
     let target = interpTable(FOV_TABLE, kmh) + (s.fovOffset || 0);
     if (vehicle.nitroActive) target += 5;
+    if (vehicle.rt?.mode?.fov && vehicle.modeRamp > 0) target += vehicle.rt.mode.fov * vehicle.modeRamp; // FOV gradual do modo especial (DESORDEM)
     if (this.mode >= 2) target = Math.min(target, 70 + kmh * 0.04 + (s.fovOffset || 0));
     if (s.reduceMotion) target = lerp(65 + (s.fovOffset || 0), target, 0.35);
     this.fovH += (target - this.fovH) * Math.min(1, dt * 2.5);

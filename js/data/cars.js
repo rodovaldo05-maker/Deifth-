@@ -455,30 +455,34 @@ export const CARS = [
   },
   {
     id: 'desordem_apocalipse', brand: 'desordem',
-    name: 'Apocalipse', maker: 'Desordem', year: 2026, origin: 'Brasil (fictícia)', category: 'Widebody blindado',
-    project: 'Matilha de Aço', price: 1450000,
-    blurb: 'Widebody de capô longo coberto de placas rebitadas e espinhos, asa pescoço de cisne e V8 biturbo. Feito a partir da folha de referência do autor.',
+    name: 'Apocalipse', maker: 'Desordem', year: 2024, origin: 'Brasil (fictícia)', category: 'Widebody blindado', rarity: 'Lendária', generation: '1ª geração',
+    project: 'Abyss Juggernaut', price: 2800000,
+    blurb: 'Primeira geração da DESORDEM: widebody pesado de placas sobrepostas e rebites, Abyss Fang V8 MK I de 9.0 L com compressor. Torque brutal em baixa e estrutura feita para aguentar contato.',
+    electronics: { tcs: { slip: 0.085, gain: 8, recover: 9 } }, // controle de largada (eletrônica do carro)
+    armor: 0.6, // Symbiote Armor MK I / Impact Guard: dano acumula a 60 % (não anula impulsos)
     dims: { length: 4.78, width: 2.06, height: 1.22, wheelbase: 2.78, trackF: 1.7, trackR: 1.72, ohF: 0.98, clearance: 0.11 },
-    mass: 1720, weightFront: 0.52, cgHeight: 0.46,
-    wheelF: { R: 0.345, width: 0.285 }, wheelR: { R: 0.355, width: 0.335 }, tire: 'semislick',
+    mass: 1820, weightFront: 0.46, cgHeight: 0.47,
+    wheelF: { R: 0.345, width: 0.295 }, wheelR: { R: 0.36, width: 0.355 }, tire: 'semislick',
     engine: {
-      layout: 'V8 5.8 biturbo', cyl: 8, idle: 900, redline: 7600, limiter: 7900, inertia: 0.21, friction: 78,
-      torque: [[900, 430], [2000, 520], [3000, 590], [4000, 620], [5000, 615], [6000, 590], [7000, 540], [7900, 495]],
-      turbo: { maxBoost: 1.0, gain: 0.6, spoolStart: 2200, spoolFull: 3800, lagRate: 4 },
-      sound: { base: 0.86, grit: 0.85, sub: 0.55, filter: 1.05 },
+      layout: 'Abyss Fang V8 MK I 9.0 com compressor', cyl: 8, idle: 800, redline: 7700, limiter: 8000, inertia: 0.26, friction: 92,
+      // Brutal Torque: curva privilegia baixas rotações (pico de torque com compressor ≈ 1520 N·m)
+      torque: [[800, 700], [2000, 900], [3000, 975], [4000, 988], [5000, 950], [6000, 872], [7000, 752], [7700, 662], [8000, 610]],
+      turbo: { maxBoost: 0.9, gain: 0.6, spoolStart: 900, spoolFull: 3000, lagRate: 12 }, supercharger: true,
+      sound: { base: 0.74, grit: 0.95, sub: 0.75, filter: 0.9, shiftPop: true },
     },
-    gearbox: { ratios: [3.36, 2.28, 1.69, 1.32, 1.07, 0.88, 0.72], final: 3.6, reverse: 3.2, eff: 0.9, shiftTime: 0.1, type: 'DCT 7' },
-    drive: 'RWD', diff: { type: 'lsd', preload: 150, lock: 0.55 },
-    brakes: { maxTorque: 13000, bias: 0.6, handbrake: 2200, thermalMass: 24000, fadeTemp: 900, cooling: 1.4 },
+    gearbox: { ratios: [3.1, 2.2, 1.68, 1.35, 1.12, 0.95, 0.8], final: 3.45, reverse: 3.2, eff: 0.9, shiftTime: 0.09, type: 'Sequencial 7' },
+    drive: 'RWD', diff: { type: 'lsd', preload: 200, lock: 0.6 },
+    brakes: { maxTorque: 15500, bias: 0.6, handbrake: 2400, thermalMass: 28000, fadeTemp: 1000, cooling: 1.6 },
     susp: {
-      typeF: 'Duplo A', typeR: 'Multilink', freqF: 2.4, freqR: 2.6, zetaBump: 0.5, zetaReb: 0.8,
-      Lstatic: 0.2, bumpRoomF: 0.07, bumpRoomR: 0.075, arbF: 28000, arbR: 19000,
-      camberF: -1.8, camberR: -1.2, toeF: 0, toeR: 0.12, caster: 7, camberGainF: -14, camberGainR: -10,
+      // Heavy Grip: suspensão reforçada, mais curso até o batente, menos agilidade
+      typeF: 'Duplo A', typeR: 'Multilink', freqF: 2.5, freqR: 2.7, zetaBump: 0.55, zetaReb: 0.85,
+      Lstatic: 0.2, bumpRoomF: 0.085, bumpRoomR: 0.09, arbF: 32000, arbR: 21000,
+      camberF: -1.6, camberR: -1.0, toeF: 0, toeR: 0.14, caster: 7, camberGainF: -13, camberGainR: -10,
       rollCenterF: 0.06, rollCenterR: 0.1, motionRatioF: 0.7, motionRatioR: 0.75,
     },
-    steer: { maxAngle: 38, ackermann: 0.4, rate: 3.5, returnRate: 5.5, highSpeedFrac: 0.25, refSpeed: 55 },
-    aero: { Cd: 0.42, A: 2.1, ClAf: 0.22, ClAr: 0.55 },
-    nitro: { power: 110000, duration: 5 },
+    steer: { maxAngle: 36, ackermann: 0.42, rate: 3.3, returnRate: 5.2, highSpeedFrac: 0.24, refSpeed: 55 },
+    aero: { Cd: 0.44, A: 2.15, ClAf: 0.25, ClAr: 0.6 },
+    nitro: { power: 100000, duration: 8 }, // Endurance Boost: menos intenso, mais duradouro
     model: {
       // carroceria-base widebody; todo o resto vem dos componentes em js/render/kits/desordem.js
       style: 'desordem', kit: 'desordem', livery: 'desordem',
@@ -491,18 +495,73 @@ export const CARS = [
       cabin: { rwBase: 0.92, roofRear: 1.55, wsTop: 2.45, wsBase: 2.9, bPillar: -1, rearQuarterGlass: true, pillar: 'black' },
       shoulder: 0.05, tumble: 1.0, flare: 0.055, archGap: 0.04, boxy: 0.8,
       doors: [[1.75, 2.85]], hoodRear: 2.98, trunkFront: 0.85,
-      paint: '#0c0d11', finish: 'solid', accent: '#16171c',
+      paint: '#0b0b0e', finish: 'matte', accent: '#16171c',
       lights: {
         head: { kind: 'wolfEye', y: 0.66, x: 0.64, w: 0.44, h: 0.12, color: 0xb44dff },
         tail: { kind: 'wolfTail', y: 0.8, x: 0.6, w: 0.5, h: 0.12 },
         grille: { kind: 'wolfMaw', y: 0.37, w: 1.25, h: 0.15, mat: { metalness: 0.2, roughness: 0.6 } },
         lowerIntake: null,
       },
-      plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xa64dff, wordmarkHex: '#b45cff', headGlow: 0xc68bff,
+      plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xa64dff, wordmarkHex: '#b45cff', headGlow: 0xc68bff, flameColor: 0x9b30ff, modeFlames: true,
       mirrors: { z: 2.68, y: 0.94 },
       rim: { style: 'wolf', color: '#15161b', size: 0.76, glow: '#a64dff' }, caliper: '#9b30ff', disc: 0.74, carbonDisc: true,
-      exhaust: [{ x: -0.68, r: 0.046, y: 0.3, kind: 'round' }, { x: -0.57, r: 0.046, y: 0.3, kind: 'round' }, { x: 0.57, r: 0.046, y: 0.3, kind: 'round' }, { x: 0.68, r: 0.046, y: 0.3, kind: 'round' }],
+      exhaust: [{ x: -0.68, r: 0.05, y: 0.3, kind: 'round' }, { x: -0.56, r: 0.05, y: 0.3, kind: 'round' }, { x: 0.56, r: 0.05, y: 0.3, kind: 'round' }, { x: 0.68, r: 0.05, y: 0.3, kind: 'round' }],
       spoiler: 'kit', bumpers: 'body', sideSkirt: true, stripe: 'livery', led: '#a020ff',
+    },
+  },
+  {
+    id: 'desordem_cacador', brand: 'desordem',
+    name: 'Caçador', maker: 'Desordem', year: 2026, origin: 'Brasil (fictícia)', category: 'Hipercarro predador', rarity: 'Lendária', generation: '2ª geração',
+    project: 'Abyss Predator', price: 3500000,
+    blurb: 'Segunda geração da DESORDEM: monocoque de carbono e titânio, Abyss Fang V8 8.4 com compressor, aerofólio segmentado ativo (Predator Wings) e diferencial eletrônico Hunter Traction. Feito para perseguir e ultrapassar.',
+    electronics: { tcs: { slip: 0.085, gain: 9, recover: 10 } }, // Hunter Traction: largada e retomada de aderência após drift (sem anular o sobresterço)
+    armor: 0.8, // Symbiote Armor: dano acumula a 80 %
+    dims: { length: 4.72, width: 2.04, height: 1.16, wheelbase: 2.76, trackF: 1.69, trackR: 1.71, ohF: 0.98, clearance: 0.1 },
+    mass: 1580, weightFront: 0.49, cgHeight: 0.44,
+    wheelF: { R: 0.343, width: 0.295 }, wheelR: { R: 0.355, width: 0.355 }, tire: 'semislick', // 295/30 R20 e 355/25 R21
+    engine: {
+      layout: 'Abyss Fang V8 8.4 com compressor', cyl: 8, idle: 900, redline: 8200, limiter: 8500, inertia: 0.2, friction: 84,
+      torque: [[900, 560], [2000, 720], [3000, 830], [4000, 890], [5000, 896], [6000, 860], [7000, 800], [7500, 762], [8200, 690], [8500, 640]],
+      turbo: { maxBoost: 0.9, gain: 0.6, spoolStart: 900, spoolFull: 3200, lagRate: 13 }, supercharger: true,
+      sound: { base: 0.92, grit: 0.8, sub: 0.5, filter: 1.2, shiftPop: true },
+    },
+    gearbox: { ratios: [3.3, 2.4, 1.85, 1.5, 1.25, 1.06, 0.92, 0.8], final: 3.47, reverse: 3.2, eff: 0.91, shiftTime: 0.07, type: 'Sequencial 8' },
+    drive: 'RWD', diff: { type: 'lsd', preload: 140, lock: 0.55 },
+    brakes: { maxTorque: 15000, bias: 0.6, handbrake: 2300, thermalMass: 16000, fadeTemp: 900, cooling: 1.7 }, // carbono-cerâmica leve: menos massa térmica que o Apocalipse
+    susp: {
+      typeF: 'Duplo A adaptativa', typeR: 'Multilink adaptativa', freqF: 2.6, freqR: 2.8, zetaBump: 0.5, zetaReb: 0.8,
+      Lstatic: 0.19, bumpRoomF: 0.07, bumpRoomR: 0.075, arbF: 30000, arbR: 18000,
+      camberF: -2.0, camberR: -1.3, toeF: 0, toeR: 0.1, caster: 7.5, camberGainF: -15, camberGainR: -11,
+      rollCenterF: 0.06, rollCenterR: 0.1, motionRatioF: 0.7, motionRatioR: 0.75,
+    },
+    steer: { maxAngle: 45, ackermann: 0.3, rate: 3.8, returnRate: 5.8, highSpeedFrac: 0.26, refSpeed: 55 }, // esterço amplo para drift
+    // Predator Wings: aerofólio ativo (ângulo por velocidade, frenagem e reta); arrasto e apoio calculados pela física
+    aero: { Cd: 0.4, A: 2.08, ClAf: 0.26, ClAr: 0.5, groundEffect: 0.4,
+      active: true, wingBase: 4, wingHigh: 10, wingLow: 0, wingBrake: 40, wingRate: 70, activeSpeed: 45, wingClPerDeg: 0.028, wingCdPerDeg: 0.008, drs: true },
+    nitro: { power: 160000, duration: 4.5 }, // nitro agressivo: mais intenso e mais curto
+    model: {
+      style: 'desordem', kit: 'cacador', livery: 'cacador',
+      profile: [
+        [0.00, 0.80, 0.78, 0.30, 0.92, 0.80], [0.10, 0.90, 0.85, 0.24, 0.99, 0.84], [0.50, 0.93, 0.87, 0.20, 1.02, 0.78],
+        [0.95, 0.98, 0.87, 0.19, 1.02, 0.68], [1.55, 1.14, 0.865, 0.19, 1.01, 0.58], [2.10, 1.16, 0.86, 0.19, 1.00, 0.58],
+        [2.40, 1.10, 0.855, 0.19, 1.00, 0.62], [2.85, 0.90, 0.845, 0.19, 1.01, 0.80], [3.80, 0.80, 0.78, 0.20, 1.02, 0.84],
+        [4.40, 0.70, 0.66, 0.21, 0.99, 0.80], [4.64, 0.60, 0.56, 0.22, 0.92, 0.72], [4.72, 0.48, 0.45, 0.24, 0.84, 0.64],
+      ],
+      cabin: { rwBase: 0.95, roofRear: 1.55, wsTop: 2.4, wsBase: 2.85, bPillar: -1, rearQuarterGlass: true, pillar: 'black' },
+      shoulder: 0.05, tumble: 1.0, flare: 0.05, archGap: 0.04, boxy: 0.75,
+      doors: [[1.7, 2.8]], hoodRear: 2.92, trunkFront: 0.9,
+      paint: '#090909', finish: 'matte', accent: '#35343b',
+      lights: {
+        head: { kind: 'predatorEye', y: 0.6, x: 0.62, w: 0.46, h: 0.1, color: 0xc04dff },
+        tail: { kind: 'predatorTail', y: 0.78, x: 0.6, w: 0.5, h: 0.1 },
+        grille: { kind: 'wolfMaw', y: 0.35, w: 1.2, h: 0.16, mat: { metalness: 0.2, roughness: 0.6 } },
+        lowerIntake: null,
+      },
+      plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xa000ff, wordmarkHex: '#d66bff', headGlow: 0xd08bff, flameColor: 0xb04dff, modeFlames: true,
+      mirrors: { z: 2.62, y: 0.9 },
+      rim: { style: 'claw', color: '#111216', size: 0.78, glow: '#e000ff', clawGlow: '#e000ff' }, caliper: '#a000ff', disc: 0.76, carbonDisc: true,
+      exhaust: [{ x: -0.66, r: 0.055, y: 0.31, kind: 'round' }, { x: -0.53, r: 0.055, y: 0.31, kind: 'round' }, { x: 0.53, r: 0.055, y: 0.31, kind: 'round' }, { x: 0.66, r: 0.055, y: 0.31, kind: 'round' }],
+      spoiler: 'kit', bumpers: 'body', sideSkirt: true, stripe: 'livery', led: '#a000ff',
     },
   },
 ];

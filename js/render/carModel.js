@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { DecalGeometry } from '../vendor/three/addons/geometries/DecalGeometry.js';
 import * as TX from './textures.js';
 import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
-import { buildDesordemKit, drawDesordemLivery } from './kits/desordem.js';
+import { buildDesordemKit, buildCacadorKit, drawDesordemLivery, drawCacadorLivery } from './kits/desordem.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
-const KITS = { desordem: buildDesordemKit };
+const KITS = { desordem: buildDesordemKit, cacador: buildCacadorKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -244,6 +244,7 @@ function drawBrandLivery(g, car, paint, U, V) {
   const m = car.model, L = car.dims.length, W = g.canvas.width;
   const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
   if (m.livery === 'desordem') return drawDesordemLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'cacador') return drawCacadorLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   for (const side of [1, -1]) {
     if (m.livery === 'atlas') {
       // ATLAS: duas lâminas trapezoidais azul-petróleo (pernas do A) + filete grafite na soleira
@@ -477,6 +478,20 @@ function buildBody(car) {
 }
 
 // ---------- rodas ----------
+// raio em garra: ângulo do eixo do raio cresce com o raio (curva de foice); largura afina para fora
+const CLAW = { twist: 1.05, r1: 0.3, r2: 0.93 };
+function clawAxis(i, n, rho, r) { const t = (rho / r - CLAW.r1) / (CLAW.r2 - CLAW.r1); return i * Math.PI * 2 / n + CLAW.twist * Math.pow(Math.max(0, t), 1.4); }
+function clawHalf(rho, r) { return (0.11 * r * (1 - 0.55 * (rho / r - CLAW.r1) / (CLAW.r2 - CLAW.r1))) / rho; }
+function clawWindow(i, n, r) {
+  const out = [], N = 14, r1 = CLAW.r1 * r, r2 = CLAW.r2 * r;
+  for (let q = 0; q <= N; q++) { const rho = r1 + (r2 - r1) * q / N, a = clawAxis(i, n, rho, r) + clawHalf(rho, r); out.push([Math.cos(a) * rho, Math.sin(a) * rho]); }
+  const aE0 = clawAxis(i, n, r2, r) + clawHalf(r2, r), aE1 = clawAxis(i + 1, n, r2, r) - clawHalf(r2, r);
+  for (let q = 1; q < 8; q++) { const a = aE0 + (aE1 - aE0) * q / 8; out.push([Math.cos(a) * r2, Math.sin(a) * r2]); }
+  for (let q = N; q >= 0; q--) { const rho = r1 + (r2 - r1) * q / N, a = clawAxis(i + 1, n, rho, r) - clawHalf(rho, r); out.push([Math.cos(a) * rho, Math.sin(a) * rho]); }
+  const aI0 = clawAxis(i + 1, n, r1, r) - clawHalf(r1, r), aI1 = clawAxis(i, n, r1, r) + clawHalf(r1, r);
+  for (let q = 1; q < 6; q++) { const a = aI0 + (aI1 - aI0) * q / 6; out.push([Math.cos(a) * r1, Math.sin(a) * r1]); }
+  return out;
+}
 function rimShape(style, r) {
   const s = new THREE.Shape();
   s.absarc(0, 0, r, 0, Math.PI * 2, false);
@@ -512,7 +527,13 @@ function rimShape(style, r) {
       const h = sector(a0, a1, r * (i % 2 ? 0.55 : 0.34), r * 0.92, r * (i % 2 ? 0.06 : 0.16)); if (h) holes.push(h);
     }
   } else if (style === 'twelve') addSectors(12, r * 0.3, r * 0.93, r * 0.055); // leve, raios finos (KAZE)
-  else if (style === 'wolf') {
+  else if (style === 'claw') {
+    // CAÇADOR: 7 raios curvos em forma de garra (janelas entre raios que giram com o raio)
+    for (let i = 0; i < 7; i++) {
+      const pts = clawWindow(i, 7, r);
+      const h = new THREE.Path(); pts.forEach(([x, y], q) => (q ? h.lineTo(x, y) : h.moveTo(x, y))); h.closePath(); holes.push(h);
+    }
+  } else if (style === 'wolf') {
     // DESORDEM: 10 raios duplos (janela grande + fenda estreita entre os pares)
     const st = Math.PI * 2 / 10;
     for (let i = 0; i < 10; i++) {
@@ -554,6 +575,18 @@ function buildWheel(car, front, paint, S) {
     // anel de LED no aro (referência TEMPEST)
     const ring = new THREE.Mesh(new THREE.TorusGeometry(rimR * 0.955, 0.009, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(m.rim.glow).multiplyScalar(2.4) }));
     ring.rotation.y = Math.PI / 2; ring.position.x = w * 0.43 + 0.004; group.add(ring);
+  }
+  if (m.rim.clawGlow) {
+    // pontas de garra iluminadas sobre cada raio (CAÇADOR)
+    const rr = rimR * 0.97, clawMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(m.rim.clawGlow).multiplyScalar(1.8) });
+    for (let i = 0; i < 7; i++) {
+      const sh = new THREE.Shape(), pts = [];
+      for (let q = 0; q <= 8; q++) { const rho = rr * (0.62 + 0.3 * q / 8); pts.push([rho, clawAxis(i, 7, rho, rr), clawHalf(rho, rr) * 0.45]); }
+      pts.forEach(([rho, a, hw], q) => { const x = Math.cos(a + hw) * rho, y = Math.sin(a + hw) * rho; q ? sh.lineTo(x, y) : sh.moveTo(x, y); });
+      for (let q = pts.length - 1; q >= 0; q--) { const [rho, a, hw] = pts[q]; sh.lineTo(Math.cos(a - hw) * rho, Math.sin(a - hw) * rho); }
+      const cg = new THREE.ExtrudeGeometry(sh, { depth: 0.004, bevelEnabled: false, curveSegments: 4 }); cg.rotateY(Math.PI / 2);
+      const cm = new THREE.Mesh(cg, clawMat); cm.position.x = w * 0.43 - (m.rim.style === 'six' || m.rim.style === 'slot' ? 0.05 : 0.025) - 0.02 + 0.03; group.add(cm);
+    }
   }
   // face com raios extrudados
   const dish = m.rim.style === 'six' || m.rim.style === 'slot' ? 0.05 : 0.025;
@@ -949,7 +982,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     const h = new THREE.Sprite(glowMatHead); h.position.set(side * lights.head.x, lights.head.y, L + 0.02); h.scale.set(0.7, 0.45, 1); model.add(h); glows.head.push(h);
     const t = new THREE.Sprite(glowMatTail); t.position.set(lights.tail.kind === 'bar' ? side * 0.5 : side * lights.tail.x, lights.tail.y, -0.03); t.scale.set(0.45, 0.3, 1); model.add(t); glows.tail.push(t);
   }
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0x7fb6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flameMat = new THREE.MeshBasicMaterial({ color: m.flameColor ?? 0x7fb6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const flames = [];
   for (const ex of m.exhaust) {
     const f = new THREE.Mesh(new THREE.ConeGeometry(ex.r * 0.9, 0.5, 12, 1, true), flameMat);
@@ -1012,7 +1045,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
         for (const mt of tailMats) mt.emissiveIntensity = braking ? 4.5 : 1.3;
         glowMatTail.opacity = braking ? 0.95 : 0.35;
         for (const g of glows.tail) g.scale.set(braking ? 0.75 : 0.45, braking ? 0.45 : 0.3, 1);
-        const n = v.nitroActive ? 1 : 0;
+        const n = v.nitroActive ? 1 : m.modeFlames && v.modeRamp > 0 ? 0.6 * v.modeRamp : 0;
         flameMat.opacity += ((n ? 0.85 : 0) - flameMat.opacity) * Math.min(1, dt * 12);
         for (const f of flames) { const s = 0.7 + Math.random() * 0.6; f.scale.set(1, s * (0.6 + n), 1); f.position.z = -0.22 * s; }
         if (interior.userData.wheel) interior.userData.wheel.rotation.z = -(v.steerAngle || 0) * 8;

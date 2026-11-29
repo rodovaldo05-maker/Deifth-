@@ -555,3 +555,4 @@ body.hud-min .hud-mode { display: none; }
 .dna .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .dna-measure { margin-top: 8px; }
 .brand-card .bc-tech { display: block; font-size: 11px; color: var(--bc); margin-top: 2px; }
+.badge.legend { background: linear-gradient(90deg, #5b00a8, #a000ff); color: #fff; border-color: #c060ff; }

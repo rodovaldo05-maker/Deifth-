@@ -333,6 +333,7 @@ export function buildRuntime(car, cfg) {
     nitro: { power: car.nitro.power * nL.pow * (1 + (eL.torque - 1) * 0.5), duration: car.nitro.duration * nL.dur },
     speedLimit: car.speedLimit || 0,
     tcs: car.electronics?.tcs || null,
+    armor: car.armor ?? 1, // blindagem: fator de acúmulo de dano (1 = normal)
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },
   };
   // modo de desempenho da fabricante (só se o equipamento instalado suportar)

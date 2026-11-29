@@ -158,14 +158,15 @@ export const BRAND_DNA = {
     strengths: ['Curvas fechadas', 'Leveza'], weakness: 'Menor resistência estrutural e potência absoluta.',
   },
   desordem: {
-    tech: 'Feral Core', mode: 'wolf_fury', division: 'Desordem Pack Works',
-    philosophy: 'Caos controlado: widebody blindado, biturbo bruto e presença de predador.',
-    visual: 'Lobo angular; preto, aço rebitado e roxo neon; espinhos, placas e asa alta.',
-    engines: 'V8 biturbo', passive: 'Blindagem rebitada: placas de aço com custo de massa.',
-    adaptive: 'Gestão de sobrepressão dos dois turbos conforme a temperatura.',
-    nitro: { color: '#a64dff', style: 'Rasgos roxos de energia, impulso forte e curto' },
-    audio: 'V8 biturbo rouco com estalos e alívio dos turbos.',
-    strengths: ['Potência', 'Tração com pneus largos', 'Presença'], weakness: 'Massa da blindagem, calor e consumo elevados.',
+    tech: 'Abyss Predator', mode: 'hunter_instinct', division: 'Desordem Abyss Engineering',
+    philosophy: 'Agressividade, perseguição e potência: o Apocalipse nasceu para destruir limites; o Caçador evoluiu para perseguir e ultrapassar.',
+    visual: 'Lobo negro predador; preto abissal, roxo apocalipse, grafite e titânio; placas segmentadas, espinhos e emissivos violetas localizados.',
+    engines: 'Abyss Fang V8 com compressor (8.4 L e 9.0 L)', passive: 'Symbiote Armor: painéis de carbono e titânio reforçados — mais resistência com custo de massa.',
+    adaptive: 'Hunter Traction / Brutal Torque conforme o modelo; refrigeração reforçada.',
+    nitro: { color: '#a000ff', style: 'Rosnado crescente e chamas violetas estilizadas' },
+    audio: 'V8 grave com assobio do compressor, estalos nas trocas e estrondos na desaceleração (sintetizado).',
+    strengths: ['Arrancada explosiva', 'Velocidade final', 'Carroceria reforçada', 'Nitro agressivo'],
+    weakness: 'Consumo e calor elevados, desgaste de pneus, piso molhado difícil, manutenção cara e tendência ao sobresterço.',
   },
   tempest: {
     tech: 'Thunder Core', mode: 'thunder_overdrive', division: 'Tempest Thunder Works',
@@ -212,7 +213,12 @@ export const TECHNOLOGIES = {
   electric_surge: { brand: 'elytron', name: 'Electric Surge', icon: 'nitro', desc: 'Potência elétrica temporária limitada pela bateria.', duration: 5, recovery: 25, heat: 0.12, requires: req.electric, fx: { tq: 0.1, lo: 0, hi: 1.05 } },
   terrain_lock: { brand: 'terravox', name: 'Terrain Lock', icon: 'diff', desc: 'Otimiza a tração em piso solto.', duration: 8, recovery: 25, heat: 0.04, requires: req.none, fx: { lockAdd: 0.35, preAdd: 100 } },
   agility_rush: { brand: 'luminor', name: 'Agility Rush', icon: 'suspension', desc: 'Resposta rápida em curvas fechadas.', duration: 5, recovery: 15, heat: 0.06, requires: req.none, fx: { tq: 0.05, lo: 0.4, hi: 1.0 } },
-  wolf_fury: { brand: 'desordem', name: 'Wolf Fury', icon: 'turbo', desc: 'Sobrepressão dos dois turbos (+20 % de pressão) por poucos segundos, com custo térmico alto.', duration: 5, recovery: 25, heat: 0.16, requires: req.turbo, fx: { boostMul: 1.2 } },
+  // DESORDEM (ficha exclusiva do autor): exigem reserva de nitro e temperatura segura, consomem nitro,
+  // entram de forma progressiva e têm o torque final limitado (cap) — não somam multiplicadores sem limite.
+  fury_abyss: { brand: 'desordem', name: 'Fúria Abissal', icon: 'nitro', desc: 'Até +15 % de potência com entrada progressiva e sustentada; consome nitro e acumula calor.', duration: 12, recovery: 45, heat: 0.07, requires: req.turbo,
+    fx: { tq: 0.15, lo: 0, hi: 1.05, cap: 0.15 }, rampIn: 2.5, rampOut: 1.0, nitroMin: 0.3, nitroCost: 0.03, fov: 4, flames: 'abyss' },
+  hunter_instinct: { brand: 'desordem', name: 'Instinto do Caçador', icon: 'turbo', desc: 'Compressor até +15 % de pressão e mapa agressivo: até +20 % de potência, resposta 25 % mais rápida; consome nitro e gera calor.', duration: 8, recovery: 35, heat: 0.1, requires: req.turbo,
+    fx: { tq: 0.14, lo: 0, hi: 1.05, boostMul: 1.15, lagMul: 1.25, cap: 0.2 }, rampIn: 0.8, rampOut: 0.6, nitroMin: 0.35, nitroCost: 0.06, fov: 6, flames: 'hunter' },
   thunder_overdrive: {
     brand: 'tempest', name: 'Thunder Overdrive', icon: 'nitro', desc: 'Potência temporária com limite térmico; o mapa muda conforme o modelo.', duration: 6, recovery: 30, heat: 0.14, requires: req.none, fx: { tq: 0.08, lo: 0.5, hi: 1.05 },
     variants: {
@@ -231,7 +237,8 @@ export const VEHICLE_DNA = {
   kaze_sora: { engineId: 'kaze_i4_20t', chassisId: 'kaze_fr', equipment: ['turbo', 'autoblocante', 'geometria_drift'], mode: 'drift_master' },
   corvara_taurion: { engineId: 'corvara_v10_52', chassisId: 'corvara_mid', equipment: ['efeito_solo', 'flaps'], mode: 'aero_attack' },
   aurex_tempesta: { engineId: 'aurex_w16_80', chassisId: 'aurex_hyper', equipment: ['quadriturbo', 'asa_ativa'], mode: 'hyper_speed' },
-  desordem_apocalipse: { engineId: 'desordem_v8_58tt', chassisId: 'desordem_widebody', equipment: ['biturbo', 'blindagem_rebitada', 'asa_pescoco_de_cisne', 'autoblocante'], mode: 'wolf_fury', armor: 'rebitada' },
+  desordem_apocalipse: { engineId: 'abyss_fang_v8_mk1_90sc', chassisId: 'abyss_juggernaut', equipment: ['symbiote_armor_mk_i', 'brutal_torque', 'impact_guard', 'heavy_grip', 'abyss_wings', 'endurance_boost', 'autoblocante_mecanico', 'freios_carbono_ceramica'], mode: 'fury_abyss', armor: 'Symbiote Armor MK I (dano acumula a 60 %)' },
+  desordem_cacador: { engineId: 'abyss_fang_v8_84sc', chassisId: 'abyss_predator_carbono_titanio', equipment: ['symbiote_armor', 'predator_wings', 'hunter_traction', 'apocalypse_overdrive', 'autoblocante_eletronico', 'aero_ativa', 'freios_carbono_ceramica'], mode: 'hunter_instinct', armor: 'Symbiote Armor (dano acumula a 80 %)' },
   tempest_trovoada: { engineId: 'tempest_v12_65', chassisId: 'tempest_coupe', equipment: ['storm_armor_leve', 'suspensao_competicao'], mode: 'thunder_overdrive', variant: 'speed', armor: 'leve' },
   tempest_estrondo: { engineId: 'tempest_v12_68tt', chassisId: 'tempest_sedan', equipment: ['storm_armor_reforcada', 'suspensao_adaptativa', 'biturbo'], mode: 'thunder_overdrive', variant: 'sustained', armor: 'reforçada' },
   tempest_exorcista: { engineId: 'tempest_v8_62sc', chassisId: 'tempest_muscle', equipment: ['storm_armor_extrema', 'suspensao_reforcada', 'compressor'], mode: 'thunder_overdrive', variant: 'launch', armor: 'extrema' },
@@ -244,7 +251,8 @@ export function resolveMode(car, rt) {
   const T = id && TECHNOLOGIES[id];
   if (!T) return { id: null, name: '—', unavailable: 'Sem tecnologia cadastrada' };
   const V = (vd?.variant && T.variants?.[vd.variant]) || null;
-  const base = { id, name: T.name, brand: T.brand, icon: T.icon, desc: T.desc, variant: V?.label || null, duration: V?.duration ?? T.duration, recovery: V?.recovery ?? T.recovery, heat: V?.heat ?? T.heat, fx: { ...(V?.fx || T.fx) } };
+  const base = { id, name: T.name, brand: T.brand, icon: T.icon, desc: T.desc, variant: V?.label || null, duration: V?.duration ?? T.duration, recovery: V?.recovery ?? T.recovery, heat: V?.heat ?? T.heat, fx: { ...(V?.fx || T.fx) },
+    rampIn: T.rampIn || 0, rampOut: T.rampOut || 0, nitroMin: T.nitroMin || 0, nitroCost: T.nitroCost || 0, fov: T.fov || 0, flames: T.flames || null };
   const why = T.requires(rt);
   if (why) base.unavailable = why;
   return base;

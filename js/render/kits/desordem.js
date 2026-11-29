@@ -12,27 +12,28 @@ const PURPLE = new THREE.Color('#a64dff');
 const VIOLET = '#9b30ff', LILAC = '#c77dff';
 
 // ---------------------------------------------------------------- materiais do kit
-let M = null;
-function mats() {
-  if (M) return M;
-  const steelTex = (() => {
+// cada carro montado tem seus próprios materiais (os LEDs de um carro não piscam nos outros)
+let M = null, STEEL_TEX = null;
+function mats() { return M; }
+function makeMats(ledHex = '#a64dff') {
+  const LED = new THREE.Color(ledHex);
+  const steelTex = STEEL_TEX || (STEEL_TEX = (() => {
     const c = TX.canvas(256, 256), g = c.getContext('2d');
     g.fillStyle = '#7b818a'; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 900; i++) { const v = 100 + Math.random() * 70 | 0; g.strokeStyle = `rgba(${v},${v + 4},${v + 10},0.25)`; g.lineWidth = Math.random() * 1.2; const x = Math.random() * 256, y = Math.random() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 6 + Math.random() * 30, y + (Math.random() - 0.5) * 3); g.stroke(); }
     for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(20,20,26,0.25)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 10, 1); }
     const t = TX.tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t;
-  })();
-  M = {
+  })());
+  return {
     steel: new THREE.MeshStandardMaterial({ map: steelTex, color: 0xc4cad3, metalness: 0.55, roughness: 0.48 }),
     rivet: new THREE.MeshStandardMaterial({ color: 0xd2d7de, metalness: 1, roughness: 0.25 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0f1015, metalness: 0.7, roughness: 0.32 }),
     graphite: new THREE.MeshStandardMaterial({ color: 0x24262d, metalness: 0.6, roughness: 0.45 }),
     hole: new THREE.MeshStandardMaterial({ color: 0x040406, metalness: 0.2, roughness: 0.9 }),
-    led: new THREE.MeshBasicMaterial({ color: PURPLE.clone().multiplyScalar(2.2) }),
-    ledSoft: new THREE.MeshBasicMaterial({ color: PURPLE.clone().multiplyScalar(1.1) }),
-    spikeLit: new THREE.MeshStandardMaterial({ color: 0x2a1240, emissive: PURPLE, emissiveIntensity: 1.6, metalness: 0.5, roughness: 0.4 }),
+    led: new THREE.MeshBasicMaterial({ color: LED.clone().multiplyScalar(2.2) }),
+    ledSoft: new THREE.MeshBasicMaterial({ color: LED.clone().multiplyScalar(1.1) }),
+    spikeLit: new THREE.MeshStandardMaterial({ color: 0x2a1240, emissive: LED, emissiveIntensity: 1.6, metalness: 0.5, roughness: 0.4 }),
   };
-  return M;
 }
 
 // ---------------------------------------------------------------- utilidades geométricas
@@ -74,17 +75,18 @@ const tubeAlong = (pts, r, mat) => new THREE.Mesh(new THREE.TubeGeometry(new THR
 
 // ======================================================================= COMPONENTES
 // 1) para-lamas blindados: arcos facetados de aço com rebites e LED roxo na borda interna
-function fenderArmor(K) {
+function fenderArmor(K, o = {}) {
   const { body, m } = K, Mt = mats();
+  const RO = o.ro ?? 0.11, TEETH = o.teeth ?? 0.025, NN = o.n ?? 9;
   const grp = new THREE.Group();
   for (const s of [1, -1]) {
     const sg = sideGroup(s);
     for (const a of body.arches) {
-      const ri = a.r + 0.012, ro = a.r + 0.11, N = 9, t0 = 0.16, t1 = Math.PI - 0.16;
+      const ri = a.r + 0.012, ro = a.r + RO, N = NN, t0 = 0.16, t1 = Math.PI - 0.16;
       const outer = [], inner = [];
       for (let q = 0; q <= N; q++) {
         const t = t0 + (t1 - t0) * q / N;
-        const rr = ro + (q % 2 ? 0.025 : 0); // borda externa denteada
+        const rr = ro + (q % 2 ? TEETH : 0); // borda externa denteada
         outer.push([Math.cos(t) * rr, Math.sin(t) * rr]);
         inner.push([Math.cos(t) * ri, Math.sin(t) * ri]);
       }
@@ -104,10 +106,10 @@ function fenderArmor(K) {
 }
 
 // 2) placas rebitadas da lateral (cantos dianteiros/traseiros e parte baixa das portas)
-function armorPanels(K) {
+function armorPanels(K, o = {}) {
   const { body, flareAt } = K, Mt = mats();
   const grp = new THREE.Group();
-  const plates = [
+  const plates = o.plates || [
     [[1.9, 0.26], [2.86, 0.26], [2.94, 0.43], [1.98, 0.46]],            // parte baixa da porta
     [[4.2, 0.3], [4.6, 0.33], [4.55, 0.58], [4.27, 0.63]],              // canto dianteiro (à frente da roda)
     [[0.1, 0.33], [0.52, 0.31], [0.55, 0.62], [0.16, 0.66]],            // canto traseiro (atrás da roda)
@@ -128,11 +130,11 @@ function armorPanels(K) {
 }
 
 // 3) espinhos ("juba" do lobo) ao longo das cristas dos para-lamas, com lâmina interna roxa
-function spikes(K) {
+function spikes(K, o = {}) {
   const { body } = K, Mt = mats();
   const blade = (h) => plateGeo([[0, 0], [0.15, 0], [-0.07, h]], 0.016, 0.003);
   const grp = new THREE.Group();
-  const rows = [
+  const rows = o.rows || [
     { z0: 3.05, z1: 4.4, n: 10, h0: 0.13, h1: 0.07 },   // crista dos para-lamas dianteiros (maiores perto do para-brisa)
     { z0: 0.22, z1: 1.08, n: 7, h0: 0.06, h1: 0.11 },    // para-lamas traseiros
   ];
@@ -152,9 +154,10 @@ function spikes(K) {
 }
 
 // 4) capô: elevação central com fendas iluminadas + extratores laterais
-function hood(K) {
+function hood(K, o = {}) {
   const { body, bodyMat } = K, Mt = mats();
   const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, 1, 0);
+  if (o.creases) return hoodCreases(K, grp);
   const z0 = 3.05, z1 = 4.3, len = z1 - z0;
   const y0 = body.topY(z0, 0), y1 = body.topY(z1, 0);
   const sec = new THREE.Shape(); sec.moveTo(-0.36, -0.02); sec.lineTo(0.36, -0.02); sec.lineTo(0.2, 0.075); sec.lineTo(-0.2, 0.075); sec.closePath();
@@ -185,8 +188,9 @@ function hood(K) {
 }
 
 // 5) frente: placa em V com o lobo, splitter com presas, aletas de LED verticais e canards
-function frontFascia(K) {
+function frontFascia(K, o = {}) {
   const { body, L, hit, addDecal } = K, Mt = mats();
+  const NF = o.fangs ?? 5, FL = o.fangLen ?? 0.09, FR = o.fangR ?? 0.026;
   const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, 0, 1);
   const frontZ = (x, y) => { const h = hit(new THREE.Vector3(x, y, L + 2), new THREE.Vector3(0, 0, -1)); return h ? h.point.z : L - 0.1; };
   // placa em V (nariz) atrás do emblema
@@ -206,8 +210,8 @@ function frontFascia(K) {
   // splitter com presas
   const Wf = body.prof(L - 0.1).W;
   const sp = new THREE.Mesh(new THREE.BoxGeometry(Wf * 1.92, 0.02, 0.26), Mt.black); sp.position.set(0, 0.135, L - 0.05); sp.castShadow = true; grp.add(sp);
-  const fang = new THREE.ConeGeometry(0.026, 0.09, 3); fang.rotateX(Math.PI / 2 + 0.6);
-  for (let q = -5; q <= 5; q++) { const f = new THREE.Mesh(fang, q % 2 ? Mt.steel : Mt.black); f.position.set(q * Wf * 0.17, 0.115, L + 0.1); grp.add(f); }
+  const fang = new THREE.ConeGeometry(FR, FL, 3); fang.rotateX(Math.PI / 2 + 0.6);
+  for (let q = -NF; q <= NF; q++) { const f = new THREE.Mesh(fang, q % 2 ? Mt.steel : Mt.black); f.position.set(q * Wf * 0.85 / NF, 0.115, L + 0.1); grp.add(f); }
   const lip = new THREE.Mesh(new THREE.BoxGeometry(Wf * 1.8, 0.006, 0.01), Mt.led); lip.position.set(0, 0.147, L + 0.075); grp.add(lip);
   // aletas verticais de LED na entrada inferior
   for (const x of [-0.6, -0.42, -0.2, 0.2, 0.42, 0.6]) {
@@ -235,8 +239,9 @@ function frontFascia(K) {
 }
 
 // 6) lateral: saias angulares, guelras atrás da roda dianteira e tomada de ar à frente da traseira
-function sides(K) {
+function sides(K, o = {}) {
   const { body, flareAt } = K, Mt = mats();
+  const NB = o.blades ?? 4, NS = o.slats ?? 3;
   const grp = new THREE.Group();
   for (const s of [1, -1]) {
     const sg = sideGroup(s);
@@ -250,17 +255,19 @@ function sides(K) {
     const gx = body.sideX(zg, 0.52) + flareAt(zg);
     const back = new THREE.Mesh(plateGeo([[zg - 0.16, 0.36], [zg + 0.1, 0.34], [zg + 0.14, 0.7], [zg - 0.1, 0.68]], 0.006, 0), Mt.hole); back.position.x = gx; sg.add(back);
     const glow = new THREE.Mesh(plateGeo([[zg - 0.12, 0.4], [zg + 0.08, 0.38], [zg + 0.1, 0.64], [zg - 0.08, 0.63]], 0.002, 0), Mt.ledSoft); glow.position.x = gx + 0.007; sg.add(glow);
-    for (let q = 0; q < 4; q++) {
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.05), Mt.black);
-      bl.position.set(gx + 0.022, 0.52, zg - 0.1 + q * 0.07); bl.rotation.z = 0; bl.rotation.x = 0.18; bl.rotation.y = 0.5; sg.add(bl);
+    for (let q = 0; q < NB; q++) {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.05), q % 2 && o.litBlades ? Mt.spikeLit : Mt.black);
+      bl.position.set(gx + 0.022, 0.52, zg - 0.1 + q * 0.28 / NB); bl.rotation.z = 0; bl.rotation.x = 0.18; bl.rotation.y = 0.5; sg.add(bl);
     }
-    // tomada de ar à frente da roda traseira (colmeia escura com contorno roxo)
-    const zi = K.zR + K.RR + 0.28;
-    const ip = [[zi - 0.12, 0.34], [zi + 0.22, 0.32], [zi + 0.3, 0.6], [zi + 0.02, 0.64]];
-    let ix = 0; for (const [z, y] of ip) ix = Math.max(ix, body.sideX(z, y) + flareAt(z));
-    const intake = new THREE.Mesh(plateGeo(ip, 0.008, 0), Mt.hole); intake.position.x = ix; sg.add(intake);
-    sg.add(tubeAlong([...ip, ip[0]].map(([z, y]) => [ix + 0.012, y, z]), 0.006, Mt.led));
-    for (let q = 0; q < 3; q++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.26, 0.012), Mt.graphite); f.position.set(ix + 0.012, 0.48, zi + q * 0.09); f.rotation.x = -0.25; sg.add(f); }
+    if (o.intake !== false) {
+      // tomada de ar à frente da roda traseira (colmeia escura com contorno roxo)
+      const zi = K.zR + K.RR + 0.28;
+      const ip = [[zi - 0.12, 0.34], [zi + 0.22, 0.32], [zi + 0.3, 0.6], [zi + 0.02, 0.64]];
+      let ix = 0; for (const [z, y] of ip) ix = Math.max(ix, body.sideX(z, y) + flareAt(z));
+      const intake = new THREE.Mesh(plateGeo(ip, 0.008, 0), Mt.hole); intake.position.x = ix; sg.add(intake);
+      sg.add(tubeAlong([...ip, ip[0]].map(([z, y]) => [ix + 0.012, y, z]), 0.006, Mt.led));
+      for (let q = 0; q < NS; q++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.26, 0.012), q % 2 && o.litBlades ? Mt.led : Mt.graphite); f.position.set(ix + 0.012, 0.48, zi - 0.06 + q * 0.3 / NS); f.rotation.x = -0.25; sg.add(f); }
+    }
     grp.add(sg);
   }
   return grp;
@@ -309,7 +316,7 @@ function rearWing(K) {
 }
 
 // 8) traseira: difusor com aletas de LED, barra de luz roxa e molduras dos escapes
-function rearFascia(K) {
+function rearFascia(K, o = {}) {
   const { body, hit, m } = K, Mt = mats();
   const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, -0.2, -1);
   const rearZ = (x, y) => { const h = hit(new THREE.Vector3(x, y, -2), new THREE.Vector3(0, 0, 1)); return h ? h.point.z : 0.05; };
@@ -318,6 +325,11 @@ function rearFascia(K) {
   for (let q = -4; q <= 4; q++) {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.17, 0.48), Mt.black); fin.position.set(q * Wd * 0.17, 0.2, 0.2); fin.rotation.x = 0.16; grp.add(fin);
     if (Math.abs(q) <= 3) { const lf = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.012), Mt.led); lf.position.set(q * Wd * 0.17, 0.25, -0.04); grp.add(lf); }
+  }
+  if (o.fangs) {
+    // presas de LED apontando para baixo sob o para-choque (CAÇADOR)
+    const fg = new THREE.ConeGeometry(0.022, 0.16, 3); fg.rotateX(Math.PI);
+    for (let q = -3; q <= 3; q++) { const f = new THREE.Mesh(fg, q % 2 ? Mt.led : Mt.spikeLit); f.position.set(q * Wd * 0.2, 0.2, -0.02); grp.add(f); }
   }
   // barra de luz roxa sob as lanternas
   const ty = m.lights.tail.y - 0.11, tz = rearZ(0, ty);
@@ -361,6 +373,123 @@ function cabinTrim(K) {
   return grp;
 }
 
+// 4b) capô do CAÇADOR: vincos em V (cabeça de lobo), entradas de ar e extratores
+function hoodCreases(K, grp) {
+  const { body } = K, Mt = mats();
+  const ridge = (xa, za, xb, zb, h, mat) => {
+    const len = Math.hypot(xb - xa, zb - za), ya = body.topY(za, xa), yb = body.topY(zb, xb);
+    const g = new THREE.Mesh(new THREE.BoxGeometry(0.03, h, len), mat);
+    g.position.set((xa + xb) / 2, (ya + yb) / 2 + h / 2 - 0.006, (za + zb) / 2);
+    g.rotation.y = Math.atan2(xb - xa, zb - za); g.rotation.x = Math.atan2(ya - yb, len);
+    return g;
+  };
+  for (const s of [1, -1]) {
+    // dois vincos em V convergindo para o nariz + filete roxo
+    grp.add(ridge(s * 0.5, 3.0, s * 0.08, 4.45, 0.035, Mt.black));
+    grp.add(ridge(s * 0.62, 3.1, s * 0.3, 4.3, 0.025, Mt.graphite));
+    const l = ridge(s * 0.49, 3.02, s * 0.09, 4.43, 0.006, Mt.led); l.position.y += 0.036; grp.add(l);
+    // entrada de ar no capô (escura com brilho)
+    const sg = sideGroup(s); sg.userData.dir = new THREE.Vector3(s * 0.4, 1, 0);
+    const x = 0.36, za = 3.5, zb = 3.95, ya = body.topY(za, x), yb = body.topY(zb, x);
+    const h = new THREE.Group(); h.position.set(x, ya + 0.004, za); h.rotation.x = Math.atan2(ya - yb, zb - za);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.01, zb - za), Mt.hole); base.position.z = (zb - za) / 2; h.add(base);
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.003, zb - za - 0.06), Mt.ledSoft); gl.position.set(0, 0.006, (zb - za) / 2); h.add(gl);
+    for (let q = 0; q < 5; q++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.04), Mt.black); sl.position.set(0, 0.016, 0.05 + q * 0.09); sl.rotation.x = -0.5; h.add(sl); }
+    sg.add(h); grp.add(sg);
+  }
+  return grp;
+}
+
+// 5b) sobrancelhas de lobo sobre os faróis (CAÇADOR): placas angulares pretas com LED
+function wolfBrows(K) {
+  const { L, m, hit } = K, Mt = mats();
+  const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, 0.4, 1);
+  const hl = m.lights.head;
+  for (const s of [1, -1]) {
+    const sg = sideGroup(s); sg.userData.dir = new THREE.Vector3(s * 0.4, 0.4, 1);
+    const x0 = hl.x - hl.w * 0.55, x1 = hl.x + hl.w * 0.5, y = hl.y + hl.h * 0.75;
+    const z0 = (hit(new THREE.Vector3(x0, y, L + 2), new THREE.Vector3(0, 0, -1))?.point.z ?? L - 0.2);
+    const z1 = (hit(new THREE.Vector3(x1, y + 0.05, L + 2), new THREE.Vector3(0, 0, -1))?.point.z ?? L - 0.4);
+    const len = Math.hypot(x1 - x0, z1 - z0, 0.05);
+    const br = new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.07), Mt.black);
+    br.position.set((x0 + x1) / 2, y + 0.025, (z0 + z1) / 2 + 0.01); br.rotation.y = Math.atan2(z0 - z1, x1 - x0); br.rotation.z = 0.12; sg.add(br);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(len * 0.95, 0.006, 0.006), Mt.led);
+    led.position.copy(br.position); led.position.y -= 0.016; led.position.z += 0.03; led.rotation.copy(br.rotation); sg.add(led);
+    grp.add(sg);
+  }
+  return grp;
+}
+
+// 6b) espinhos dorsais e aletas fixas no teto
+function roofFins(K, o = {}) {
+  const { body, m } = K, Mt = mats();
+  const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, 1.2, 0);
+  const fin = (h, len) => plateGeo([[0, 0], [len, 0], [-len * 0.35, h]], 0.014, 0.003);
+  if (o.dorsal) {
+    // fileira central do teto ao deck (juba)
+    const z0 = m.cabin.wsTop - 0.15, z1 = 0.35, n = o.dorsal;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), z = z0 + (z1 - z0) * t, h = 0.06 + 0.07 * Math.sin(Math.PI * t);
+      const f = new THREE.Mesh(fin(h, 0.16), i % 2 ? Mt.spikeLit : Mt.black);
+      f.position.set(-0.007, body.topY(z, 0) - 0.008, z - 0.06); f.castShadow = true; grp.add(f);
+    }
+  }
+  // aletas fixas nas bordas do teto
+  for (const s of [1, -1]) {
+    const sg = sideGroup(s); sg.userData.dir = new THREE.Vector3(s * 0.3, 1.2, 0);
+    const xs = (o.edgeX ?? 0.42), zA = m.cabin.roofRear + 0.1, zB = m.cabin.wsTop - 0.1;
+    const f = new THREE.Mesh(plateGeo([[zA, 0], [zB, 0], [zB - 0.1, 0.045], [zA - 0.12, 0.03]], 0.012, 0.002), Mt.black);
+    f.position.set(xs, body.topY((zA + zB) / 2, xs) - 0.012, 0); sg.add(f);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, zB - zA - 0.15), Mt.led); l.position.set(xs + 0.016, body.topY((zA + zB) / 2, xs) + 0.02, (zA + zB) / 2 - 0.03); sg.add(l);
+    grp.add(sg);
+  }
+  return grp;
+}
+
+// 7b) Predator Wings: aerofólio segmentado e ativo (3 segmentos giram com o ângulo da física)
+function predatorWing(K) {
+  const { body } = K, Mt = mats();
+  const grp = new THREE.Group(); grp.userData.dir = new THREE.Vector3(0, 1, -0.6);
+  const zc = 0.12, deck = body.prof(0.45).top, yW = deck + 0.36;
+  const span = body.prof(zc).W * 2 * 1.02, chord = 0.32, seg = [[-0.5, -0.17], [-0.17, 0.17], [0.17, 0.5]];
+  const af = (c) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.bezierCurveTo(c * 0.15, 0.045, c * 0.6, 0.04, c, 0.01); s.lineTo(c, -0.004); s.bezierCurveTo(c * 0.6, 0.008, c * 0.2, -0.014, 0, 0); return s; };
+  const pivots = [];
+  for (const [a, b] of seg) {
+    const w = (b - a) * span - 0.03;
+    const g = new THREE.ExtrudeGeometry(af(chord), { depth: w, bevelEnabled: false, curveSegments: 12 });
+    g.translate(-chord * 0.35, 0, -w / 2); g.rotateY(Math.PI / 2);
+    const pv = new THREE.Group(); pv.position.set((a + b) / 2 * span, yW + (a === -0.17 ? 0.03 : 0), zc);
+    const wm = new THREE.Mesh(g, Mt.black); wm.castShadow = true; pv.add(wm);
+    const le = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.005, 0.005), Mt.led); le.position.set(0, 0.03, -chord * 0.62); pv.add(le);
+    grp.add(pv); pivots.push(pv);
+  }
+  // placas laterais em garra com o lobo (reaproveita a textura do Apocalipse via rearWing não: desenho próprio)
+  const ep = [[-0.24, -0.16], [0.3, -0.12], [0.44, 0.3], [0.2, 0.12], [-0.12, 0.2]];
+  const zmin = -0.24, zmax = 0.44, ymin = -0.16, ymax = 0.3;
+  const c = TX.canvas(256, 256), g = c.getContext('2d'), ce = TX.canvas(256, 256), ge = ce.getContext('2d');
+  g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, 256, 256); ge.fillStyle = '#000'; ge.fillRect(0, 0, 256, 256);
+  const toPx = ([z, y]) => [(z - zmin) / (zmax - zmin) * 256, (1 - (y - ymin) / (ymax - ymin)) * 256];
+  for (const ctx of [g, ge]) { ctx.strokeStyle = ctx === g ? '#e000ff' : '#fff'; ctx.lineWidth = 8; ctx.beginPath(); ep.forEach((p, i) => { const [px, py] = toPx(p); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.closePath(); ctx.stroke(); }
+  const sym = TX.IMAGES.sym_desordem; if (sym) { g.drawImage(sym, 70, 70, 100, 100); ge.globalAlpha = 0.6; ge.drawImage(sym, 70, 70, 100, 100); }
+  const Z0 = zc + zmin, Y0 = yW + ymin, epTex = TX.tex(c), epE = TX.tex(ce);
+  for (const t of [epTex, epE]) { t.repeat.set(1 / (zmax - zmin), 1 / (ymax - ymin)); t.offset.set(-Z0 / (zmax - zmin), -Y0 / (ymax - ymin)); }
+  const epMat = new THREE.MeshStandardMaterial({ map: epTex, emissive: 0xffffff, emissiveMap: epE, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.35 });
+  for (const s of [1, -1]) {
+    const sg = sideGroup(s); sg.userData.dir = new THREE.Vector3(s, 0.6, -0.4);
+    const plate = new THREE.Mesh(plateGeo(ep.map(([z, y]) => [zc + z, yW + y]), 0.014, 0), epMat); plate.position.x = span / 2 - 0.004; plate.castShadow = true; sg.add(plate);
+    // suportes em pescoço de cisne
+    const nx = span * 0.2, neck = new THREE.Shape();
+    neck.moveTo(0.4, deck - 0.02); neck.bezierCurveTo(0.32, deck + 0.16, 0.2, yW + 0.1, 0.04, yW + 0.06);
+    neck.lineTo(-0.03, yW + 0.06); neck.bezierCurveTo(0.14, yW + 0.02, 0.22, deck + 0.12, 0.26, deck - 0.02); neck.closePath();
+    const ng = new THREE.ExtrudeGeometry(neck, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 });
+    ng.rotateY(-Math.PI / 2); ng.translate(0.011, 0, 0);
+    const nm = new THREE.Mesh(ng, Mt.black); nm.position.set(nx, 0, zc - 0.04); sg.add(nm);
+    grp.add(sg);
+  }
+  grp.userData.pivots = pivots;
+  return grp;
+}
+
 // ======================================================================= MONTADOR
 export const DESORDEM_COMPONENTS = [
   ['Para-lamas blindados', fenderArmor],
@@ -372,19 +501,45 @@ export const DESORDEM_COMPONENTS = [
   ['Asa traseira pescoço de cisne', rearWing],
   ['Traseira: difusor e escapes', rearFascia],
   ['Interior roxo', cabinTrim],
+  ['Aletas fixas do teto', (K) => roofFins(K, { edgeX: 0.46 })],
 ];
 
-export function buildDesordemKit(ctx) {
+export const CACADOR_COMPONENTS = [
+  ['Para-lamas blindados (garras)', (K) => fenderArmor(K, { ro: 0.075, teeth: 0.035, n: 13 })],
+  ['Placas segmentadas', (K) => armorPanels(K, { plates: [
+    [[1.85, 0.25], [2.8, 0.25], [2.88, 0.38], [1.92, 0.4]],
+    [[4.15, 0.3], [4.55, 0.33], [4.5, 0.55], [4.22, 0.6]],
+    [[0.1, 0.33], [0.5, 0.31], [0.53, 0.58], [0.16, 0.62]],
+  ] })],
+  ['Espinhos laterais', (K) => spikes(K, { rows: [
+    { z0: 2.95, z1: 4.4, n: 13, h0: 0.14, h1: 0.06 },
+    { z0: 0.2, z1: 1.15, n: 9, h0: 0.06, h1: 0.13 },
+  ] })],
+  ['Espinhos dorsais e aletas do teto', (K) => roofFins(K, { dorsal: 9, edgeX: 0.44 })],
+  ['Capô com vincos em V', (K) => hood(K, { creases: true })],
+  ['Frente: cabeça de lobo e presas', (K) => frontFascia(K, { fangs: 7, fangLen: 0.14, fangR: 0.024 })],
+  ['Sobrancelhas de lobo', wolfBrows],
+  ['Laterais: saias e lâminas', (K) => sides(K, { blades: 6, slats: 5, litBlades: true, intake: false })],
+  ['Predator Wings (aerofólio segmentado ativo)', predatorWing],
+  ['Traseira: difusor e presas de LED', (K) => rearFascia(K, { fangs: true })],
+  ['Interior roxo', cabinTrim],
+];
+
+export function buildCacadorKit(ctx) { return assembleKit(ctx, CACADOR_COMPONENTS, 'cacador', '#b000ff'); }
+export function buildDesordemKit(ctx) { return assembleKit(ctx, DESORDEM_COMPONENTS, 'desordem', '#a64dff'); }
+
+function assembleKit(ctx, COMPONENTS, id, ledHex) {
   const { car, body, model, paint } = ctx, m = car.model;
+  M = makeMats(ledHex);
   const flareAt = (z) => { let f = 0; for (const a of body.arches) f += m.flare * Math.exp(-(((z - a.z) / (a.r * 1.3)) ** 2)); return f; };
   const bodyMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint.color), metalness: 0.3, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.25, envMapIntensity: 0.8 });
   const K = {
     ...ctx, m, L: car.dims.length, flareAt, bodyMat,
     zF: body.ohR + car.dims.wheelbase, zR: body.ohR, RF: car.wheelF.R, RR: car.wheelR.R,
   };
-  const root = new THREE.Group(); root.name = 'kit:desordem';
+  const root = new THREE.Group(); root.name = 'kit:' + id;
   const parts = [];
-  for (const [name, fn] of DESORDEM_COMPONENTS) {
+  for (const [name, fn] of COMPONENTS) {
     const g = fn(K); g.name = 'componente:' + name;
     root.add(g); parts.push({ name, group: g });
   }
@@ -394,15 +549,20 @@ export function buildDesordemKit(ctx) {
   const movers = [];
   root.traverse((o) => { if (o.userData.dir) movers.push({ o, base: o.position.clone(), dir: o.userData.dir.clone().normalize() }); });
   const Mt = mats(), ledBase = Mt.led.color.clone(), softBase = Mt.ledSoft.color.clone();
+  const wingPivots = []; root.traverse((o) => { if (o.userData.pivots) wingPivots.push(...o.userData.pivots); });
   return {
     root, parts,
     explode(k) { for (const mv of movers) mv.o.position.copy(mv.base).addScaledVector(mv.dir, k); },
     setLOD(level) { root.traverse((o) => { if (o.userData.detail) o.visible = level < 2; }); },
-    // LEDs pulsam enquanto o modo Wolf Fury está ativo
+    // iluminação violeta cresce com a entrada do modo especial; aerofólio segmentado segue o ângulo físico
     update(v, dt, t) {
-      const on = v && v.mode && v.mode.state === 'active';
-      const k = on ? 1.35 + 0.45 * Math.sin((v.time || 0) * 14) : 1;
+      const r = v ? (v.modeRamp || 0) : 0;
+      const k = 1 + r * (0.4 + 0.45 * Math.sin((v?.time || 0) * 14));
       Mt.led.color.copy(ledBase).multiplyScalar(k); Mt.ledSoft.color.copy(softBase).multiplyScalar(k);
+      if (wingPivots.length) {
+        const ang = v ? (v.wingAngle || 0) : (car.aero.wingBase || 0);
+        wingPivots.forEach((p, i) => { p.rotation.x = -(ang * (i === 1 ? 1 : 1.15)) * Math.PI / 180; });
+      }
     },
   };
 }
@@ -452,4 +612,54 @@ export function drawDesordemLivery(g, car, paint, U, V, h) {
   zigzag(g, [[U(m.hoodRear + 0.3), cy], [U(m.hoodRear + 0.6), cy + 18], [U(m.hoodRear + 0.85), cy - 14], [U(m.hoodRear + 1.1), cy + 10]], LILAC, 4);
   // teto preto fosco com faixa central grafite
   g.fillStyle = 'rgba(30,32,38,.8)'; g.fillRect(U(m.cabin.roofRear), cy - 22, U(m.cabin.wsTop) - U(m.cabin.roofRear), 44);
+}
+
+// ======================================================================= PINTURA ORIGINAL — CAÇADOR
+// preto abissal fosco, placas segmentadas de titânio, grafismo de simbionte (riscos roxos afiados),
+// marcas de garra atrás da roda dianteira, lobo negro na porta traseira, DESORDEM / CAÇADOR e "V8"
+export function drawCacadorLivery(g, car, paint, U, V, h) {
+  const m = car.model, L = car.dims.length, Hc = g.canvas.height;
+  const { sideText, sideImage, K3 } = h;
+  const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  const VIO = '#a000ff', HOT = '#e000ff';
+  const plate = (pts, side) => {
+    const P = pts.map(([z, k]) => [U(z), V(k, side)]), ys = P.map((p) => p[1]);
+    const gr = g.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys)); gr.addColorStop(0, '#a8a8b2'); gr.addColorStop(0.55, '#55555e'); gr.addColorStop(1, '#7b7b86');
+    g.fillStyle = gr; poly(P); g.fill(); g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 4; poly(P); g.stroke();
+    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], n = Math.max(2, Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40)); for (let q = 0; q < n; q++) { const t = (q + 0.5) / n; g.fillStyle = '#d5d6dc'; g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 3, 0, 7); g.fill(); } }
+  };
+  // risco afiado (lâmina de simbionte): faixa que afina até a ponta, com brilho
+  const blade = (pts, w, col) => {
+    g.save(); g.shadowColor = col; g.shadowBlur = 16; g.fillStyle = col; g.beginPath();
+    pts.forEach(([x, y], i) => { const ww = w * (1 - i / (pts.length - 1)) + 1.5; i ? g.lineTo(x, y - ww) : g.moveTo(x, y - ww); });
+    for (let i = pts.length - 1; i >= 0; i--) { const [x, y] = pts[i]; const ww = w * (1 - i / (pts.length - 1)) + 1.5; g.lineTo(x, y + ww); }
+    g.closePath(); g.fill(); g.restore();
+  };
+  for (const side of [1, -1]) {
+    plate([[3.3, 3.2], [4.5, 3.4], [4.4, K3 - 0.7], [3.6, K3 - 0.5]], side);
+    plate([[0.15, 3.2], [1.0, 3.1], [1.12, K3 - 0.6], [0.25, K3 - 0.7]], side);
+    plate([[2.0, 0.7], [2.75, 0.7], [2.82, 2.0], [2.06, 2.2]], side);
+    // grafismo de simbionte: lâminas roxas varrendo da frente para trás
+    const S = [[4.5, 2.2, 1.0, 5.2, 12], [4.2, 1.4, 0.4, 3.4, 9], [3.6, 4.8, 1.3, 6.8, 7], [2.2, 1.2, 0.2, 2.6, 8], [1.5, 5.6, 0.3, 6.6, 6]];
+    for (const [z0, k0, z1, k1, w] of S) {
+      const pts = []; for (let q = 0; q <= 10; q++) { const t = q / 10; pts.push([U(z0 + (z1 - z0) * t), V(k0 + (k1 - k0) * t + Math.sin(t * 9) * 0.35, side)]); }
+      blade(pts, w, w > 8 ? VIO : HOT);
+    }
+    // marcas de garra (3 rasgos) atrás da roda dianteira
+    for (let q = 0; q < 3; q++) {
+      const z = 3.15 - q * 0.11, pts = [];
+      for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push([U(z - 0.22 * t), V(6.4 - 4.4 * t, side)]); }
+      blade(pts, 10, HOT);
+    }
+    // lobo negro na porta traseira (cabeça para a frente)
+    const wolf = TX.IMAGES.decal_desordem;
+    if (wolf) { g.save(); g.filter = 'brightness(1.45) contrast(1.15) hue-rotate(10deg)'; sideImage(g, side, wolf, U(1.72), (V(0.6, side) + V(K3 - 0.05, side)) / 2, U(1.3), Math.abs(V(K3 - 0.05, side) - V(0.6, side))); g.restore(); }
+    sideText(g, side, 'DESORDEM', U(2.4), V(5.5, side), 46, '#eceef2');
+    sideText(g, side, 'CAÇADOR', U(2.4), V(4.2, side), 32, HOT);
+    sideText(g, side, 'V8', U(3.62), V(2.4, side), 40, '#d8dbe2');
+  }
+  // capô: vincos pintados e lâminas convergindo para o nariz
+  const cy = Hc * 0.5;
+  for (const o of [0.06, 0.1]) for (const sgn of [-1, 1]) blade([[U(m.hoodRear + 0.1), cy + sgn * Hc * o], [U(L - 0.6), cy + sgn * Hc * 0.02], [U(L - 0.3), cy]], 6, VIO);
+  g.fillStyle = 'rgba(53,52,59,.85)'; g.fillRect(U(m.cabin.roofRear), cy - 18, U(m.cabin.wsTop) - U(m.cabin.roofRear), 36);
 }

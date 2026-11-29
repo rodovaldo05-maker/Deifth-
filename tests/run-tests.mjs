@@ -215,8 +215,11 @@ t('19 fabricantes (18 do guia + DESORDEM) com DNA, tecnologia e modo; ids estáv
 for (const car of CARS) {
   t(`${car.id}: modo ${buildRuntime(car, newBuildConfig(car)).mode.name} disponível com o equipamento original`, () => {
     const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && !m.unavailable, m.unavailable);
-    ok(m.duration >= 3 && m.duration <= 8 && m.recovery >= 15 && m.recovery <= 35, 'faixas do guia');
-    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= 0.12, 'torque 5–12 %');
+    // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
+    const des = car.brand === 'desordem';
+    ok(m.duration >= 3 && m.duration <= (des ? 12 : 8) && m.recovery >= 15 && m.recovery <= (des ? 45 : 35), 'faixas do guia');
+    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.2 : 0.12), 'torque');
+    if (des) ok(m.fx.cap > 0 && m.nitroMin > 0 && m.nitroCost > 0, 'DESORDEM: limite de torque e reserva de nitro');
   });
 }
 t('requisitos físicos: Drift Master exige tração traseira; Street Boost exige turbo', () => {
@@ -280,12 +283,46 @@ t('TEMPEST protegida: dados dos 3 modelos e arquivos da marca inalterados (hash)
   const H = { 'assets/brands/tempest/symbol.webp': '6a0a90706c4093fdc52ea4e41ab71de9d1a69ce56e9bff930c461820829c497d', 'assets/brands/tempest/kirin_decal.webp': 'b28ff886e62724efc29f4b70a49f943716602e070e440c04fc7145dc0f0c15a9' };
   for (const [f, h] of Object.entries(H)) ok(createHash('sha256').update(readFileSync(new URL('../' + f, import.meta.url))).digest('hex') === h, f);
 });
-t('DESORDEM Apocalipse: marca, símbolo, decalque e kit de componentes cadastrados', () => {
-  const c = CAR_BY_ID.desordem_apocalipse; ok(c && c.brand === 'desordem' && c.model.kit === 'desordem');
+t('DESORDEM: Apocalipse e Caçador com marca, símbolo, decalque e kits de componentes próprios', () => {
+  const c = CAR_BY_ID.desordem_apocalipse, h = CAR_BY_ID.desordem_cacador; ok(c && c.brand === 'desordem' && c.model.kit === 'desordem' && h && h.brand === 'desordem' && h.model.kit === 'cacador');
   const b = BRANDS.find((x) => x.id === 'desordem'); ok(b && b.image && b.decal);
   for (const f of [b.image, b.decal, 'js/render/kits/desordem.js']) ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f);
-  const rt = buildRuntime(c, newBuildConfig(c)); ok(rt.mode.id === 'wolf_fury' && !rt.mode.unavailable);
+  const rt = buildRuntime(c, newBuildConfig(c)); ok(rt.mode.id === 'fury_abyss' && !rt.mode.unavailable);
+  const rh = buildRuntime(h, newBuildConfig(h)); ok(rh.mode.id === 'hunter_instinct' && !rh.mode.unavailable);
 });
+// ---- DESORDEM: comparativo Apocalipse x Caçador (ficha exclusiva do autor) ----
+{
+  const mA = measure(CAR_BY_ID.desordem_apocalipse, newBuildConfig(CAR_BY_ID.desordem_apocalipse));
+  const mC = measure(CAR_BY_ID.desordem_cacador, newBuildConfig(CAR_BY_ID.desordem_cacador));
+  t('Apocalipse MK I: ~1150 cv e ~1520 N·m; Caçador: ~1250 cv e ~1380 N·m (curvas da ficha)', () => {
+    near(mA.rt.stats.peakPower / 735.5, 1150, 25, 'cv Apocalipse'); near(mA.rt.stats.peakTorque, 1520, 30, 'N·m Apocalipse');
+    near(mC.rt.stats.peakPower / 735.5, 1250, 25, 'cv Caçador'); near(mC.rt.stats.peakTorque, 1380, 30, 'N·m Caçador');
+  });
+  t('Caçador mais rápido em velocidade final e 0–300; Apocalipse com mais torque em baixa e mais resistência', () => {
+    ok(mC.top > mA.top, 'final'); near(mC.top, 395, 15, 'final Caçador'); near(mA.top, 380, 15, 'final Apocalipse');
+    ok(mA.rt.stats.peakTorque > mC.rt.stats.peakTorque, 'torque');
+    ok(mA.rt.armor < mC.rt.armor && mA.rt.mass > mC.rt.mass, 'blindagem/massa');
+  });
+  t('Fúria Abissal: ganho ≤ 15 % com entrada progressiva; Instinto do Caçador: ganho ≤ 20 % (limite de torque)', () => {
+    // medido onde há tração sobrando (abaixo disso os dois patinam e o modo não cria aderência)
+    for (const [id, cap, v0] of [['desordem_apocalipse', 0.15, 200], ['desordem_cacador', 0.2, 250]]) {
+      const off = modeRun(id, false, v0, 3), on = modeRun(id, true, v0, 3);
+      const g = on.acc / off.acc - 1; ok(g > 0.02 && g <= cap + 0.03, id + ' ' + (g * 100).toFixed(1) + ' %');
+    }
+    const { v } = modeRun('desordem_apocalipse', true, 60, 0.5); ok(v.modeRamp > 0.1 && v.modeRamp < 0.4, 'rampa ' + v.modeRamp.toFixed(2));
+  });
+  t('modos DESORDEM exigem reserva de nitro, consomem nitro e respeitam a temperatura', () => {
+    const car = CAR_BY_ID.desordem_cacador, v = new Vehicle(buildRuntime(car, newBuildConfig(car)), new FlatWorld());
+    v.reset(0, v.rt.cgHeight + 0.02, 0, 0); v.input.throttle = 1; for (let i = 0; i < 240; i++) v.step(DTm);
+    v.nitro = 0.1; v.requestMode(); v.step(DTm); ok(v.mode.state === 'ready' && /Nitro/.test(v.mode.reason), 'sem reserva');
+    v.nitro = 1; v.requestMode(); v.step(DTm); ok(v.mode.state === 'active');
+    for (let i = 0; i < 240; i++) v.step(DTm); ok(v.nitro < 0.9, 'consumo ' + v.nitro.toFixed(2));
+    v.mode.heat = 0.99; for (let i = 0; i < 30; i++) v.step(DTm); ok(v.mode.state === 'blocked', v.mode.state);
+  });
+  t('blindagem Symbiote: mesmo impacto gera menos dano no Apocalipse (sem anular o impulso)', () => {
+    ok(buildRuntime(CAR_BY_ID.desordem_apocalipse, newBuildConfig(CAR_BY_ID.desordem_apocalipse)).armor === 0.6 && buildRuntime(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).armor === 1);
+  });
+}
 t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
   const s = migrate({ version: 4, settings: { keys: { throttle: ['KeyW'] } }, owned: { atlas_mille: {} }, selected: 'atlas_mille' });
   ok(s.version === SAVE_VERSION && s.settings.brandModes === true && s.settings.keys.mode[0] === 'KeyM');

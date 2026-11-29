@@ -426,7 +426,7 @@ export class Dealer {
     $$('#dealer-list button').forEach((b) => b.addEventListener('click', () => { this.sel = b.dataset.id; this.render(true); app.audio.ui('focus'); }));
     $('#dealer-info').innerHTML = `${brandHead(car)}<div class="carname">${esc(car.maker)} ${esc(car.name)}<small>${esc(car.origin)} · ${car.year} · ${esc(car.category)}</small></div>
       <p>${esc(car.blurb)}</p>
-      <div class="row"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b>PI ${r.PI}</b></div>
+      <div class="row"><span class="badge cls cls-${clsKey(r.cls)}">${r.cls}</span><b>PI ${r.PI}</b>${car.rarity ? `<span class="badge legend">${esc(car.rarity)}</span>` : ''}${car.generation ? `<span class="badge">${esc(car.generation)}</span>` : ''}</div>
       <div class="spec-pill"><span class="p">${esc(r.primary)}</span><span>${esc(r.secondary)}</span></div>
       <div class="kv"><span>Projeto</span><b>${esc(car.project)}</b><span>Motor</span><b>${esc(car.engine.layout)}</b><span>Potência</span><b>${Math.round(m.stats.peakPower / 735.5)} cv</b><span>Massa</span><b>${car.mass} kg</b><span>Tração</span><b>${car.drive}</b>
       <span>Entre-eixos</span><b>${car.dims.wheelbase.toFixed(3)} m</b><span>Bitola D/T</span><b>${car.dims.trackF.toFixed(2)} / ${car.dims.trackR.toFixed(2)} m</b><span>Distribuição</span><b>${Math.round(car.weightFront * 100)}/${Math.round(100 - car.weightFront * 100)}</b>
