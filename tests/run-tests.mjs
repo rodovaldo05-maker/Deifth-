@@ -207,8 +207,8 @@ function modeRun(id, on, v0 = 80, secs = 3, enabled = true, gear = 0) {
   while (t < secs) { v.step(DTm); t += DTm; drag += v.aero.drag / (v.speed * v.speed); down += (v.aero.downF + v.aero.downR) / Math.max(1, v.speed * v.speed); n++; }
   return { acc: (v.speed - s0) / secs, v, cd: drag / n, cl: down / n };
 }
-t('18 fabricantes com DNA, tecnologia e modo cadastrados; ids estáveis sem acento', () => {
-  ok(BRANDS.length === 18);
+t('19 fabricantes (18 do guia + DESORDEM) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
+  ok(BRANDS.length === 19);
   for (const b of BRANDS) { const d = BRAND_DNA[b.id]; ok(d && d.tech && d.mode && d.division && d.weakness, b.id); ok(TECHNOLOGIES[d.mode], d.mode); ok(/^[a-z_]+$/.test(d.mode), d.mode); }
   for (const c of CARS) ok(VEHICLE_DNA[c.id], c.id);
 });
@@ -279,6 +279,12 @@ t('TEMPEST protegida: dados dos 3 modelos e arquivos da marca inalterados (hash)
   ok(createHash('sha256').update(JSON.stringify(T)).digest('hex') === '8f2a40f1faf3ebdff268038307d64cc1444760d19abc59593f1eca96201f9d94', 'cars.js (tempest) mudou');
   const H = { 'assets/brands/tempest/symbol.webp': '6a0a90706c4093fdc52ea4e41ab71de9d1a69ce56e9bff930c461820829c497d', 'assets/brands/tempest/kirin_decal.webp': 'b28ff886e62724efc29f4b70a49f943716602e070e440c04fc7145dc0f0c15a9' };
   for (const [f, h] of Object.entries(H)) ok(createHash('sha256').update(readFileSync(new URL('../' + f, import.meta.url))).digest('hex') === h, f);
+});
+t('DESORDEM Apocalipse: marca, símbolo, decalque e kit de componentes cadastrados', () => {
+  const c = CAR_BY_ID.desordem_apocalipse; ok(c && c.brand === 'desordem' && c.model.kit === 'desordem');
+  const b = BRANDS.find((x) => x.id === 'desordem'); ok(b && b.image && b.decal);
+  for (const f of [b.image, b.decal, 'js/render/kits/desordem.js']) ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f);
+  const rt = buildRuntime(c, newBuildConfig(c)); ok(rt.mode.id === 'wolf_fury' && !rt.mode.unavailable);
 });
 t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
   const s = migrate({ version: 4, settings: { keys: { throttle: ['KeyW'] } }, owned: { atlas_mille: {} }, selected: 'atlas_mille' });

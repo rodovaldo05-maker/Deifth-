@@ -166,6 +166,24 @@ export function headlightCanvases(kind) {
     brow(g, '#d8fbff', 12); brow(ge, '#ffffff', 14);
     g.fillStyle = 'rgba(255,165,30,0.85)'; g.beginPath(); g.moveTo(W - 120, 92); g.quadraticCurveTo(W - 60, 70, W - 40, 56); g.lineTo(W - 56, 104); g.closePath(); g.fill();
     lensShine(g, W, H);
+  } else if (kind === 'wolfEye') {
+    // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
+    const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
+    poly(g, eye); g.fillStyle = '#05040a'; g.fill(); g.lineWidth = 10; g.strokeStyle = '#2a2433'; g.stroke();
+    const contour = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(26, 170); ctx.lineTo(156, 90); ctx.lineTo(W - 34, 46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(40, 196); ctx.lineTo(128, 204); ctx.lineTo(310, 194); ctx.lineTo(W - 70, 142); ctx.stroke(); };
+    contour(g, '#d79bff', 12); contour(ge, '#ffffff', 14);
+    for (const [cx, cy, r] of [[262, 140, 50], [392, 106, 38]]) {
+      g.fillStyle = chromeGrad(g, cx - r, cy - r, cx + r, cy + r); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#0c0614'; g.beginPath(); g.arc(cx, cy, r - 8, 0, 7); g.fill();
+      g.strokeStyle = '#c77dff'; g.lineWidth = 8; g.beginPath(); g.arc(cx, cy, r - 14, 0, 7); g.stroke();
+      const lg = g.createRadialGradient(cx - 6, cy - 6, 2, cx, cy, r * 0.5); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#e2c2ff'); lg.addColorStop(1, '#2a0a4a');
+      g.fillStyle = lg; g.beginPath(); g.arc(cx, cy, r * 0.42, 0, 7); g.fill();
+      ge.strokeStyle = '#fff'; ge.lineWidth = 10; ge.beginPath(); ge.arc(cx, cy, r - 14, 0, 7); ge.stroke();
+      ge.fillStyle = '#bbb'; ge.beginPath(); ge.arc(cx, cy, r * 0.36, 0, 7); ge.fill();
+    }
+    lensShine(g, W, H);
   }
   return { c, e };
 }
@@ -220,6 +238,15 @@ export function taillightCanvases(kind) {
     for (let i = 0; i < 4; i++) { const y = 18 + i * 34; const p = [[64, y], [W - 64, y + 6], [W - 64, y + 28], [64, y + 22]]; poly(g, p); g.fillStyle = '#d0121c'; g.fill(); poly(ge, p); ge.fillStyle = '#fff'; ge.fill(); }
     g.fillStyle = '#f0a020'; rr(g, 64, 160, W - 128, 34, 4); g.fill();
     g.fillStyle = '#ececec'; rr(g, 64, 202, W - 128, 34, 4); g.fill();
+  } else if (kind === 'wolfTail') {
+    // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
+    poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();
+    const segs = (ctx, col) => { ctx.strokeStyle = col; ctx.lineWidth = 20; ctx.lineJoin = 'miter'; ctx.lineCap = 'square';
+      ctx.beginPath(); ctx.moveTo(40, 176); ctx.lineTo(40, 100); ctx.lineTo(190, 92); ctx.lineTo(190, 168); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(240, 88); ctx.lineTo(W - 40, 70); ctx.moveTo(360, 80); ctx.lineTo(360, 164); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(W - 40, 70); ctx.lineTo(W - 46, 160); ctx.stroke(); };
+    segs(g, '#ff2230'); segs(ge, '#ffffff');
+    g.fillStyle = '#9b30ff'; g.fillRect(36, 196, W - 80, 6);
   } else if (kind === 'kazeArc') {
     // KAZE: lanternas em arcos concêntricos
     g.beginPath(); g.moveTo(0, 60); g.quadraticCurveTo(W / 2, 0, W, 50); g.lineTo(W - 20, 200); g.quadraticCurveTo(W / 2, 250, 16, 196); g.closePath(); g.fillStyle = '#16060a'; g.fill();
@@ -274,7 +301,20 @@ export function grilleCanvas(kind) {
     g.fillStyle = '#c0161f'; g.beginPath(); g.ellipse(W / 2, 46, 40, 22, 0, 0, 7); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('AX', W / 2, 56);
   }
-  if (kind === 'atlasNarrow') {
+  if (kind === 'wolfMaw') {
+    // DESORDEM: entrada baixa em colmeia com nariz em V e cantos facetados
+    const maw = (ctx) => { ctx.beginPath(); ctx.moveTo(6, 40); ctx.lineTo(W / 2 - 40, 60); ctx.lineTo(W / 2, 120); ctx.lineTo(W / 2 + 40, 60); ctx.lineTo(W - 6, 40); ctx.lineTo(W - 50, H - 16); ctx.lineTo(50, H - 16); ctx.closePath(); };
+    maw(g); g.fillStyle = '#050507'; g.fill(); g.save(); maw(g); g.clip();
+    g.strokeStyle = '#26232c'; g.lineWidth = 4; const s = 20;
+    for (let y = 0; y < H + s; y += s * 0.87) for (let x = 0; x < W + s; x += s * 1.5) {
+      const ox = (Math.round(y / (s * 0.87)) % 2) * s * 0.75; g.beginPath();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; const px = x + ox + Math.cos(a) * s * 0.5, py = y + Math.sin(a) * s * 0.5; k ? g.lineTo(px, py) : g.moveTo(px, py); }
+      g.closePath(); g.stroke();
+    }
+    const sh = g.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0.7)'); sh.addColorStop(0.6, 'rgba(0,0,0,0.1)'); sh.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+    g.restore();
+    maw(g); g.lineWidth = 6; g.strokeStyle = '#6b6f78'; g.stroke();
+  } else if (kind === 'atlasNarrow') {
     // ATLAS: grade estreita, moldura prata acetinada, filete azul-petróleo e símbolo oficial
     rr(g, 4, 70, W - 8, 116, 14); g.fillStyle = chromeGrad(g, 0, 70, 0, 186); g.fill();
     rr(g, 14, 80, W - 28, 96, 8); g.fillStyle = '#0d1014'; g.fill();
@@ -316,11 +356,11 @@ export function grilleCanvas(kind) {
 }
 
 // letreiro traseiro: TEMPEST + modelo
-export function wordmarkCanvas(brand, model) {
+export function wordmarkCanvas(brand, model, modelColor = '#3d9bff') {
   const W = 1024, H = 256, c = canvas(W, H), g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = 'italic 900 120px Arial, sans-serif'; g.fillStyle = chromeGrad(g, 0, 20, 0, 150); g.fillText(brand, W / 2, 80);
-  if (model) { g.font = 'italic 800 62px Arial, sans-serif'; g.fillStyle = '#3d9bff'; g.fillText(model, W / 2, 196); }
+  if (model) { g.font = 'italic 800 62px Arial, sans-serif'; g.fillStyle = modelColor || '#3d9bff'; g.fillText(model, W / 2, 196); }
   return c;
 }
 

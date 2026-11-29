@@ -453,6 +453,58 @@ export const CARS = [
       spoiler: 'gtwing', bumpers: 'body', sideSkirt: true, diffuser: true, stripe: 'livery', led: '#087bff', towHooks: true,
     },
   },
+  {
+    id: 'desordem_apocalipse', brand: 'desordem',
+    name: 'Apocalipse', maker: 'Desordem', year: 2026, origin: 'Brasil (fictícia)', category: 'Widebody blindado',
+    project: 'Matilha de Aço', price: 1450000,
+    blurb: 'Widebody de capô longo coberto de placas rebitadas e espinhos, asa pescoço de cisne e V8 biturbo. Feito a partir da folha de referência do autor.',
+    dims: { length: 4.78, width: 2.06, height: 1.22, wheelbase: 2.78, trackF: 1.7, trackR: 1.72, ohF: 0.98, clearance: 0.11 },
+    mass: 1720, weightFront: 0.52, cgHeight: 0.46,
+    wheelF: { R: 0.345, width: 0.285 }, wheelR: { R: 0.355, width: 0.335 }, tire: 'semislick',
+    engine: {
+      layout: 'V8 5.8 biturbo', cyl: 8, idle: 900, redline: 7600, limiter: 7900, inertia: 0.21, friction: 78,
+      torque: [[900, 430], [2000, 520], [3000, 590], [4000, 620], [5000, 615], [6000, 590], [7000, 540], [7900, 495]],
+      turbo: { maxBoost: 1.0, gain: 0.6, spoolStart: 2200, spoolFull: 3800, lagRate: 4 },
+      sound: { base: 0.86, grit: 0.85, sub: 0.55, filter: 1.05 },
+    },
+    gearbox: { ratios: [3.36, 2.28, 1.69, 1.32, 1.07, 0.88, 0.72], final: 3.6, reverse: 3.2, eff: 0.9, shiftTime: 0.1, type: 'DCT 7' },
+    drive: 'RWD', diff: { type: 'lsd', preload: 150, lock: 0.55 },
+    brakes: { maxTorque: 13000, bias: 0.6, handbrake: 2200, thermalMass: 24000, fadeTemp: 900, cooling: 1.4 },
+    susp: {
+      typeF: 'Duplo A', typeR: 'Multilink', freqF: 2.4, freqR: 2.6, zetaBump: 0.5, zetaReb: 0.8,
+      Lstatic: 0.2, bumpRoomF: 0.07, bumpRoomR: 0.075, arbF: 28000, arbR: 19000,
+      camberF: -1.8, camberR: -1.2, toeF: 0, toeR: 0.12, caster: 7, camberGainF: -14, camberGainR: -10,
+      rollCenterF: 0.06, rollCenterR: 0.1, motionRatioF: 0.7, motionRatioR: 0.75,
+    },
+    steer: { maxAngle: 38, ackermann: 0.4, rate: 3.5, returnRate: 5.5, highSpeedFrac: 0.25, refSpeed: 55 },
+    aero: { Cd: 0.42, A: 2.1, ClAf: 0.22, ClAr: 0.55 },
+    nitro: { power: 110000, duration: 5 },
+    model: {
+      // carroceria-base widebody; todo o resto vem dos componentes em js/render/kits/desordem.js
+      style: 'desordem', kit: 'desordem', livery: 'desordem',
+      profile: [
+        [0.00, 0.84, 0.80, 0.30, 0.94, 0.80], [0.10, 0.94, 0.88, 0.24, 1.00, 0.86], [0.55, 0.97, 0.90, 0.21, 1.03, 0.80],
+        [0.90, 1.00, 0.90, 0.20, 1.03, 0.72], [1.55, 1.20, 0.895, 0.20, 1.02, 0.60], [2.15, 1.22, 0.89, 0.20, 1.01, 0.60],
+        [2.45, 1.15, 0.885, 0.20, 1.01, 0.64], [2.90, 0.95, 0.875, 0.20, 1.02, 0.82], [3.85, 0.86, 0.83, 0.21, 1.03, 0.86],
+        [4.45, 0.76, 0.72, 0.22, 1.00, 0.82], [4.70, 0.66, 0.62, 0.23, 0.93, 0.74], [4.78, 0.54, 0.50, 0.25, 0.86, 0.66],
+      ],
+      cabin: { rwBase: 0.92, roofRear: 1.55, wsTop: 2.45, wsBase: 2.9, bPillar: -1, rearQuarterGlass: true, pillar: 'black' },
+      shoulder: 0.05, tumble: 1.0, flare: 0.055, archGap: 0.04, boxy: 0.8,
+      doors: [[1.75, 2.85]], hoodRear: 2.98, trunkFront: 0.85,
+      paint: '#0c0d11', finish: 'solid', accent: '#16171c',
+      lights: {
+        head: { kind: 'wolfEye', y: 0.66, x: 0.64, w: 0.44, h: 0.12, color: 0xb44dff },
+        tail: { kind: 'wolfTail', y: 0.8, x: 0.6, w: 0.5, h: 0.12 },
+        grille: { kind: 'wolfMaw', y: 0.37, w: 1.25, h: 0.15, mat: { metalness: 0.2, roughness: 0.6 } },
+        lowerIntake: null,
+      },
+      plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xa64dff, wordmarkHex: '#b45cff', headGlow: 0xc68bff,
+      mirrors: { z: 2.68, y: 0.94 },
+      rim: { style: 'wolf', color: '#15161b', size: 0.76, glow: '#a64dff' }, caliper: '#9b30ff', disc: 0.74, carbonDisc: true,
+      exhaust: [{ x: -0.68, r: 0.046, y: 0.3, kind: 'round' }, { x: -0.57, r: 0.046, y: 0.3, kind: 'round' }, { x: 0.57, r: 0.046, y: 0.3, kind: 'round' }, { x: 0.68, r: 0.046, y: 0.3, kind: 'round' }],
+      spoiler: 'kit', bumpers: 'body', sideSkirt: true, stripe: 'livery', led: '#a020ff',
+    },
+  },
 ];
 
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));

@@ -45,6 +45,12 @@ export const BRANDS = [
     symbol: 'M6 14 L94 14 L86 30 L60 30 L56 58 L64 58 L48 92 L50 66 L42 66 L40 30 L14 30 Z',
     decal: 'assets/brands/tempest/kirin_decal.webp',
   },
+  {
+    proposed: ['Apocalipse'],
+    id: 'desordem', image: 'assets/brands/desordem/symbol.webp', displayName: 'DESORDEM', segment: 'Widebody blindados', personality: 'Caos controlado',
+    colors: { primary: '#9B30FF', secondary: '#C9D0D8', dark: '#0A0C12' },
+    concept: 'Cabeça de lobo angular com olhos roxos (arte do autor)', decal: 'assets/brands/desordem/wolf_side.webp',
+  },
   // ---- fabricantes do guia ainda sem modelos no catálogo (símbolos oficiais enviados pelo autor) ----
   { id: 'navor', image: 'assets/brands/navor/symbol.webp', displayName: 'Navor', segment: 'Sedãs esportivos japoneses', personality: 'Tração e precisão', colors: { primary: '#1E5BFF', secondary: '#9AA3AD' }, concept: 'Três chevrons interligados assimetricamente', proposed: ['Raiden 6T', 'Riku AWD', 'Nami RS'] },
   { id: 'rotek', image: 'assets/brands/rotek/symbol.webp', displayName: 'Rotek', segment: 'Esportivos de motor rotativo', personality: 'Alta rotação', colors: { primary: '#7B3FD1', secondary: '#C9D0D8' }, concept: 'Triângulo vazado de lados côncavos com corte lateral', proposed: ['Vortex R2', 'Vortex R3'] },

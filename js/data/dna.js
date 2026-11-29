@@ -157,6 +157,16 @@ export const BRAND_DNA = {
     nitro: { color: '#ffe11a', style: 'Rastros amarelos direcionais, impulso breve' }, audio: 'Ronco leve e vivo.',
     strengths: ['Curvas fechadas', 'Leveza'], weakness: 'Menor resistência estrutural e potência absoluta.',
   },
+  desordem: {
+    tech: 'Feral Core', mode: 'wolf_fury', division: 'Desordem Pack Works',
+    philosophy: 'Caos controlado: widebody blindado, biturbo bruto e presença de predador.',
+    visual: 'Lobo angular; preto, aço rebitado e roxo neon; espinhos, placas e asa alta.',
+    engines: 'V8 biturbo', passive: 'Blindagem rebitada: placas de aço com custo de massa.',
+    adaptive: 'Gestão de sobrepressão dos dois turbos conforme a temperatura.',
+    nitro: { color: '#a64dff', style: 'Rasgos roxos de energia, impulso forte e curto' },
+    audio: 'V8 biturbo rouco com estalos e alívio dos turbos.',
+    strengths: ['Potência', 'Tração com pneus largos', 'Presença'], weakness: 'Massa da blindagem, calor e consumo elevados.',
+  },
   tempest: {
     tech: 'Thunder Core', mode: 'thunder_overdrive', division: 'Tempest Thunder Works',
     philosophy: 'Tempestade elétrica: potência extrema com estrutura reforçada.',
@@ -202,6 +212,7 @@ export const TECHNOLOGIES = {
   electric_surge: { brand: 'elytron', name: 'Electric Surge', icon: 'nitro', desc: 'Potência elétrica temporária limitada pela bateria.', duration: 5, recovery: 25, heat: 0.12, requires: req.electric, fx: { tq: 0.1, lo: 0, hi: 1.05 } },
   terrain_lock: { brand: 'terravox', name: 'Terrain Lock', icon: 'diff', desc: 'Otimiza a tração em piso solto.', duration: 8, recovery: 25, heat: 0.04, requires: req.none, fx: { lockAdd: 0.35, preAdd: 100 } },
   agility_rush: { brand: 'luminor', name: 'Agility Rush', icon: 'suspension', desc: 'Resposta rápida em curvas fechadas.', duration: 5, recovery: 15, heat: 0.06, requires: req.none, fx: { tq: 0.05, lo: 0.4, hi: 1.0 } },
+  wolf_fury: { brand: 'desordem', name: 'Wolf Fury', icon: 'turbo', desc: 'Sobrepressão dos dois turbos (+20 % de pressão) por poucos segundos, com custo térmico alto.', duration: 5, recovery: 25, heat: 0.16, requires: req.turbo, fx: { boostMul: 1.2 } },
   thunder_overdrive: {
     brand: 'tempest', name: 'Thunder Overdrive', icon: 'nitro', desc: 'Potência temporária com limite térmico; o mapa muda conforme o modelo.', duration: 6, recovery: 30, heat: 0.14, requires: req.none, fx: { tq: 0.08, lo: 0.5, hi: 1.05 },
     variants: {
@@ -220,6 +231,7 @@ export const VEHICLE_DNA = {
   kaze_sora: { engineId: 'kaze_i4_20t', chassisId: 'kaze_fr', equipment: ['turbo', 'autoblocante', 'geometria_drift'], mode: 'drift_master' },
   corvara_taurion: { engineId: 'corvara_v10_52', chassisId: 'corvara_mid', equipment: ['efeito_solo', 'flaps'], mode: 'aero_attack' },
   aurex_tempesta: { engineId: 'aurex_w16_80', chassisId: 'aurex_hyper', equipment: ['quadriturbo', 'asa_ativa'], mode: 'hyper_speed' },
+  desordem_apocalipse: { engineId: 'desordem_v8_58tt', chassisId: 'desordem_widebody', equipment: ['biturbo', 'blindagem_rebitada', 'asa_pescoco_de_cisne', 'autoblocante'], mode: 'wolf_fury', armor: 'rebitada' },
   tempest_trovoada: { engineId: 'tempest_v12_65', chassisId: 'tempest_coupe', equipment: ['storm_armor_leve', 'suspensao_competicao'], mode: 'thunder_overdrive', variant: 'speed', armor: 'leve' },
   tempest_estrondo: { engineId: 'tempest_v12_68tt', chassisId: 'tempest_sedan', equipment: ['storm_armor_reforcada', 'suspensao_adaptativa', 'biturbo'], mode: 'thunder_overdrive', variant: 'sustained', armor: 'reforçada' },
   tempest_exorcista: { engineId: 'tempest_v8_62sc', chassisId: 'tempest_muscle', equipment: ['storm_armor_extrema', 'suspensao_reforcada', 'compressor'], mode: 'thunder_overdrive', variant: 'launch', armor: 'extrema' },

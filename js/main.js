@@ -22,7 +22,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -57,7 +57,7 @@ class App {
     const steps = [
       ['Verificando WebGL2', () => this.initRenderer()],
       ['Carregando dados salvos', () => this.initSave()],
-      ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])) })],
+      ['Carregando artes das fabricantes', () => preloadImages({ kirin: 'assets/brands/tempest/kirin_decal.webp', ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].map((b) => ['sym_' + b, `assets/brands/${b}/symbol.webp`])), ...Object.fromEntries([...new Set(CARS.map((c) => c.brand))].filter((b) => b !== 'tempest' && BRAND_BY_ID[b]?.decal).map((b) => ['decal_' + b, BRAND_BY_ID[b].decal])) })],
       ['Gerando reflexos do ambiente', () => { this.envNight = buildEnvMap(this.renderer, 'night'); this.envStudio = buildEnvMap(this.renderer, 'showroom'); }],
       ['Construindo pistas (spline, linha ideal)', () => { this.tracks = Object.fromEntries(TRACKS.map((d) => [d.id, new Track(d)])); this.track = this.tracks[this.save.last.track] || this.tracks[TRACKS[0].id]; this.save.last.track = this.track.def.id; }],
       ['Construindo o cenário', () => { this.initRaceScene(); this.loadWorld(this.track.def.id); }],

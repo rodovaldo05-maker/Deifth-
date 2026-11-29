@@ -9,7 +9,7 @@ export function fmtTime(t) {
   return `${m}:${s.toFixed(3).padStart(6, '0')}`;
 }
 
-const MODE_COLORS = { atlas: '#1aa3c4', grandal: '#c9883f', kaze: '#00d9ff', corvara: '#ff3a42', aurex: '#e3c77a', tempest: '#2e95ff', navor: '#1e5bff', rotek: '#9b5cff', borevan: '#8fd3f0', mordrak: '#ff6a1f', westforge: '#d0213c', veltrix: '#c9d0d8', rhevon: '#ff3048', solvane: '#f0a83a', nordvex: '#12d9f2', elytron: '#6ef51a', terravox: '#cfa74e', luminor: '#ffe11a' };
+const MODE_COLORS = { atlas: '#1aa3c4', grandal: '#c9883f', kaze: '#00d9ff', corvara: '#ff3a42', aurex: '#e3c77a', tempest: '#2e95ff', desordem: '#b45cff', navor: '#1e5bff', rotek: '#9b5cff', borevan: '#8fd3f0', mordrak: '#ff6a1f', westforge: '#d0213c', veltrix: '#c9d0d8', rhevon: '#ff3048', solvane: '#f0a83a', nordvex: '#12d9f2', elytron: '#6ef51a', terravox: '#cfa74e', luminor: '#ffe11a' };
 
 export class HUD {
   constructor() {

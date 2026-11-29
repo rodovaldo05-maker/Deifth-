@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 68 testes automatizados (física, suspensão, aero, pista, drift, saves)
+npm test           # 71 testes automatizados (física, suspensão, aero, pista, drift, saves)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -63,13 +63,22 @@ Teclas remapeáveis em Configurações → Controles. No celular: botões multit
 
 Estúdio escuro sem luminárias de teto (`js/render/showroom.js`): piso espelhado com reflexo real e desfocado do carro (Reflector a meia resolução; desligado nas qualidades "baixo"/"muito baixo"), plataforma embutida com anel de LED, parede de painéis com frisos e sanca de LED, halo que fica sempre atrás do carro para recortar a silhueta, luz principal e contraluzes que acompanham a órbita da câmera, sombra de contato e poeira em suspensão. A cor de destaque da sala muda para a cor da fabricante do carro exibido (TEMPEST azul, Corvara vermelho, Aurex dourado…). O enquadramento é calculado pelo tamanho do carro e pelo espaço livre entre os painéis de cada tela (PC e celular). Nos menus o bloom é mais contido e a vinheta mais forte.
 
+## DESORDEM Apocalipse (carro por componentes)
+
+19ª fabricante, criada a partir do logotipo do lobo e da folha de referência do autor. O Apocalipse é montado em duas camadas:
+
+1. **Carroceria-base** widebody de capô longo (mesmo loft dos outros carros, `js/data/cars.js`).
+2. **Kit de componentes** em `js/render/kits/desordem.js`: cada peça é uma função própria — para-lamas blindados (arcos de aço facetados, rebites e LED), placas rebitadas, espinhos da "juba" com lâmina roxa, capô com elevação central iluminada e extratores, frente (nariz em V com o lobo, splitter com presas, aletas de LED e canards), laterais (saias, guelras e tomada de ar), asa pescoço de cisne com placas laterais do lobo, traseira (difusor com aletas de LED, barra roxa, molduras dos escapes duplos) e interior roxo. O montador junta tudo sobre a carroceria e guarda a direção de cada peça para a **vista explodida** (`dev/showroom.html?cars=desordem_apocalipse&az=35&explode=0.6`).
+
+Peças desenhadas para ele: faróis "olho de lobo", lanternas angulares, entrada em colmeia e aros de 10 raios duplos com anel roxo. Pintura original: placas de aço pintadas, raios roxos, lobo rosnando (gerado no SpriteCook com a folha do autor como referência), DESORDEM / APOCALIPSE e "///". Os LEDs pulsam com o modo **Wolf Fury** (sobrepressão dos turbos). Ficha: V8 5.8 biturbo, 891 cv / 992 N·m medidos, RWD, DCT 7, 1720 kg, 0–100 em 5,2 s e 352 km/h medidos (os números de desempenho são proposta do jogo: a folha não traz ficha técnica).
+
 ## DNA das fabricantes e modos de desempenho
 
 Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, pontos fortes e fraqueza (`js/data/dna.js`). Cada carro tem um **modo** (tecla **M**, botão **MODO** no toque, L3/R3 no controle) que muda parâmetros físicos reais por alguns segundos, com recarga e limite térmico — Street Boost (Atlas), Torque Reserve (Grandal), Drift Master (Kaze), Aero Attack (Corvara), Hyper Speed (Aurex) e Thunder Overdrive (TEMPEST, um mapa por modelo). Nenhum modo aumenta a aderência dos pneus; a IA usa as mesmas regras. Detalhes, medições e pendências em [`docs/DNA_relatorio.md`](docs/DNA_relatorio.md).
 
 ## Fabricantes
 
-18 fabricantes fictícias com os símbolos oficiais enviados pelo autor (`assets/brands/<id>/symbol.webp`, `js/data/brands.js`); 6 delas têm carros no catálogo: Atlas, Grandal, Kaze, Corvara, Aurex e **TEMPEST**. Os símbolos aparecem nos filtros da concessionária, no painel "Todas as fabricantes", na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
+19 fabricantes fictícias com os símbolos oficiais enviados pelo autor (18 do guia + DESORDEM) (`assets/brands/<id>/symbol.webp`, `js/data/brands.js`); 7 delas têm carros no catálogo: Atlas, Grandal, Kaze, Corvara, Aurex, **TEMPEST** e **DESORDEM**. Os símbolos aparecem nos filtros da concessionária, no painel "Todas as fabricantes", na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
 
 **TEMPEST** (18ª fabricante do guia, independente da Aurex Tempesta) — três modelos jogáveis feitos a partir das referências do autor:
 

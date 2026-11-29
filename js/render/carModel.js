@@ -8,6 +8,10 @@ import * as THREE from 'three';
 import { DecalGeometry } from '../vendor/three/addons/geometries/DecalGeometry.js';
 import * as TX from './textures.js';
 import { BRAND_BY_ID, drawSymbol } from '../data/brands.js';
+import { buildDesordemKit, drawDesordemLivery } from './kits/desordem.js';
+
+// kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
+const KITS = { desordem: buildDesordemKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -239,6 +243,7 @@ function zigzag(g, pts, col, lw) {
 function drawBrandLivery(g, car, paint, U, V) {
   const m = car.model, L = car.dims.length, W = g.canvas.width;
   const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  if (m.livery === 'desordem') return drawDesordemLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   for (const side of [1, -1]) {
     if (m.livery === 'atlas') {
       // ATLAS: duas lâminas trapezoidais azul-petróleo (pernas do A) + filete grafite na soleira
@@ -459,7 +464,16 @@ function buildBody(car) {
     }
     return p.W;
   };
-  return { geo, capF, capR, prof, sideX, arches, ohR };
+  // altura da superfície superior (capô/teto) na posição lateral x
+  const topY = (z, x) => {
+    const p = prof(z), pts = sectionPoints(p, m), ax = Math.abs(x);
+    for (let k = NH; k > 0; k--) {
+      const a = pts[k], b = pts[k - 1];
+      if ((ax - a[0]) * (ax - b[0]) <= 0 && a[0] !== b[0]) return a[1] + (b[1] - a[1]) * (ax - a[0]) / (b[0] - a[0]);
+    }
+    return p.belt;
+  };
+  return { geo, capF, capR, prof, sideX, topY, arches, ohR };
 }
 
 // ---------- rodas ----------
@@ -498,6 +512,15 @@ function rimShape(style, r) {
       const h = sector(a0, a1, r * (i % 2 ? 0.55 : 0.34), r * 0.92, r * (i % 2 ? 0.06 : 0.16)); if (h) holes.push(h);
     }
   } else if (style === 'twelve') addSectors(12, r * 0.3, r * 0.93, r * 0.055); // leve, raios finos (KAZE)
+  else if (style === 'wolf') {
+    // DESORDEM: 10 raios duplos (janela grande + fenda estreita entre os pares)
+    const st = Math.PI * 2 / 10;
+    for (let i = 0; i < 10; i++) {
+      const a = i * st;
+      const big = sector(a, a + st * 0.78, r * 0.34, r * 0.93, r * 0.05); if (big) holes.push(big);
+      const slot = sector(a + st * 0.78, a + st, r * 0.55, r * 0.9, r * 0.045); if (slot) holes.push(slot);
+    }
+  }
   else addSectors(5, r * 0.36, r * 0.9, r * 0.22); // 'five' e padrão: cinco raios robustos (ATLAS)
   s.holes = holes;
   return s;
@@ -692,7 +715,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     const gr = bg.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(0.45, '#8a929c'); gr.addColorStop(0.55, '#3a4048'); gr.addColorStop(1, '#e6eaee');
     drawSymbol(bg, brand.id, 64, 64, 124, car.brand === 'tempest' ? '#2f8bff' : gr, TX.IMAGES['sym_' + brand.id]);
     const bt = TX.tex(bc);
-    if (m.rearWordmark) addDecal(TX.wordmarkCanvas(brand.displayName.toUpperCase(), car.name.toUpperCase()), 0, lights.tail.y - 0.12, -1, BACK, 0.72, 0.18 * 1.6, { metalness: 0.8, roughness: 0.2, emissive: new THREE.Color(0x2f8bff), emissiveMap: TX.tex(TX.wordmarkCanvas('', car.name.toUpperCase())), emissiveIntensity: 0.6 });
+    if (m.rearWordmark) addDecal(TX.wordmarkCanvas(brand.displayName.toUpperCase(), car.name.toUpperCase(), m.wordmarkHex), 0, lights.tail.y - 0.12, -1, BACK, 0.72, 0.18 * 1.6, { metalness: 0.8, roughness: 0.2, emissive: new THREE.Color(m.wordmarkColor ?? 0x2f8bff), emissiveMap: TX.tex(TX.wordmarkCanvas('', car.name.toUpperCase(), m.wordmarkHex)), emissiveIntensity: 0.6 });
     addDecal(bt, m.rearWordmark ? 0 : 0.35, m.rearWordmark ? lights.tail.y + 0.05 : (m.plateRear || 0.5) + 0.17, -1, BACK, m.rearWordmark ? 0.13 : 0.11, (m.rearWordmark ? 0.13 : 0.11) * 1.6, { metalness: 1, roughness: 0.12, ...(car.brand === 'tempest' ? { emissive: new THREE.Color(0x2f8bff), emissiveMap: bt, emissiveIntensity: 0.9 } : {}) });
   } else addDecal(TX.badgeCanvas(car.maker.toUpperCase()), 0.35, (m.plateRear || 0.5) + 0.17, -1, BACK, 0.28, 0.07 * 1.6, { metalness: 1, roughness: 0.1 });
 
@@ -797,7 +820,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
       if (!activeWing) aeroParts.userData.wing = pivot;
     }
     // splitter dianteiro
-    if (opts.aeroLevel >= 2) {
+    if (opts.aeroLevel >= 2 && kind !== 'kit') {
       const Wf = body.prof(L - 0.1).W;
       const sp = new THREE.Mesh(new THREE.BoxGeometry(Wf * 1.9, 0.015, 0.18), S.carbon);
       sp.position.set(0, body.prof(L - 0.05).sill - 0.01, L - 0.03); aeroParts.add(sp);
@@ -806,7 +829,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const aeroLevel = opts.aeroLevel || 0;
   const baseSp = m.spoiler === 'gtwing' ? 'gt' : m.spoiler;
   const spoilerKind = aeroLevel >= 4 ? 'timeattack' : aeroLevel >= 3 ? 'gt' : aeroLevel >= 1 && (baseSp === 'none' || baseSp === 'roof') ? 'ducktail' : baseSp;
-  buildSpoiler(m.spoiler === 'active' && aeroLevel < 3 ? 'active' : spoilerKind);
+  buildSpoiler(m.spoiler === 'kit' ? 'kit' : m.spoiler === 'active' && aeroLevel < 3 ? 'active' : spoilerKind); // 'kit': a asa vem do kit do modelo
 
   // ---------- linha em C cromada (hipercarro) ----------
   if (m.cLine) {
@@ -880,6 +903,9 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     interior.userData.wheel = wheelS;
   }
 
+  // ---------- kit de componentes do modelo (montado sobre a carroceria-base) ----------
+  const kit = m.kit && KITS[m.kit] ? KITS[m.kit]({ car, rt, paint, body, model, paintMat, S, addDecal, hit, interior, opts }) : null;
+
   // ---------- rodas + suspensão ----------
   const wheels = [];
   const wheelProtos = { true: buildWheel(car, true, paint, S), false: buildWheel(car, false, paint, S) };
@@ -916,7 +942,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   if (car.susp.solidRear) { axleBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 12), S.metal); root.add(axleBeam); }
 
   // ---------- brilhos (sprites aditivos) e chamas ----------
-  const glowMatHead = new THREE.SpriteMaterial({ map: S.glow, color: 0xdfeeff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.0 });
+  const glowMatHead = new THREE.SpriteMaterial({ map: S.glow, color: m.headGlow ?? 0xdfeeff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.0 });
   const glowMatTail = new THREE.SpriteMaterial({ map: S.glow, color: 0xff2030, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 });
   const glows = { head: [], tail: [] };
   for (const side of [1, -1]) {
@@ -939,7 +965,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   root.traverse((o) => { if (o.isMesh && o !== bodyMesh) { o.castShadow = o.castShadow || false; } });
 
   const api = {
-    root, model, bodyMesh, paintMat, glass, wheels, headMats, tailMats, glows, flames, interior, mirrorParts, susVis, decalMeshes,
+    root, model, bodyMesh, paintMat, glass, wheels, headMats, tailMats, glows, flames, interior, mirrorParts, susVis, decalMeshes, kit,
     car, rt,
     lightsOn: true,
     setLights(on, glow = 1) { this.lightsOn = on; this.glowK = glow; },
@@ -948,6 +974,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
       interior.visible = level === 0; susVis.visible = level === 0;
       for (const w of wheels) w.caliper.mesh.visible = level < 2;
       for (const d of decalMeshes) d.visible = level < 2 || tailMats.includes(d.material) || headMats.includes(d.material);
+      kit?.setLOD?.(level);
     },
     update(v, dt, t) {
       const rtw = rt.wheels;
@@ -996,6 +1023,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
           for (const st of activeWing.struts) { st.scale.y = Math.max(0.02, raise + 0.02); st.position.y = activeWing.y + (raise + 0.02) / 2; }
         }
       }
+      kit?.update?.(v, dt, t);
       const on = this.lightsOn;
       for (const mt of headMats) mt.emissiveIntensity = on ? 2.6 : 0.35;
       glowMatHead.opacity = on ? 0.85 * (this.glowK ?? 1) : 0;
