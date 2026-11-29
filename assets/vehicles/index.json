@@ -98,6 +98,27 @@
   "triangles": 49552
  },
  {
+  "id": "celeste_golden_sky",
+  "brand": "celeste",
+  "name": "Golden Sky",
+  "parts": 22,
+  "triangles": 57371
+ },
+ {
+  "id": "celeste_black_sky",
+  "brand": "celeste",
+  "name": "Black Sky",
+  "parts": 22,
+  "triangles": 54648
+ },
+ {
+  "id": "celeste_underworld",
+  "brand": "celeste",
+  "name": "Underworld",
+  "parts": 22,
+  "triangles": 57485
+ },
+ {
   "id": "atlas_vertice",
   "brand": "atlas",
   "name": "Vértice 1.6",

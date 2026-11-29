@@ -39,6 +39,8 @@ Fundos (menu, carregamento, garagem), artes dos cartões de modo e os 10 ícones
 | Nitro | Shift / N | X |
 | Embreagem (clutch kick) | C | B |
 | Marchas (ativa câmbio manual) | Q / E | LB / RB |
+| Modo da fabricante | M | L3 / R3 |
+| Tração FWD/RWD/AWD (CELESTE) | T | — |
 | Câmera / olhar para trás | V / B | Y |
 | Reposicionar / Pausa | R / Esc | Select / Start |
 
@@ -82,19 +84,41 @@ Medido: Apocalipse 377 km/h e 0–300 em 16,4 s; Caçador 402 km/h e 0–300 em 
 
 Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, pontos fortes e fraqueza (`js/data/dna.js`). Cada carro tem um **modo** (tecla **M**, botão **MODO** no toque, L3/R3 no controle) que muda parâmetros físicos reais por alguns segundos, com recarga e limite térmico — Street Boost (Atlas), Torque Reserve (Grandal), Drift Master (Kaze), Aero Attack (Corvara), Hyper Speed (Aurex) e Thunder Overdrive (TEMPEST, um mapa por modelo). Nenhum modo aumenta a aderência dos pneus; a IA usa as mesmas regras. Detalhes, medições e pendências em [`docs/DNA_relatorio.md`](docs/DNA_relatorio.md).
 
-## Fabricantes
+## Fabricantes e catálogo (56 carros, 21 fabricantes)
 
-19 fabricantes fictícias com os símbolos oficiais enviados pelo autor (18 do guia + DESORDEM) (`assets/brands/<id>/symbol.webp`, `js/data/brands.js`); 7 delas têm carros no catálogo: Atlas, Grandal, Kaze, Corvara, Aurex, **TEMPEST** e **DESORDEM**. Os símbolos aparecem nos filtros da concessionária, no painel "Todas as fabricantes", na garagem, no menu, na seleção de corrida, nos emblemas traseiros e nos centros de roda.
+21 fabricantes fictícias (18 do guia + **DESORDEM**, **MINOGON** e **CELESTE**), com os símbolos enviados pelo autor (o emblema da CELESTE, asas e estrela, foi desenhado para o projeto). Todas têm carros:
 
-**TEMPEST** (18ª fabricante do guia, independente da Aurex Tempesta) — três modelos jogáveis feitos a partir das referências do autor:
+- **10 originais** (Atlas Mille, Grandal SS6 4.1, Kaze Sora RS, Corvara Taurion V10, Aurex Tempesta W16, TEMPEST Trovoada/Estrondo/Exorcista, DESORDEM Apocalipse/Caçador). Números V2/V3 aplicados em `js/data/balanceV6.js` sem tocar na arte: Mille 135 cv, Sora RS com I6 2.5 turbo de 320 cv, Trovoada com V12 biturbo de 1850 cv.
+- **39 do catálogo** (`js/data/catalog.js`): gerados das fichas V2, com as dimensões, portas, escapes, aerofólio e aro do *Manual de Modelagem Modular* (`js/data/modelManual.js`). As peças vêm da biblioteca reaproveitável `js/render/kits/common.js`: bagageiro, faróis auxiliares, estepe, canards, capô ventilado, tomada, compressor, para-barros, proteção inferior, dutos laterais, carenagem, splitter e gaiola.
+- **V5**: DESORDEM **Desintegração** (V16 16.0 quadriturbo, 2000 cv) e MINOGON **Minotauro**, **Dragão** e **Brasa** (`js/data/cars_v5.js`, kits `js/render/kits/minogon.js`).
+- **V6**: CELESTE **Golden Sky**, **Black Sky** e **Underworld** (`js/data/cars_v6.js`, kit `js/render/kits/celeste.js`, física `js/physics/celeste.js`):
+  - **Tração FWD/RWD/AWD selecionável** (tecla **T** ou botão **4×4**);
+  - Celestial Wings;
+  - Golden Ascension;
+  - Black Wind Cleaver;
+  - Lamento das Almas (+35 % a cada 20 km);
+  - Rejeição Infernal.
 
-| Modelo | Motor | Tração | Massa | Potência / torque medidos | Final medida | 0–100 medido |
-|---|---|---|---|---|---|---|
-| Trovoada (cupê, 6 faróis redondos, asa alta) | V12 6.5 aspirado, DCT 8 | RWD | 1550 kg | 1059 cv / 950 N·m | 369 km/h | 4,6 s |
-| Estrondo (sedã de luxo, grade monumental, ornamento) | V12 6.8 biturbo, automático 8 | AWD | 2450 kg | 899 cv / 1296 N·m | 301 km/h | 3,3 s |
-| Exorcista (muscle blindado, placas rebitadas, ganchos) | V8 6.2 com compressor, automático 8 | RWD | 1850 kg | 969 cv / 1147 N·m | 334 km/h | 5,0 s |
+Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
-Os 0–100 alvo do guia (2,8 s e 3,2 s) não são alcançáveis com tração traseira nesta física sem forçar o resultado; os valores acima são medidos. Pintura original com Kirin nas portas (opção "Original Tempest" na pintura), anel de LED azul nas rodas, monograma T nas grades/rodas/traseira, LEDs nas soleiras e ornamento do capô removível no Estrondo.
+## Carros por peças
+
+Todo carro é montado em **peças nomeadas** (`peça:carroceria`, `chassi`, `caixas_de_roda`, `para_choque_dianteiro`, `farois`, `lanternas`, `retrovisores`, `vidros`, `escapamentos`, `difusor`, `aero`, `cockpit`, `kit` com um grupo por componente, `roda_DE/DD/TE/TD` e `suspensao`), seguindo as etapas P01–P16 do manual. Para refazer uma peça, ela é trocada sem mexer nas outras, e um carro semelhante reaproveita o mesmo molde (`model.template`) e as mesmas peças da biblioteca.
+
+- Vista explodida: `dev/showroom.html?cars=<id>&parts=0.6`.
+- Isolar peças: `dev/showroom.html?cars=<id>&only=carroceria+aero`.
+- Manifesto de cada carro (peças, malhas, triângulos, materiais e caixas): `assets/vehicles/<id>/manifest.json`, gerado por `node tools/export-manifests.cjs`.
+
+## Estabilidade e controle de drift
+
+- O ESC amortece a deriva residual quando você solta o volante: o carro não fica "escorregando" em alta.
+- Os limites de deriva diminuem com a velocidade.
+- A TEMPEST tem **Storm Balance**:
+  - vetorização de guinada;
+  - **controle de drift** que segura o ângulo entre ~20° e 38° conforme o volante, sem cortar potência (indicador "CONTROLE DE DRIFT" no HUD).
+  - O Caçador (Hunter Traction) e os CELESTE também têm o controle de drift.
+- No Distrito Neon, a chicane e o S de drift foram abertos e alargados.
+- Bancada: [`docs/DIRIGIBILIDADE_relatorio.md`](docs/DIRIGIBILIDADE_relatorio.md) e [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
 Origem das artes: símbolos das fabricantes = imagens do autor; decalque do Kirin nas portas da TEMPEST gerado no SpriteCook (`kirin_decal.webp`); fundos/ícones/artes de pista gerados no SpriteCook para o projeto. Nenhum nome ou símbolo foi verificado juridicamente.
 
@@ -102,7 +126,7 @@ Origem das artes: símbolos das fabricantes = imagens do autor; decalque do Kiri
 
 - Online/multiplayer **não implementado** (exige servidor autoritativo); a tela informa isso.
 - Três pistas (cidade, deserto, serra); horário fixo por pista. Porto industrial, litoral, aeroporto e tráfego: pendentes. Chuva reduz aderência e adiciona gotas, sem spray por roda.
-- Catálogo de 8 carros (5 originais + 3 TEMPEST); marcas reais não são usadas. As outras 12 fabricantes do guia aparecem só no painel de fabricantes (símbolo e modelos propostos), ainda sem carros.
+- Catálogo de 56 carros. Os carros do catálogo usam carrocerias procedurais escaladas de moldes (sem malhas GLB/PBR próprias nem portas/capô móveis). A física e as metas divergem em vários 0–100 de tração traseira e nas velocidades finais dos especiais V5/V6 (ver relatório).
 - Suspensão raycast sem massa não suspensa como grau de liberdade; eixo rígido modelado por cambagem acoplada e centro de rolagem alto; centro de rolagem aplicado como altura da força lateral.
 - Danos apenas numéricos (sem deformação visual); replay, foto, tandem/drift da IA, editor de envelopamento por camadas, editor de posição dos botões de toque, vista explodida e animações de instalação: pendentes.
 - Fonte OVERDRIVE VECTOR não foi criada; usa-se fallback do sistema.
