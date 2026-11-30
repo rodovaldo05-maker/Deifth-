@@ -111,7 +111,7 @@ export const DIFFS = {
 
 export const TIRE_PRICES = { street: 0, sport: 3000, semislick: 7000, slick: 12000, drift: 5000, drag: 6000, rain: 4000, rally: 5000, offroad: 4500 };
 
-export function tierOf(car) { return car.price >= 1e6 ? 6 : car.price >= 2e5 ? 3 : car.price >= 5e4 ? 1.5 : 1; }
+export function tierOf(car) { const p = car.priceOrig ?? car.price; return p >= 1e6 ? 6 : p >= 2e5 ? 3 : p >= 5e4 ? 1.5 : 1; }
 export function partPrice(car, cat, level) {
   const L = UPGRADES[cat].levels[level];
   return Math.round((L?.price || 0) * tierOf(car) / 100) * 100;

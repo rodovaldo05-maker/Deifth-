@@ -102,6 +102,11 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Economia revisada (v0.16)
+
+- **Preços:** carros até R$ 100 mil continuam iguais; acima disso a curva foi comprimida (`economyPrice` em `js/data/cars.js`). Ex.: R$ 200 mil → 155 mil, R$ 1,1 mi → 440 mil, R$ 2,8 mi → 790 mil, R$ 9,8 mi → 1,715 mi. O custo das peças continua pela faixa do preço de ficha (`priceOrig`).
+- **Bônus de classe nas recompensas** (corrida, drift e contra-relógio), pela classe medida do carro usado: D ×1 · C ×1,25 · B ×1,6 · A ×2,2 · S ×3 · S+ ×3,8 · X ×4,5. Vitória no Normal com 5 rivais: R$ 16.800 (D) até R$ 75.600 (X); no Lenda com 7 rivais, até ~R$ 165 mil. O resultado mostra o bônus aplicado. Os prêmios do Amistoso continuam os combinados (5k/4k/2,5k/1k e 10k/8k/5k/2k).
+
 ## ECLIPSE — veículo 57, seis rodas (v0.15)
 
 - **ECLIPSE Chaos** (`eclipse_chaos`, classe X, Mítica): V8 6,8 L de 1920 cv e 3050 N·m, 1820 kg, sequencial de 8, **seis rodas em três eixos** com esterço nos três (70/15/30°, por um centro de rotação comum), **tração 6x4** nos dois eixos traseiros e **Chaos Balance** (drift até 85° com comando coerente; correção automática de guinada ao soltar o comando, iniciando em 0,28 s; 0,20 s no Overdrive **Caos Absoluto**, que dá +12 % de potência por 15 s).

@@ -23,7 +23,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -44,6 +44,7 @@ const QUALITY = {
   ultra: { resScale: 1.25, shadows: true, bloom: true, motionBlur: true, physicsHz: 120, lite: false, speedLines: true },
 };
 const DIFFS = ['Fácil', 'Normal', 'Difícil', 'Lenda'];
+const CLASS_REWARD = { D: 1, C: 1.25, B: 1.6, A: 2.2, S: 3, 'S+': 3.8, X: 4.5 };
 const artUrl = (name) => `url("${new URL('assets/art/' + name + '.webp', location.href).href}")`;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
@@ -806,14 +807,17 @@ class App {
   showResults() {
     const S = this.session, res = S.results(), s = this.save, sand = this.settings.sandbox;
     const diffMul = [0.7, 1, 1.35, 1.7][S.difficulty] ?? 1;
+    // bônus de classe (v0.16): carros mais fortes correm em provas que pagam mais (o preço de topo é alcançável)
+    let pcls = 'D'; try { pcls = measureCached(this.raceOpts.car, this.raceOpts.cfg).r.cls; } catch { /* */ }
+    const classMul = CLASS_REWARD[pcls] ?? 1;
     let credits = 0, xp = 0, rep = 0;
     if (res.mode === 'friendly') {
       // prêmios fixos do Amistoso (sem multiplicador de dificuldade)
       const tbl = S.variant === 'garagem' ? [10000, 8000, 5000, 2000] : [5000, 4000, 2500, 1000];
       credits = tbl[Math.min(res.position, 4) - 1]; xp = 250 + (res.total - res.position) * 80; rep = res.position === 1 ? 25 : 8;
-    } else if (res.mode === 'race') { credits = ([12000, 8000, 6000, 4000, 2500, 1500, 1000, 800][res.position - 1] || 500) * diffMul * (S.opponents / 5 + 0.4); xp = 350 + (res.total - res.position) * 120; rep = res.position === 1 ? 40 : 10; }
-    else if (res.mode === 'drift') { credits = res.drift * 0.4; xp = res.drift * 0.04; rep = Math.round(res.drift / 4000); }
-    else if (res.mode === 'timeattack') { credits = isFinite(res.bestLap) ? 3000 : 0; xp = 300; }
+    } else if (res.mode === 'race') { credits = ([12000, 8000, 6000, 4000, 2500, 1500, 1000, 800][res.position - 1] || 500) * diffMul * (S.opponents / 5 + 0.4) * classMul; xp = 350 + (res.total - res.position) * 120; rep = res.position === 1 ? 40 : 10; }
+    else if (res.mode === 'drift') { credits = res.drift * 0.4 * classMul; xp = res.drift * 0.04; rep = Math.round(res.drift / 4000); }
+    else if (res.mode === 'timeattack') { credits = isFinite(res.bestLap) ? 3000 * classMul : 0; xp = 300; }
     if (sand || this.raceOpts.testDrive) { credits = 0; xp = 0; rep = 0; }
     credits = Math.round(credits); xp = Math.round(xp);
     const key = this.recKey(res.track, res.mode);
@@ -841,7 +845,7 @@ class App {
       ${res.order.map((r, i) => `<tr style="${r.player ? 'color:var(--cyan)' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.car)}</td><td class="r">${r.time ? fmtTime(r.time) : 'em pista'}</td><td class="r">${isFinite(r.best) ? fmtTime(r.best) : '—'}</td></tr>`).join('')}</table>
       <div class="kv" style="margin:10px 0"><span>Voltas</span><b class="num">${res.lapTimes.map(fmtTime).join(' · ') || '—'}</b><span>Pontos de drift</span><b class="num">${res.drift.toLocaleString('pt-BR')}</b><span>Danos</span><b>${Math.round(res.damage * 100)}%</b></div>
       ${res.challenges ? `<div class="group-title" style="margin-top:8px">Desafios dos biomas</div><table class="tbl">${res.challenges.map((c) => `<tr><td>${esc(c.name)}</td><td>${c.win ? `${esc(c.win.name)} · <b>${Math.round(c.win.value).toLocaleString('pt-BR')} ${c.unit}</b>${c.win.player ? ' 🏆' : ''}` : '—'}</td><td class="r">Você: ${Math.round(c.mine).toLocaleString('pt-BR')} ${c.unit}</td></tr>`).join('')}</table>` : ''}
-      <div class="reward">Recompensa: <b>${money(credits)}</b> · ${xp} XP · +${rep} REP${sand ? ' <span class="badge warn">SANDBOX</span>' : ''}</div>
+      <div class="reward">Recompensa: <b>${money(credits)}</b>${res.mode !== 'friendly' && classMul > 1 && credits ? ` <small class="muted">(bônus de classe ${pcls} ×${String(classMul).replace('.', ',')})</small>` : ''} · ${xp} XP · +${rep} REP${sand ? ' <span class="badge warn">SANDBOX</span>' : ''}</div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="r-garage">Garagem</button><button class="btn" id="r-menu">Menu</button><button class="btn primary" id="r-again">Repetir</button></div></div>`;
     $('#scr-results').classList.add('active');
     this.screen = 'results';

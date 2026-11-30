@@ -6,7 +6,7 @@ Fichas: `OVERDRIVE_ECLIPSE_Ficha_Balanceada_2` e `OVERDRIVE_Manual_Fisica_Compon
 
 | Item | Onde |
 |---|---|
-| Ficha (ID `eclipse_chaos`, fabricante **ECLIPSE**, modelo exibido como "Eclipse Chaos", classe X, Mítica, R$ 9.800.000) | `js/data/cars_eclipse.js`, `brands.js`, `dna.js`, `audioProfiles.js` |
+| Ficha (ID `eclipse_chaos`, fabricante **ECLIPSE**, modelo exibido como "Eclipse Chaos", classe X, Mítica, R$ 1.715.000 após a revisão de economia da v0.16 — ficha: R$ 9.800.000) | `js/data/cars_eclipse.js`, `brands.js`, `dna.js`, `audioProfiles.js` |
 | Eixos genéricos: `car.axles` (z relativo ao CG, carga, limite de esterço, motriz), freio por roda (`brakeShare`), barras por eixo e divisão de torque com N eixos. Carros de 4 rodas: comportamento idêntico (testes) | `js/data/parts.js`, `js/physics/vehicle.js` |
 | Seis rodas em três eixos, com contato, suspensão, freio, temperatura, rotação e esterço independentes | `vehicle.js` (os laços já eram por roda) |
 | Esterço nos três eixos por um centro instantâneo de rotação (CIR) comum | `js/physics/eclipse.js` |
