@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Vehicle } from '../physics/vehicle.js';
 import { onCarContact, damageFactor, cycleDrive } from '../physics/celeste.js';
+import { requestBurst, pulsarNitroPress } from '../physics/pulsar.js';
 import { clamp } from '../physics/math.js';
 import { buildRuntime, newBuildConfig } from '../data/parts.js';
 import { CARS, CAR_BY_ID } from '../data/cars.js';
@@ -178,9 +179,10 @@ export class RaceSession {
       pi.clutch = input.clutch;
       if (input.modePress) { if (running) p.requestMode(); input.modePress = false; }
       if (input.ignitionPress) { if (p.ignite()) this.emit({ t: 'ignition', player: true }); input.ignitionPress = false; }
-      if (input.drivePress) { if (running && p.cel) cycleDrive(p); input.drivePress = false; } // CELESTE: FWD/RWD/AWD
+      if (input.drivePress) { if (running && p.cel) cycleDrive(p); if (running && p.pul) requestBurst(p); input.drivePress = false; } // CELESTE: FWD/RWD/AWD · PULSAR: Burst
       // nitro: modo "tocar" (padrão) liga/desliga; modo "segurar" exige manter o botão
-      if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
+      if (p.pul) { if (input.nitroPress && running) pulsarNitroPress(p); input.nitroPress = false; pi.nitro = 0; this.nitroLatch = false; } // PULSAR: Twin Nitro por toques
+      else if (this.settings.nitroMode === 'hold') { pi.nitro = input.nitro; this.nitroLatch = false; input.nitroPress = false; }
       else {
         if (input.nitroPress) { this.nitroLatch = !this.nitroLatch && p.nitro > 0.02; input.nitroPress = false; }
         if (p.nitro <= 0.001) this.nitroLatch = false;

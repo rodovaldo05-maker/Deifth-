@@ -126,6 +126,13 @@
   "triangles": 76781
  },
  {
+  "id": "eclipse_pulsar",
+  "brand": "eclipse",
+  "name": "Pulsar",
+  "parts": 23,
+  "triangles": 55334
+ },
+ {
   "id": "atlas_vertice",
   "brand": "atlas",
   "name": "Vértice 1.6",

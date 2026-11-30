@@ -89,7 +89,7 @@
    "cv": 640,
    "nm": 600
   },
-  "price": 450000
+  "price": 255000
  },
  {
   "id": "aurex_tempesta",
@@ -112,7 +112,7 @@
    "cv": 1500,
    "nm": 1600
   },
-  "price": 2800000
+  "price": 790000
  },
  {
   "id": "tempest_trovoada",
@@ -137,7 +137,7 @@
    "top": 450,
    "cls": "X"
   },
-  "price": 9800000
+  "price": 1715000
  },
  {
   "id": "tempest_estrondo",
@@ -162,7 +162,7 @@
    "top": 355,
    "cls": "S"
   },
-  "price": 2800000
+  "price": 790000
  },
  {
   "id": "tempest_exorcista",
@@ -187,7 +187,7 @@
    "top": 390,
    "cls": "S+"
   },
-  "price": 3500000
+  "price": 905000
  },
  {
   "id": "desordem_apocalipse",
@@ -207,7 +207,7 @@
   "primary": "Resistência",
   "secondary": "Explosão",
   "target": {},
-  "price": 2800000
+  "price": 790000
  },
  {
   "id": "desordem_cacador",
@@ -230,7 +230,7 @@
    "cv": 1250,
    "nm": 1380
   },
-  "price": 3500000
+  "price": 905000
  },
  {
   "id": "desordem_desintegracao",
@@ -256,7 +256,7 @@
    "t100": 2.8,
    "cls": "X"
   },
-  "price": 9800000
+  "price": 1715000
  },
  {
   "id": "minogon_minotauro",
@@ -282,7 +282,7 @@
    "t100": 3.4,
    "cls": "S"
   },
-  "price": 2800000
+  "price": 790000
  },
  {
   "id": "minogon_dragao",
@@ -308,7 +308,7 @@
    "t100": 2.5,
    "cls": "S+"
   },
-  "price": 3500000
+  "price": 905000
  },
  {
   "id": "minogon_brasa",
@@ -334,7 +334,7 @@
    "t100": 2.3,
    "cls": "X"
   },
-  "price": 9800000
+  "price": 1715000
  },
  {
   "id": "celeste_golden_sky",
@@ -360,7 +360,7 @@
    "t100": 3,
    "cls": "S"
   },
-  "price": 2800000
+  "price": 790000
  },
  {
   "id": "celeste_black_sky",
@@ -386,7 +386,7 @@
    "t100": 2.5,
    "cls": "S+"
   },
-  "price": 3500000
+  "price": 905000
  },
  {
   "id": "celeste_underworld",
@@ -412,7 +412,7 @@
    "t100": 2.6,
    "cls": "X"
   },
-  "price": 9800000
+  "price": 1715000
  },
  {
   "id": "eclipse_chaos",
@@ -438,7 +438,33 @@
    "t100": 2.8,
    "cls": "X"
   },
-  "price": 9800000
+  "price": 1715000
+ },
+ {
+  "id": "eclipse_pulsar",
+  "brand": "eclipse",
+  "name": "Pulsar",
+  "cv": 3297,
+  "nm": 4950,
+  "mass": 1695,
+  "drive": "AWD",
+  "t100": 2.57,
+  "t200": 5.07,
+  "top": 425,
+  "brake100": 34.9,
+  "latG": 1.23,
+  "PI": 862,
+  "cls": "X",
+  "primary": "Explosão",
+  "secondary": "Velocidade",
+  "target": {
+   "cv": 3280,
+   "nm": 4950,
+   "top": 425,
+   "t100": 1.8,
+   "cls": "X"
+  },
+  "price": 1715000
  },
  {
   "id": "atlas_vertice",
@@ -542,7 +568,7 @@
    "t100": 4.5,
    "cls": "B"
   },
-  "price": 240000
+  "price": 170000
  },
  {
   "id": "kaze_sora_r",
@@ -594,7 +620,7 @@
    "t100": 3.9,
    "cls": "A"
   },
-  "price": 310000
+  "price": 200000
  },
  {
   "id": "corvara_taurion_v12",
@@ -620,7 +646,7 @@
    "t100": 2.9,
    "cls": "S"
   },
-  "price": 1100000
+  "price": 440000
  },
  {
   "id": "corvara_scatto",
@@ -646,7 +672,7 @@
    "t100": 3.3,
    "cls": "A"
   },
-  "price": 620000
+  "price": 310000
  },
  {
   "id": "aurex_zenith",
@@ -672,7 +698,7 @@
    "t100": 2.6,
    "cls": "S"
   },
-  "price": 3200000
+  "price": 855000
  },
  {
   "id": "aurex_stratum",
@@ -698,7 +724,7 @@
    "t100": 2.4,
    "cls": "X"
   },
-  "price": 8500000
+  "price": 1570000
  },
  {
   "id": "navor_raiden",
@@ -724,7 +750,7 @@
    "t100": 4.8,
    "cls": "B"
   },
-  "price": 180000
+  "price": 145000
  },
  {
   "id": "navor_riku",
@@ -750,7 +776,7 @@
    "t100": 3.6,
    "cls": "A"
   },
-  "price": 350000
+  "price": 215000
  },
  {
   "id": "navor_nami",
@@ -776,7 +802,7 @@
    "t100": 4.4,
    "cls": "B"
   },
-  "price": 220000
+  "price": 165000
  },
  {
   "id": "rotek_vortex_r2",
@@ -828,7 +854,7 @@
    "t100": 3.8,
    "cls": "A"
   },
-  "price": 390000
+  "price": 235000
  },
  {
   "id": "borevan_frost",
@@ -854,7 +880,7 @@
    "t100": 5.1,
    "cls": "B"
   },
-  "price": 125000
+  "price": 115000
  },
  {
   "id": "borevan_frost_rally",
@@ -880,7 +906,7 @@
    "t100": 4.3,
    "cls": "B"
   },
-  "price": 210000
+  "price": 160000
  },
  {
   "id": "mordrak_hammer_v8",
@@ -906,7 +932,7 @@
    "t100": 4.6,
    "cls": "B"
   },
-  "price": 190000
+  "price": 150000
  },
  {
   "id": "mordrak_hammer_sc",
@@ -932,7 +958,7 @@
    "t100": 3.5,
    "cls": "A"
   },
-  "price": 510000
+  "price": 275000
  },
  {
   "id": "mordrak_titan",
@@ -958,7 +984,7 @@
    "t100": 4.5,
    "cls": "B"
   },
-  "price": 290000
+  "price": 195000
  },
  {
   "id": "westforge_falconer",
@@ -984,7 +1010,7 @@
    "t100": 4.4,
    "cls": "B"
   },
-  "price": 180000
+  "price": 145000
  },
  {
   "id": "westforge_iron_gt",
@@ -1010,7 +1036,7 @@
    "t100": 3.9,
    "cls": "A"
   },
-  "price": 380000
+  "price": 230000
  },
  {
   "id": "westforge_iron_xr",
@@ -1036,7 +1062,7 @@
    "t100": 5.3,
    "cls": "B"
   },
-  "price": 330000
+  "price": 210000
  },
  {
   "id": "veltrix_axis_rs",
@@ -1062,7 +1088,7 @@
    "t100": 4.7,
    "cls": "B"
   },
-  "price": 160000
+  "price": 135000
  },
  {
   "id": "veltrix_axis_gt",
@@ -1088,7 +1114,7 @@
    "t100": 3.9,
    "cls": "A"
   },
-  "price": 340000
+  "price": 215000
  },
  {
   "id": "veltrix_axis_touring",
@@ -1114,7 +1140,7 @@
    "t100": 4.8,
    "cls": "B"
   },
-  "price": 195000
+  "price": 150000
  },
  {
   "id": "rhevon_crest_gt6",
@@ -1140,7 +1166,7 @@
    "t100": 3.6,
    "cls": "A"
   },
-  "price": 560000
+  "price": 290000
  },
  {
   "id": "rhevon_crest_track",
@@ -1166,7 +1192,7 @@
    "t100": 3,
    "cls": "S"
   },
-  "price": 1250000
+  "price": 480000
  },
  {
   "id": "solvane_solaris",
@@ -1192,7 +1218,7 @@
    "t100": 3.8,
    "cls": "A"
   },
-  "price": 950000
+  "price": 405000
  },
  {
   "id": "solvane_ember",
@@ -1218,7 +1244,7 @@
    "t100": 3.9,
    "cls": "A"
   },
-  "price": 680000
+  "price": 330000
  },
  {
   "id": "nordvex_glacier",
@@ -1244,7 +1270,7 @@
    "t100": 3.2,
    "cls": "S"
   },
-  "price": 1150000
+  "price": 455000
  },
  {
   "id": "nordvex_axiom",
@@ -1270,7 +1296,7 @@
    "t100": 2.6,
    "cls": "S+"
   },
-  "price": 3900000
+  "price": 970000
  },
  {
   "id": "elytron_pulse",
@@ -1296,7 +1322,7 @@
    "t100": 4.1,
    "cls": "B"
   },
-  "price": 280000
+  "price": 190000
  },
  {
   "id": "elytron_ion",
@@ -1322,7 +1348,7 @@
    "t100": 2.3,
    "cls": "S+"
   },
-  "price": 2600000
+  "price": 755000
  },
  {
   "id": "elytron_voltaris",
@@ -1348,7 +1374,7 @@
    "t100": 3,
    "cls": "S"
   },
-  "price": 1100000
+  "price": 440000
  },
  {
   "id": "terravox_ridge",
@@ -1374,7 +1400,7 @@
    "t100": 8,
    "cls": "C"
   },
-  "price": 140000
+  "price": 125000
  },
  {
   "id": "terravox_canyon",
@@ -1400,7 +1426,7 @@
    "t100": 5.1,
    "cls": "B"
   },
-  "price": 420000
+  "price": 245000
  },
  {
   "id": "luminor_spark",

@@ -4,6 +4,8 @@
 // (js/physics/eclipse.js); aerofólio retrátil; nitro +18 % por 8 s; teto de bônus somados +25 %.
 // Dados mecânicos da arte; o resto são propostas de balanceamento ajustadas por medição (docs/eclipse_relatorio.md).
 
+import { baseTorque, scaleTemplate, tplFrom } from './catalog.js';
+
 const CV = 735.49875;
 const tireR = (w, p, rim) => +((rim * 25.4 / 2 + w * p / 100) / 1000).toFixed(3);
 
@@ -85,6 +87,67 @@ export function buildEclipse() {
       plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xff2aa8, wordmarkHex: '#ff2aa8', headGlow: 0xff3cc8, flameColor: 0xff2aa8, modeFlames: true,
       rim: { style: 'yspoke', color: '#dfe3e8', size: 0.8 }, caliper: '#ff2aa8', disc: 0.78, carbonDisc: true,
       exhaust: [{ x: -0.7, r: 0.05, y: 0.3, kind: 'round' }, { x: -0.58, r: 0.05, y: 0.3, kind: 'round' }, { x: 0.58, r: 0.05, y: 0.3, kind: 'round' }, { x: 0.7, r: 0.05, y: 0.3, kind: 'round' }],
+      spoiler: 'kit', bumpers: 'body', sideSkirt: true, stripe: 'livery', led: '#ff2aa8',
+    },
+  };
+}
+
+// ---------------------------------------------------------------- ECLIPSE PULSAR (veículo 58)
+// Ficha OVERDRIVE_ECLIPSE_PULSAR_Ficha_Balanceada: dois V8 7.4 biturbo (Dual Core, um por eixo), 3280 cv / 4950 N·m
+// combinados (1640 cv / 2475 N·m cada), 10 200 rpm, 1695 kg, AWD inteligente, duas transmissões sincronizadas de 9
+// marchas, 8 escapes, dois reservatórios de nitro, estabilizadores traseiros retráteis. A curva abaixo é de UM motor;
+// js/physics/pulsar.js coordena os dois (Burst, Twin Nitro, Supernova, temperatura e integridade por motor).
+export function buildPulsar(baseCars) {
+  const T = Object.fromEntries(baseCars.map((c) => [c.id, c]));
+  const dims = { length: 4.78, width: 2.12, height: 1.12, wheelbase: 2.8, trackF: 1.76, trackR: 1.78, ohF: 1.02, clearance: 0.095 };
+  const sc = scaleTemplate(tplFrom(T.desordem_cacador), dims);
+  // compressores de alto fluxo em três estágios de resposta (curva de pressão rápida); potência por motor limitada a 1640 cv
+  const turbo = { maxBoost: 1.0, gain: 0.5, spoolStart: 1300, spoolFull: 3400, lagRate: 9 };
+  const curve = [[1000, 800], [2000, 1500], [3000, 2100], [4000, 2450], [4500, 2475], [5500, 2090], [6500, 1770], [7500, 1535], [8500, 1355], [9500, 1200], [10200, 1080], [10400, 1040]];
+  return {
+    id: 'eclipse_pulsar', brand: 'eclipse', v6: true, eclipse: true,
+    name: 'Pulsar', maker: 'Eclipse', year: 2027, origin: 'Fictícia', category: 'Hipercarro de arrancada', rarity: 'Mítica', generation: '1ª geração',
+    project: 'Aceleração explosiva / Arrancadas / Retomadas', price: 9800000, classTarget: 'X', targets: { top: 425, t100: 1.8, t200: 4.2, t300: 8.5, cv: 3280, nm: 4950 },
+    blurb: 'ECLIPSE PULSAR: dois V8 7.4 biturbo sincronizados (Dual Core: um motor por eixo), 3280 cv e 4950 N·m combinados, AWD inteligente, 9 marchas. Pulsar Burst (+25 % por 3 s), Twin Nitro (dianteiro +10 %, traseiro +15 %, sincronizado +25 %) e Overdrive Supernova (pico +45 %, 450 km/h temporários). Domina a aceleração instantânea; cede em curvas fechadas, resistência e consumo.',
+    electronics: { tcs: { slip: 0.08, gain: 11, recover: 12 }, vector: 1.3, driftControl: 0 },
+    dual: { count: 2 },
+    uiRatings: { controle: 90, drift: 86, agilidade: 89, estabilidade: 94 },
+    armor: 1.12, aiGrip: 0.97,
+    dims, mass: 1695, weightFront: 0.47, cgHeight: 0.4,
+    wheelF: { R: tireR(285, 30, 20), width: 0.285 }, wheelR: { R: tireR(335, 30, 21), width: 0.335 }, tire: 'semislick',
+    engine: {
+      layout: 'Pulsar Dual Core 2× V8 7.4 biturbo', cyl: 8, idle: 1000, redline: 10200, limiter: 10400, inertia: 0.2, friction: 95,
+      torque: baseTorque(curve, turbo), turbo, sound: { base: 0.85, grit: 0.75, sub: 0.7, filter: 1.05, shiftPop: true },
+    },
+    gearbox: { ratios: [3.3, 2.42, 1.9, 1.55, 1.29, 1.1, 0.95, 0.83, 0.73], final: 3.25, reverse: 3.3, eff: 0.9, shiftTime: 0.045, type: 'Dupla sequencial 9 (sincronizadas)' },
+    drive: 'AWD', awdFront: 0.5, diff: { type: 'lsd', preload: 170, lock: 0.45 },
+    brakes: { maxTorque: 20000, bias: 0.58, handbrake: 2400, thermalMass: 18000, fadeTemp: 1050, cooling: 2.0 },
+    susp: {
+      typeF: 'Independente adaptativa', typeR: 'Independente adaptativa', freqF: 2.5, freqR: 2.7, zetaBump: 0.55, zetaReb: 0.85,
+      Lstatic: 0.17, bumpRoomF: 0.05, bumpRoomR: 0.05, arbF: 30000, arbR: 22000,
+      camberF: -2.0, camberR: -1.4, toeF: 0, toeR: 0.12, caster: 7, camberGainF: -15, camberGainR: -11,
+      rollCenterF: 0.06, rollCenterR: 0.1, motionRatioF: 0.7, motionRatioR: 0.75,
+    },
+    steer: { maxAngle: 38, ackermann: 0.4, rate: 3.8, returnRate: 5.8, highSpeedFrac: 0.24, refSpeed: 55 },
+    aero: { Cd: 0.34, A: 2.05, ClAf: 0.32, ClAr: 0.5, groundEffect: 0.5,
+      active: true, curveRaise: true, wingBase: 2, wingHigh: 14, wingLow: 0, wingBrake: 42, wingRate: 45, activeSpeed: 40, wingClPerDeg: 0.03, wingCdPerDeg: 0.008, drs: true },
+    nitro: { power: Math.round(3280 * CV * 0.15), duration: 6, ramp: 0, dual: true },
+    model: {
+      profile: sc.profile, cabin: sc.cabin, doors: sc.doors, hoodRear: sc.hoodRear, trunkFront: sc.trunkFront, mirrors: sc.mirrors, template: 'desordem_cacador',
+      engineHole: 9, engineBay: 5, engineKind: 'pulsar',
+      style: 'pulsar', kit: 'pulsar', livery: 'pulsar',
+      shoulder: 0.06, tumble: 1.0, flare: 0.07, archGap: 0.04, boxy: 0.78,
+      paint: '#0f1013', finish: 'metallic', accent: '#0a0a0c', stripeHex: '#ff2aa8',
+      lights: {
+        head: { kind: 'pulsarEye', y: 0.58, x: 0.64, w: 0.5, h: 0.09, color: 0xff3cc8 },
+        tail: { kind: 'pulsarTail', y: 0.72, x: 0.62, w: 0.48, h: 0.08 },
+        grille: { kind: 'hex', y: 0.32, w: 1.2, h: 0.14, mat: { metalness: 0.3, roughness: 0.5 } },
+        lowerIntake: null,
+      },
+      plateFront: 0, plateRear: 0, rearWordmark: true, wordmarkColor: 0xff2aa8, wordmarkHex: '#ff2aa8', headGlow: 0xff3cc8, flameColor: 0x9be22a, modeFlames: true,
+      rim: { style: 'ten', color: '#dfe3e8', size: 0.82 }, caliper: '#9be22a', disc: 0.8, carbonDisc: true,
+      // 8 escapes: 4 na traseira (aqui) + 4 laterais no kit (2 por lado, antes da roda traseira)
+      exhaust: [{ x: -0.62, r: 0.055, y: 0.3, kind: 'round' }, { x: -0.5, r: 0.055, y: 0.3, kind: 'round' }, { x: 0.5, r: 0.055, y: 0.3, kind: 'round' }, { x: 0.62, r: 0.055, y: 0.3, kind: 'round' }],
       spoiler: 'kit', bumpers: 'body', sideSkirt: true, stripe: 'livery', led: '#ff2aa8',
     },
   };

@@ -211,6 +211,13 @@ export function headlightCanvases(kind) {
     g.fillStyle = lg; g.beginPath(); g.arc(cx, cy, R0 - 12, 0, Math.PI * 2); g.fill();
     ge.fillStyle = '#bbbbbb'; ge.beginPath(); ge.arc(cx, cy, R0 - 26, 0, Math.PI * 2); ge.fill();
     lensShine(g, W, H);
+  } else if (kind === 'pulsarEye') {
+    // PULSAR: farol angular estreito com dupla lâmina de LED rosa e ponta verde-limão
+    poly(g, [[6, 150], [W - 6, 40], [W - 30, 120], [40, 220]]); g.fillStyle = '#060608'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#2a2a30'; g.stroke();
+    const led = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(30, 160); ctx.lineTo(W * 0.5, 96); ctx.lineTo(W - 24, 56); ctx.stroke(); ctx.beginPath(); ctx.moveTo(70, 196); ctx.lineTo(W * 0.55, 140); ctx.lineTo(W - 60, 104); ctx.stroke(); };
+    led(g, '#ff6ad0', 12); led(ge, '#ffffff', 14);
+    g.fillStyle = '#9be22a'; g.beginPath(); g.moveTo(W - 50, 50); g.lineTo(W - 10, 42); g.lineTo(W - 34, 70); g.closePath(); g.fill();
+    lensShine(g, W, H);
   } else if (kind === 'wolfEye') {
     // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
     const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
@@ -308,6 +315,10 @@ export function taillightCanvases(kind) {
     // ECLIPSE: lanterna rosa em cunha com três filetes e moldura escura
     poly(g, [[0, 70], [W, 40], [W - 12, 200], [20, 210]]); g.fillStyle = '#12040c'; g.fill();
     for (let q = 0; q < 3; q++) { const y = 80 + q * 40; const p = [[20, y + 4], [W - 20, y - 18], [W - 26, y + 6], [26, y + 26]]; poly(g, p); g.fillStyle = '#ff2aa8'; g.fill(); poly(ge, p); ge.fillStyle = '#ffffff'; ge.fill(); }
+  } else if (kind === 'pulsarTail') {
+    // PULSAR: lanterna em seta com segmentos rosa
+    poly(g, [[0, 90], [W, 50], [W - 16, 190], [24, 200]]); g.fillStyle = '#12040c'; g.fill();
+    for (let q = 0; q < 6; q++) { const x = 30 + q * 74; const p = [[x, 150 - q * 8], [x + 60, 120 - q * 8], [x + 64, 150 - q * 8], [x + 4, 178 - q * 8]]; poly(g, p); g.fillStyle = '#ff2aa8'; g.fill(); poly(ge, p); ge.fillStyle = '#ffffff'; ge.fill(); }
   } else if (kind === 'wolfTail') {
     // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
     poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();

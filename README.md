@@ -102,6 +102,12 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## ECLIPSE PULSAR — veículo 58 (v0.18)
+
+- **Eclipse Pulsar** (`eclipse_pulsar`, classe X, Mítica): **Dual Core** — dois V8 7.4 biturbo, um por eixo, com rotação, temperatura e integridade próprias (3280 cv / 4950 N·m combinados), AWD e 9 marchas sincronizadas.
+- Habilidades: **Pulsar Burst** (botão BURST / tecla T, +25 % por 3 s, carga por condução), **Twin Nitro** (toque = traseiro +15 % ou dianteiro +10 %; segundo toque = sincronizado +25 %) e **Supernova** (Overdrive M, pico +45 %, 450 km/h temporários). Estabilizadores traseiros retráteis animados.
+- Medido: 0–100 2,62 s, 0–300 7,79 s, 425 km/h (450 na Supernova); paridade de voltas na classe X −1,58 % em média. Detalhes e divergências: `docs/pulsar_relatorio.md`.
+
 ## Rally Chaos — Território do Caos (v0.17)
 
 - Novo modo **separado** (menu › Rally Chaos): combate veicular arcade em campo aberto de **5 × 5 km** gerado por semente fixa (terra, areia com dunas, cascalho, rocha, gramado seco; crateras, rampas naturais, ~2800 rochas — 706 com colisor —, montanhas na borda, 4 suprimentos), com streaming por setores de 250 m.

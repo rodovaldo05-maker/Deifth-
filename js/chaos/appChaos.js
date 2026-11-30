@@ -62,6 +62,7 @@ export function installChaos(App) {
       $id('touch').classList.toggle('hidden', !touch);
       document.body.classList.toggle('touch-ui', !!touch);
       this.ensureChaosTouch(touch);
+      { const db = document.querySelector('#touch [data-act="drive"]'); if (db) { db.hidden = !pv.pul && !pv.cel; db.textContent = pv.pul ? 'BURST' : '4×4'; } }
       document.body.classList.add('in-race');
       document.querySelectorAll('.screen.active').forEach((e) => e.classList.remove('active'));
       this.stack = []; this.screen = 'race'; this.paused = false; this.chaosOverT = null;
@@ -94,6 +95,7 @@ export function installChaos(App) {
     const running = !this.paused && this.screen !== 'results';
     if (running && inp.pressed('nitro')) inp.state.nitroPress = true;
     if (running && inp.pressed('mode')) inp.state.modePress = true;
+    if (running && inp.pressed('drive')) inp.state.drivePress = true; // PULSAR: Burst
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
     if (running) this.handleChaosEvents(S);
     if (!this.session) return;

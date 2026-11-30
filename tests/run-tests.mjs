@@ -223,8 +223,8 @@ for (const car of CARS) {
     // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
     // fichas exclusivas DESORDEM e TEMPEST: até 15 s / 45 s / +30 %, sempre com limite de torque e reserva de nitro
     const des = ['desordem', 'tempest', 'minogon', 'celeste', 'eclipse'].includes(car.brand);
-    ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 60 : 35), 'faixas do guia'); // V5: Desintegração 55 s, Brasa 60 s
-    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.3 : 0.12), 'torque');
+    ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? (car.id === 'eclipse_pulsar' ? 65 : 60) : 35), 'faixas do guia'); // Supernova: recarga 65 s pela ficha // V5: Desintegração 55 s, Brasa 60 s
+    if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? (car.id === 'eclipse_pulsar' ? 0.45 : 0.3) : 0.12), 'torque'); // Supernova: pico +45 % pela ficha
     if (des) ok(m.fx.cap > 0 && m.fx.tq <= m.fx.cap + 1e-9 && m.nitroMin > 0 && m.nitroCost > 0, 'limite de torque e reserva de nitro');
   });
 }
@@ -364,8 +364,8 @@ t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
 
 // ---------------------------------------------------------------- V5 / V6 / manual modular
 const mkV = (id) => { const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
-t('catálogo: 57 carros, 22 fabricantes, IDs únicos; V5 (4), CELESTE (3) e ECLIPSE presentes', () => {
-  ok(CARS.length === 57, CARS.length); ok(new Set(CARS.map((c) => c.id)).size === 57); ok(CAR_BY_ID.eclipse_chaos);
+t('catálogo: 58 carros, 22 fabricantes, IDs únicos; V5 (4), CELESTE (3) e ECLIPSE (2) presentes', () => {
+  ok(CARS.length === 58, CARS.length); ok(new Set(CARS.map((c) => c.id)).size === 58); ok(CAR_BY_ID.eclipse_chaos && CAR_BY_ID.eclipse_pulsar);
   for (const id of ['desordem_desintegracao', 'minogon_minotauro', 'minogon_dragao', 'minogon_brasa', 'celeste_golden_sky', 'celeste_black_sky', 'celeste_underworld']) ok(CAR_BY_ID[id], id);
   ok(CAR_BY_ID.grandal_brasa && CAR_BY_ID.minogon_brasa && CAR_BY_ID.grandal_brasa.brand === 'grandal'); // Grandal Brasa V8 ≠ MINOGON Brasa
 });
@@ -564,6 +564,50 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
     const foe = S.cars.find((c) => c.ai); foe.protectT = 0; S.destroy(foe, S.player); ok(!foe.alive && S.player.sc.kills === 1);
     run(S, 5.2); ok(foe.alive && foe.protectT > 0 && foe.hp === foe.maxHp, 'reapareceu protegido');
     const d = Math.hypot(foe.v.pos.x - S.player.v.pos.x, foe.v.pos.z - S.player.v.pos.z); ok(d >= 140, 'fora da visão imediata ' + d.toFixed(0));
+  });
+}
+
+// ---------------------------------------------------------------- ECLIPSE PULSAR (Dual Core, Burst, Twin Nitro, Supernova)
+{
+  const { requestBurst, pulsarNitroPress, PULSAR } = await import('../js/physics/pulsar.js');
+  const mkP = () => { const c = CAR_BY_ID.eclipse_pulsar; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
+  const H = 1 / 120;
+  t('PULSAR: 3280 cv / 4950 N·m combinados; dois motores, um por eixo, com rotações independentes', () => {
+    const v = mkP(); ok(Math.abs(v.rt.stats.peakPower / 735.5 - 3280) < 40 && Math.abs(v.rt.stats.peakTorque - 4950) < 30, Math.round(v.rt.stats.peakPower / 735.5));
+    ok(v.pul.units.length === 2 && v.pul.units[0].split.join() === '1,0' && v.pul.units[1].split.join() === '0,1');
+    v.input.throttle = 1; for (let i = 0; i < 60; i++) v.step(H);
+    ok(Math.abs(v.engine.rpm - v.engine2.rpm) > 50, `rpm ${Math.round(v.engine.rpm)} / ${Math.round(v.engine2.rpm)} (não forçados iguais)`);
+  });
+  t('PULSAR: motor avariado entrega menos e a demanda passa ao outro; sem aceleração aplicada direto ao chassi', () => {
+    const run = (integ) => { const v = mkP(); if (integ) v.pul.integ = integ; v.input.throttle = 1; let t = 0; while (v.speedFwd < 200 / 3.6 && t < 20) { v.step(H); t += H; } return t; };
+    const ok2 = run(null), front = run([0.2, 1]);
+    ok(front > ok2 * 1.05, `0–200 com motor dianteiro avariado: ${front.toFixed(2)} s × ${ok2.toFixed(2)} s`);
+    const v = mkP(); v.pul.integ = [0.2, 1]; v.input.throttle = 0.5; v.step(H); ok(v.pul.units[1].mul > 1 - 1e-9, 'traseiro assume demanda em carga parcial');
+  });
+  t('PULSAR Burst: só carrega andando (não parado), exige 100 %, +25 % por 3 s, ciclo mínimo 30 s', () => {
+    const v = mkP(); for (let i = 0; i < 120 * 30; i++) v.step(H); ok(v.pul.burst === 0, 'parado não carrega');
+    requestBurst(v); v.step(H); ok(v.pul.burstT === 0, 'sem carga não ativa');
+    v.input.throttle = 1; let n = 0; while (v.pul.burst < 1 && n < 120 * 60) { v.step(H); n++; } ok(v.pul.burst >= 1 && n / 120 >= 25, 'carga ' + (n / 120).toFixed(1) + ' s');
+    requestBurst(v); for (let i = 0; i < 60; i++) v.step(H); ok(v.pul.burstT > 0 && Math.abs(v.pul.bonus - PULSAR.burst) < 0.02 && v.pul.burst === 0, 'ativo ' + v.pul.bonus);
+    for (let i = 0; i < 120 * 3; i++) v.step(H); ok(v.pul.burstT <= 0 && v.pul.bonus < 0.01, 'terminou em 3 s');
+  });
+  t('PULSAR Twin Nitro: traseiro +15 %, dianteiro +10 %, sincronizado +25 % consumindo os dois; sem reserva negativa', () => {
+    const v = mkP(); v.input.throttle = 1; for (let i = 0; i < 120; i++) v.step(H);
+    pulsarNitroPress(v); v.step(H); ok(v.pul.active === 'R' && Math.abs(v.pul.bonus - 0.15) < 1e-9, 'traseiro');
+    pulsarNitroPress(v); v.step(H); ok(v.pul.active === 'S' && Math.abs(v.pul.bonus - 0.25) < 1e-9, 'sincronizado');
+    for (let i = 0; i < 120 * 6; i++) v.step(H); ok(!v.pul.active && v.pul.nitroF >= 0 && v.pul.nitroR >= 0 && v.pul.nitroF < 0.2 && v.pul.nitroR < 0.2, `consumiu ${v.pul.nitroF.toFixed(2)}/${v.pul.nitroR.toFixed(2)}`);
+    pulsarNitroPress(v); v.step(H); ok(!v.pul.active || v.pul.nitroF > 0 || v.pul.nitroR > 0, 'sem reativação gratuita');
+  });
+  t('PULSAR Supernova: curva 0→+45 %→0 em 5 s, substitui os demais bônus (teto 45 %), 450 km/h temporários e retorno gradual', () => {
+    const v = mkP(); v.input.throttle = 1; while (v.speedFwd < 40) v.step(H);
+    pulsarNitroPress(v); v.step(H); v.input.mode = true; v.step(H);
+    const at = (s) => { for (let i = 0; i < Math.round(s * 120); i++) v.step(H); return (v.modeFx.tq || 0) * v.modeRamp; };
+    const b05 = at(0.5), b2 = at(1.5), b4 = at(2), b55 = at(1.5);
+    ok(b05 > 0.18 && b05 < 0.27 && Math.abs(b2 - 0.45) < 1e-6 && b4 > 0.18 && b4 < 0.27 && b55 === 0, `${b05.toFixed(2)} ${b2.toFixed(2)} ${b4.toFixed(2)} ${b55}`);
+    ok(v.rt.mode.recovery === 65);
+    const w = mkP(); w.input.throttle = 1; while (w.speedFwd < 40) w.step(H); pulsarNitroPress(w); w.step(H); w.input.mode = true; for (let i = 0; i < 240; i++) w.step(H);
+    ok(w.pul.bonus === 0 && w.pul.speedCap > 449 / 3.6, 'substitui o nitro e libera 450 km/h');
+    for (let i = 0; i < 120 * 6; i++) w.step(H); ok(w.pul.speedCap < 449 / 3.6 && w.pul.speedCap > 425 / 3.6, 'volta aos poucos');
   });
 }
 

@@ -16,6 +16,7 @@ import { buildCarModel } from '../render/carModel.js';
 import { WEAPONS, WeaponState, MAX_DPS, PRIMARY, SECONDARY, validLoadout } from './weapons.js';
 import { ScoreBoard, ChaosDrift, BASE } from './score.js';
 import { ChaosAI } from './ai.js';
+import { requestBurst, pulsarNitroPress } from '../physics/pulsar.js';
 
 export const CHAOS_MODES = {
   ffa: { id: 'ffa', name: 'Todos contra todos', desc: 'Cada um por si. Vence quem tiver mais pontos no fim do tempo.', respawn: true },
@@ -190,7 +191,9 @@ export class ChaosSession {
       const pi = P.v.input;
       pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake; pi.clutch = input.clutch;
       if (input.modePress) { if (running) P.v.requestMode(); input.modePress = false; }
-      if (this.settings.nitroMode === 'hold') pi.nitro = input.nitro;
+      if (input.drivePress) { if (running && P.v.pul) requestBurst(P.v); input.drivePress = false; }
+      if (P.v.pul) { if (input.nitroPress && running) pulsarNitroPress(P.v); input.nitroPress = false; pi.nitro = 0; }
+      else if (this.settings.nitroMode === 'hold') pi.nitro = input.nitro;
       else { if (input.nitroPress) { this.nitroLatch = !this.nitroLatch && P.v.nitro > 0.02; input.nitroPress = false; } if (P.v.nitro <= 0.001) this.nitroLatch = false; pi.nitro = this.nitroLatch ? 1 : 0; }
       if (!running) { pi.handbrake = 1; pi.throttle = Math.min(pi.throttle, 0.3); }
       P.fire = [running && !!input.fire, running && !!input.fire2];
@@ -237,7 +240,11 @@ export class ChaosSession {
   applyComponentEffects(c, dt) {
     const I = c.v.input, z = c.zones;
     const eng = 1 - z.engine / ZONE_HP.engine;                     // motor danificado reduz torque (até −45 %)
-    I.throttle *= 1 - 0.45 * eng;
+    if (c.v.pul) {
+      // PULSAR: zona do motor → motor dianteiro; traseira → motor traseiro e estabilizadores (Dual Core redistribui)
+      c.v.pul.integ[0] = Math.min(c.v.pul.integ[0], 1 - eng * 0.75); c.v.pul.integ[1] = Math.min(c.v.pul.integ[1], 1 - (1 - z.rear / ZONE_HP.rear) * 0.75);
+      c.v.pul.stabBroken = z.rear <= 0; // estabilizadores avariados ficam recolhidos
+    } else I.throttle *= 1 - 0.45 * eng;
     if (c.empT > 0) { c.empT -= dt; I.throttle *= 0.8; c.v.assists.stability = Math.min(c.v.assists.stability, 0); c.empOn = true; }
     else if (c.empOn) { c.empOn = false; c.v.assists.stability = c.isPlayer ? this.settings.assists.stability : 1; }
     // laterais/suspensão danificadas: leve puxada para o lado avariado (sem travar a direção)
@@ -450,6 +457,7 @@ export class ChaosSession {
     c.alive = true; c.hp = c.maxHp; c.zones = { ...ZONE_HP }; c.partsLost.clear(); c.protectT = 3; c.empT = 0; c.repairT = 0;
     for (const w of c.weapons) w.refill();
     c.v.nitro = 1; c.v.damage = 0; for (const w of c.v.wheels) w.wear = 0;
+    if (c.v.pul) { c.v.pul.integ = [1, 1]; c.v.pul.nitroF = c.v.pul.nitroR = 1; c.v.pul.stabBroken = false; }
     if (c.isPlayer) this.emit({ t: 'respawned' });
   }
   unstuck(c) { if (c.isPlayer) this.emit({ t: 'unstuck' }); const p = c.v.pos; this.resetAt(c, p.x + 3, p.z + 3, Math.atan2(c.v.fwd.x, c.v.fwd.z)); }

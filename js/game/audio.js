@@ -244,7 +244,7 @@ export class AudioEngine {
     // assinaturas contínuas
     const sig = P.signature;
     if (sig?.type === 'thunder') this.thunderEngine(v, sig.timbre, x, load, od, sp);
-    if (sig && ['fire', 'celestial', 'wind', 'spectral', 'chaos'].includes(sig.type)) this.sigEngine(v, sig, x, load, od, sp);
+    if (sig && ['fire', 'celestial', 'wind', 'spectral', 'chaos', 'dual'].includes(sig.type)) this.sigEngine(v, sig, x, load, od, sp);
     // eventos do veículo
     for (const ev of v.events) {
       if (ev.type === 'blowoff') this.burst(3200, 0.35 * ev.amount, 0.35, 'highpass');
@@ -252,7 +252,7 @@ export class AudioEngine {
       else if (ev.type === 'shift') {
         const down = ev.gear < this.prev.gear && ev.gear > 0; this.prev.gear = ev.gear;
         this.click(0.12);
-        if (P.shiftPop && !down) this.pop(P);
+        if (P.shiftPop && !down) { this.pop(P); if (v.pul) setTimeout(() => this.pop(P), 45); } // PULSAR: estalos duplos
         if (down) this.blip(P);
         if (sig?.type === 'thunder') { if (down) this.thunder(0.22, 0.6, sig.timbre); else this.crack(sig.timbre === 'lightning' ? 0.3 : 0.22); }
         if (sig?.type === 'wolf') { if (down) this.growl(0.3, 0.45, -1); else this.bite(); }
@@ -263,6 +263,10 @@ export class AudioEngine {
         if (sig?.type === 'thunder') { this.thunder(0.6, sig.timbre === 'long' ? 3 : 1.4, sig.timbre); this.crack(0.35); }
         else if (v.rt.mode?.flames) this.roar(v.rt.mode.flames);
       }
+      else if (ev.type === 'nitroOn' && v.pul) { const k = v.pul.active; if (k !== 'R') this.burst(4400, 0.22, 0.5, 'highpass'); if (k !== 'F') { this.burst(320, 0.45, 0.7, 'lowpass'); this.thump(0.35); } } // PULSAR: nitro dianteiro agudo, traseiro grave
+      else if (ev.type === 'pulsarBurst') { this.flameJet('intense', 0.9); this.thump(0.6); }
+      else if (ev.type === 'pulsarBurstDenied') this.click?.(0.15);
+      else if (ev.type === 'stabilizer' && this.ok('stab', 0.4)) { this.burst(650, 0.12, 0.25, 'bandpass'); this.burst(2200, 0.05, 0.12, 'bandpass'); } // acionamento hidráulico
       else if (ev.type === 'nitroOn') { if (sig?.type === 'wolf') this.roar('nitro'); if (sig?.type === 'thunder') this.discharge(); if (sig?.type === 'fire') this.flameJet(sig.timbre, 0.9); }
       else if (ev.type === 'lamento') this.souls(1.6, 0.4);                       // CELESTE Underworld: descarga (transiente único)
       else if (ev.type === 'rejeicao' && this.ok('reject', 1)) { this.souls(0.5, 0.25); this.impact(9000); }
@@ -322,7 +326,8 @@ export class AudioEngine {
     if (!P.sigL) {
       const n = this.noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = sig.type === 'wind' ? 0.8 : sig.type === 'chaos' ? 3.2 : 1.4; g.gain.value = 0;
       n.connect(f); f.connect(g); g.connect(this.bus.engine);
-      const osc = []; if (sig.type === 'celestial' || sig.type === 'spectral') for (let i = 0; i < 3; i++) { const o = ctx.createOscillator(); o.type = sig.type === 'spectral' ? 'sawtooth' : 'sine'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; o.connect(of); of.connect(og); og.connect(this.bus.engine); o.start(); osc.push({ o, og, of }); }
+      const osc = []; if (sig.type === 'dual') { const o = ctx.createOscillator(); o.type = 'sawtooth'; const of = ctx.createBiquadFilter(); of.type = 'lowpass'; of.Q.value = 2; const og = ctx.createGain(); og.gain.value = 0; o.connect(of); of.connect(og); og.connect(this.bus.engine); o.start(); osc.push({ o, og, of }); }
+      if (sig.type === 'celestial' || sig.type === 'spectral') for (let i = 0; i < 3; i++) { const o = ctx.createOscillator(); o.type = sig.type === 'spectral' ? 'sawtooth' : 'sine'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; o.connect(of); of.connect(og); og.connect(this.bus.engine); o.start(); osc.push({ o, og, of }); }
       P.sigL = { n, f, g, osc, armed: 0, launchCd: 0, lastT: t };
     }
     const S = P.sigL, dt = Math.min(0.1, t - S.lastT); S.lastT = t;
@@ -341,6 +346,12 @@ export class AudioEngine {
       S.f.frequency.setTargetAtTime(5000, t, 0.2); S.g.gain.setTargetAtTime(0.006 * x, t, 0.2);
     } else if (sig.type === 'wind') {
       S.f.frequency.setTargetAtTime(400 + sp * 40 + x * 1500, t, 0.08); S.g.gain.setTargetAtTime(clamp(sp / 90, 0, 1) * 0.06 + load * x * 0.03 + od * 0.03, t, 0.1);
+    } else if (sig.type === 'dual') {
+      // PULSAR: segundo ronco (motor traseiro) com rotação PRÓPRIA (não espelha o dianteiro) + pulsação no Burst/Supernova
+      const e2 = v.engine2 || v.engine, f0 = Math.max(20, e2.rpm / 60 * 4) * 0.5, q = S.osc[0], p = v.pul;
+      const pulse = p && (p.burstT > 0 || (v.modeFx?.supernova && v.modeRamp > 0)) ? 0.55 + 0.45 * Math.sin(t * Math.PI * 2 * (5 + 8 * (p.burstT > 0 ? 1 - p.burstT / 3 : v.modeRamp))) : 1;
+      if (q) { q.o.frequency.setTargetAtTime(f0, t, 0.03); q.of.frequency.setTargetAtTime(300 + e2.rpm * 0.25, t, 0.05); q.og.gain.setTargetAtTime((0.012 + 0.05 * (e2.load || 0)) * pulse, t, 0.04); }
+      S.f.frequency.setTargetAtTime(500 + x * 1600, t, 0.08); S.g.gain.setTargetAtTime(0.006 * load * x * (2 - pulse), t, 0.1);
     } else if (sig.type === 'chaos') {
       // ECLIPSE: admissão metálica das cornetas (ressonância que sobe com o RPM); Overdrive = pulsação frenética
       // sincronizada ao RPM; recuperação do Chaos Balance = estalo mecânico + descarga pneumática discreta

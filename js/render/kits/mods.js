@@ -96,19 +96,20 @@ function exposedEngine(ctx, sw) {
     for (let k = 0; k < 5; k++) { const r = box(hw * 0.92, 0.01, 0.01, Mt.black); r.position.set(0, yTop + out * 0.6 - 0.004, -lenE * 0.25 + k * lenE * 0.125); eng.add(r); }
     const sc = box(hw * 0.7, out * 0.5, lenE * 0.3, Mt.black2); sc.position.set(0, yTop + out * 0.6 + out * 0.25, 0); eng.add(sc);
     const mouth = box(hw * 0.6, out * 0.35, 0.012, Mt.hole); mouth.position.set(0, yTop + out * 0.85, (H.front ? 1 : -1) * lenE * 0.15 + 0.008); eng.add(mouth);
-  } else if (sw.ind === 'eclipse') {
+  } else if (sw.ind === 'eclipse' || sw.ind === 'pulsar') {
     // ECLIPSE: plenum preto com pintura rosa e quatro bocas cromadas grandes, deitadas, apontando para a frente,
     // lado a lado (só o plenum e as bocas passam pela abertura; bloco e cabeçotes ficam no cofre)
     const pink = new THREE.MeshStandardMaterial({ color: 0xff2aa8, metalness: 0.5, roughness: 0.35 });
     const hP = (yTop - coverY) + 0.06;
     const plen = box(hw * 1.5, hP, lenE * 0.62, Mt.black2); plen.position.set(0, coverY + hP / 2, -lenE * 0.08); eng.add(plen);
     for (const sx of [1, -1]) { const st = box(0.03, hP * 0.7, lenE * 0.5, pink); st.position.set(sx * hw * 0.55, coverY + hP * 0.55, -lenE * 0.08); eng.add(st); }
-    const r = Math.min(0.075, hw * 0.2), len = lenE * 0.68, yS0 = yTop + 0.06 + r * 0.6;
+    const nT = sw.ind === 'pulsar' ? 3 : 4; // Pulsar: três entradas de ar grandes; Eclipse: quatro bocas
+    const r = sw.ind === 'pulsar' ? Math.min(0.1, hw * 0.27) : Math.min(0.075, hw * 0.2), len = lenE * 0.68, yS0 = yTop + 0.06 + r * 0.6;
     const bell = new THREE.LatheGeometry([new THREE.Vector2(r * 0.86, 0), new THREE.Vector2(r * 0.88, len * 0.72), new THREE.Vector2(r * 1.05, len * 0.9), new THREE.Vector2(r * 1.32, len)], 20);
     bell.rotateX(Math.PI / 2); // eixo +z (para a frente)
     const inner = new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.02, 18); inner.rotateX(Math.PI / 2);
-    for (let k = 0; k < 4; k++) {
-      const x = (k - 1.5) * r * 2.55;
+    for (let k = 0; k < nT; k++) {
+      const x = (k - (nT - 1) / 2) * r * 2.55;
       const tube = new THREE.Mesh(bell, Mt.chrome); tube.position.set(x, yS0, -len * 0.45); tube.castShadow = true; eng.add(tube);
       const hole = new THREE.Mesh(inner, Mt.hole); hole.position.set(x, yS0, -len * 0.45 + len - 0.01); eng.add(hole);
       const clamp = cyl(r * 1.0, r * 1.0, 0.03, Mt.black, 16); clamp.rotation.x = Math.PI / 2; clamp.position.set(x, yS0, -len * 0.3); eng.add(clamp);
@@ -185,7 +186,7 @@ export function buildMods(ctx, up = {}) {
   const add = (name, g) => { g.name = 'componente:' + name; root.add(g); };
   const sw = rt.swap;
   if (sw?.exposed) add('Motor aparente (troca de motor maior que o cofre)', exposedEngine(ctx, { ...sw, layout: /^V|W/.test(rt.engine.layout) ? 'V' : 'I' }));
-  else if (ctx.car.model.engineHole) add('V8 parcialmente exposto com quatro admissões cromadas (de fábrica)', exposedEngine(ctx, { cyl: rt.engine.cyl || 8, layout: 'V', ind: 'eclipse', size: ctx.car.model.engineHole, bay: ctx.car.model.engineBay || 5 }));
+  else if (ctx.car.model.engineHole) { const pk = ctx.car.model.engineKind === 'pulsar'; add(pk ? 'Motor dianteiro (Dual Core) exposto com três entradas de ar' : 'V8 parcialmente exposto com quatro admissões cromadas (de fábrica)', exposedEngine(ctx, { cyl: rt.engine.cyl || 8, layout: 'V', ind: pk ? 'pulsar' : 'eclipse', size: ctx.car.model.engineHole, bay: ctx.car.model.engineBay || 5 })); }
   else if ((up.engine | 0) >= 2) add('Saídas de ar do capô', hoodVents(ctx, up.engine | 0));
   if ((up.turbo | 0) >= 2 || (sw && sw.ind === 'turbo')) add('Intercooler aparente', intercooler(ctx));
   if ((up.nitro | 0) >= 1) add('Cilindros de nitro', nitroBottles(ctx));

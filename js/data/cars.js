@@ -5,7 +5,7 @@
 import { buildCatalog } from './catalog.js';
 import { buildV5 } from './cars_v5.js';
 import { buildV6 } from './cars_v6.js';
-import { buildEclipse } from './cars_eclipse.js';
+import { buildEclipse, buildPulsar } from './cars_eclipse.js';
 import { applyBalanceV6 } from './balanceV6.js';
 import { CAL } from './catalog_cal.js';
 
@@ -582,7 +582,7 @@ const BASE_CARS = [
 
 // catálogo gerado a partir das fichas (js/data/catalog.js)
 applyBalanceV6(BASE_CARS, CAL); // fichas V2/V3 (V6) dos originais — física apenas; arte intacta
-export const CARS = [...BASE_CARS, ...buildV5(BASE_CARS), ...buildV6(BASE_CARS), buildEclipse(), ...buildCatalog(BASE_CARS)];
+export const CARS = [...BASE_CARS, ...buildV5(BASE_CARS), ...buildV6(BASE_CARS), buildEclipse(), buildPulsar(BASE_CARS), ...buildCatalog(BASE_CARS)];
 // economia (v0.16): preços até R$ 100 mil ficam como estão; acima disso, curva comprimida (os carros de topo
 // custavam centenas de vitórias). O preço de ficha fica em priceOrig (faixa de custo das peças).
 export const economyPrice = (p) => (p <= 100000 ? p : Math.round(100000 * Math.pow(p / 100000, 0.62) / 5000) * 5000);

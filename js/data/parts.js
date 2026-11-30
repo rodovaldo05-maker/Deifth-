@@ -366,7 +366,7 @@ export function buildRuntime(car, cfg) {
     box: { x: W / 2 * 0.97, y: (yt - yb) / 2, y0: (yt + yb) / 2, z: (front - rear) / 2 * 0.98, z0: (front + rear) / 2 },
     wheels, wheelInertia, axleCount: nW / 2,
     axleDrive: AX ? (() => { const d = AX.map((x) => (x.driven ? 1 : 0)), n = d.reduce((p, q) => p + q, 0); return d.map((x) => x / n); })() : null,
-    chaos: car.chaos || null, bonusCap: car.bonusCap || 0, aiGrip: car.aiGrip || 1,
+    chaos: car.chaos || null, bonusCap: car.bonusCap || 0, dual: car.dual || null, aiGrip: car.aiGrip || 1,
     arbF: tune.arbF * 1000, arbR: tune.arbR * 1000,
     engine, gearbox, drive: car.drive, awdFront: car.awdFront ?? 0.35, diff,
     clutchMax: peakT * 1.7,
@@ -382,6 +382,8 @@ export function buildRuntime(car, cfg) {
     armor: car.armor ?? 1, // blindagem: fator de acúmulo de dano (1 = normal)
     stats: { peakTorque: peakT, peakPower: peakP, peakPowerRpm: peakPrpm, mass },
   };
+  // Dual Core (Pulsar): a curva é de cada motor; potência e torque exibidos são os combinados
+  if (car.dual) { out.stats.peakTorque *= car.dual.count; out.stats.peakPower *= car.dual.count; }
   // modo de desempenho da fabricante (só se o equipamento instalado suportar)
   out.mode = resolveMode(car, out);
   return out;

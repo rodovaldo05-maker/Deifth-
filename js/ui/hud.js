@@ -186,7 +186,14 @@ export class HUD {
     const dc = $('h-dc'); if (dc) { const on = !!v.driftCtl; if (dc.hidden === on) dc.hidden = !on; }
     // CELESTE: tração atual (transição), posição da asa, reserva do Lamento e bônus ativo
     const te = $('h-tech');
-    if (te) {
+    if (te && v.pul) {
+      // PULSAR: duas barras de nitro independentes, carga do Burst, temperatura dos dois motores e estabilizadores
+      const p = v.pul, bar = (x) => '▮'.repeat(Math.round(x * 5)) + '▯'.repeat(5 - Math.round(x * 5));
+      const ns = p.active ? (p.active === 'S' ? ' · NITRO SINC' : p.active === 'F' ? ' · NITRO D' : ' · NITRO T') : '';
+      const t = `N-D ${bar(p.nitroF)} N-T ${bar(p.nitroR)}${ns} · BURST ${p.burstT > 0 ? 'ATIVO' : Math.floor(p.burst * 100) + '%'} · MOTORES ${Math.round(p.temp[0])}/${Math.round(p.temp[1])}°C${p.stab > 0.5 ? ' · ESTAB.' : ''}`;
+      if (te.hidden) te.hidden = false;
+      if (this._techTxt !== t) { this._techTxt = t; te.textContent = t; }
+    } else if (te) {
       if (!v.cel) { if (!te.hidden) te.hidden = true; }
       else {
         const c = v.cel, kind = v.rt.celeste.kind;

@@ -24,7 +24,7 @@ import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -475,7 +475,7 @@ class App {
     this.post.setScene(this.raceScene, this.camera);
     this.hud.setTrack(this.track); this.hud.show(true);
     this.audio.startCar(o.car, this.session.player.v.rt, { engineOff: !this.session.player.v.engineOn }); // perfil sonoro segue o runtime; no grid o motor começa desligado
-    { const db = document.querySelector('#touch [data-act="drive"]'); if (db) db.hidden = !this.session.player.v.cel; } // botão TRAÇÃO só nos CELESTE
+    { const db = document.querySelector('#touch [data-act="drive"]'); if (db) { const pv0 = this.session.player.v; db.hidden = !pv0.cel && !pv0.pul; db.textContent = pv0.pul ? 'BURST' : '4×4'; } } // TRAÇÃO (CELESTE) / BURST (PULSAR)
     const split = !!this.session.player2;
     this.input.split = split; document.body.classList.toggle('split', split);
     if (split) { if (!this.camera2) { this.camera2 = new THREE.PerspectiveCamera(65, 1, 0.1, 6000); this.chase2 = new ChaseCamera(this.camera2, this.settings); } this.chase2.inited = false; }

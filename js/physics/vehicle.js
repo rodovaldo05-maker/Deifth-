@@ -6,6 +6,7 @@
 import { V3, Quat, clamp, lerp, smoothstep, interpTable, ackermannAngles, G, RHO_AIR } from './math.js';
 import { celesteInit, celesteStep, celesteReset, damageFactor } from './celeste.js';
 import { eclipseInit, eclipseReset, eclipseSteer, eclipseSplit, eclipseBalance } from './eclipse.js';
+import { pulsarInit, pulsarReset, pulsarStep, pulsarPost } from './pulsar.js';
 import { tireForce, longStiffness, tempGrip, SURFACES } from './tire.js';
 
 const V_MIN = 3.0;          // regularização de baixa velocidade (m/s)
@@ -59,6 +60,7 @@ export class Vehicle {
     this.initMode();
     this.contacts = 4;
     this.engineOn = true; this.crank = 0; // grid de largada: a corrida desliga os motores e o jogador dá a partida
+    pulsarInit(this); // ECLIPSE PULSAR: Dual Core (dois motores, um por eixo), Burst, Twin Nitro, Supernova
     eclipseInit(this); // ECLIPSE: três eixos e Chaos Balance (só se rt.chaos)
     celesteInit(this); // CELESTE: tração selecionável e tecnologias exclusivas (só se rt.celeste)
   }
@@ -135,7 +137,7 @@ export class Vehicle {
     for (const w of this.wheels) { w.omega = 0; w.c = 0; w.cPrev = 0; w.alphaState = 0; w.contact = false; }
     this.engine.omega = this.rt.engine.idle * Math.PI / 30; this.engine.boost = 0;
     this.gear = 1; this.shiftT = 0; this.steerFiltered = 0; this.flipTime = 0; this.airTime = 0;
-    celesteReset(this); eclipseReset(this);
+    celesteReset(this); eclipseReset(this); pulsarReset(this);
     this.trackHint = -1;
     if (this.mode) this.cancelMode('reposicionado');
     this.updateFrame();
@@ -217,7 +219,8 @@ export class Vehicle {
     // ré limitada a ~36 km/h
     if (this.gear === -1 && vLocalZ < -10) throttle = 0;
     // limitador de velocidade eletrônico
-    if (rt.speedLimit && this.speedFwd > rt.speedLimit) throttle = 0;
+    const vLim = this.pul ? this.pul.speedCap : rt.speedLimit; // Pulsar: 425 km/h normal, 450 km/h temporário na Supernova
+    if (vLim && this.speedFwd > vLim) throttle = 0;
     this.thr = throttle; this.brk = brake;
   }
 
@@ -258,6 +261,7 @@ export class Vehicle {
     this.processInput(dt);
     this.updateMode(dt);
     if (this.cel) celesteStep(this, dt);
+    if (this.pul) pulsarStep(this, dt);
     const up = this.up, fwd = this.fwd, right = this.right;
     this.prevVel.copy(this.vel);
 
@@ -395,10 +399,10 @@ export class Vehicle {
     const h = dt / SUBSTEPS;
     const eng = this.engine, e = rt.engine;
     const ratio = this.gearRatio();
-    const nitroOn = this.input.nitro > 0.5 && this.nitro > 0 && this.thr > 0.3 && this.gear > 0;
+    const nitroOn = this.pul ? this.pul.nitroOn : this.input.nitro > 0.5 && this.nitro > 0 && this.thr > 0.3 && this.gear > 0;
     if (nitroOn !== this.nitroActive) this.events.push({ type: nitroOn ? 'nitroOn' : 'nitroOff' });
     this.nitroActive = nitroOn;
-    if (nitroOn) this.nitro = Math.max(0, this.nitro - dt / rt.nitro.duration);
+    if (nitroOn && !this.pul) this.nitro = Math.max(0, this.nitro - dt / rt.nitro.duration);
     this.nitroRamp = nitroOn ? Math.min(1, (this.nitroRamp || 0) + (rt.nitro.ramp ? dt / rt.nitro.ramp : 1)) : 0; // rampa de entrada (Golden Sky: 1 s)
 
     // TCS
@@ -416,50 +420,75 @@ export class Vehicle {
     const shifting = this.shiftT > 0;
     let thrEff = this.thr * this.tcsFactor * (this.escCut ?? 1);
     if (shifting && this.shiftT > rt.gearbox.shiftTime * 0.35) thrEff = 0;
-    if (eng.limiterT > 0) { eng.limiterT -= dt; thrEff = 0; }
+    // unidades motrizes: carro comum = 1 motor para todos os eixos; Pulsar (Dual Core) = motor dianteiro → eixo
+    // dianteiro e motor traseiro → eixo traseiro, cada um com rotação, turbo, limitador e embreagem próprios
+    const units = this.pul ? this.pul.units : (this._unit1 || (this._unit1 = [{ eng, split: null, mul: 1, k: 0 }]));
+    for (const u of units) { u.thr = thrEff; if (u.eng.limiterT > 0) { u.eng.limiterT -= dt; u.thr = 0; } }
+    // Dual Core: controle de tração por eixo — cada motor olha só o deslizamento das rodas que ele aciona
+    if (this.pul) {
+      const on = this.assists.tcs && this.speed > 0.2 && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3));
+      const ts = rt.tcs?.slip ?? 0.14, tg = rt.tcs?.gain ?? 5;
+      let minF = 1;
+      for (const u of units) {
+        const ax = u.k, wl = wheels[ax * 2], wr = wheels[ax * 2 + 1];
+        const sl = Math.max(wl.contact ? wl.sx : 0, wr.contact ? wr.sx : 0);
+        const target = on ? clamp(1 - (sl - ts) * tg, 0.04, 1) : 1; // controle de largada: corte fino por eixo
+        u.tcs = u.tcs ?? 1; u.tcs += (target - u.tcs) * Math.min(1, dt * (target < u.tcs ? 25 : (rt.tcs?.recover ?? 6)));
+        if (u.eng.limiterT <= 0) u.thr = this.thr * u.tcs * (this.escCut ?? 1) * (shifting && this.shiftT > rt.gearbox.shiftTime * 0.35 ? 0 : 1);
+        minF = Math.min(minF, u.tcs);
+      }
+      this.tcsFactor = minF;
+    }
     // marcha lenta
     const idleW = e.idle * Math.PI / 30;
     const engOff = !this.engineOn;
     if (engOff) {
       thrEff = 0;
+      for (const u of units) u.thr = 0;
       if (this.crank > 0) {
         this.crank -= dt;
-        if (!e.electric) eng.omega = idleW * (0.28 + 0.06 * Math.sin(this.time * 40)); // motor de arranque (~250–300 rpm)
-        if (this.crank <= 0) { this.engineOn = true; this.crank = 0; if (!e.electric) eng.omega = idleW * 1.45; this.events.push({ type: 'ignitionCatch' }); }
-      } else eng.omega *= Math.max(0, 1 - dt * 4);
+        if (!e.electric) for (const u of units) u.eng.omega = idleW * (0.28 + 0.06 * Math.sin(this.time * 40)); // motor de arranque (~250–300 rpm)
+        if (this.crank <= 0) { this.engineOn = true; this.crank = 0; if (!e.electric) for (const u of units) u.eng.omega = idleW * 1.45; this.events.push({ type: 'ignitionCatch' }); }
+      } else for (const u of units) u.eng.omega *= Math.max(0, 1 - dt * 4);
     }
-    if (!engOff && !e.electric && eng.omega < idleW * 1.05) thrEff = Math.max(thrEff, clamp((idleW * 1.05 - eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
+    if (!engOff && !e.electric) for (const u of units) if (u.eng.omega < idleW * 1.05) u.thr = Math.max(u.thr, clamp((idleW * 1.05 - u.eng.omega) / (idleW * 0.2), 0, 1) * 0.35);
+    thrEff = units[0].thr;
     // elétrico: bateria limita a potência quando quase vazia (sem bônus escondido)
     const batK = e.electric ? clamp(this.soc / 0.08, 0.25, 1) : 1;
 
     // turbo (lag físico simplificado)
-    if (e.turbo) {
-      const tb = e.turbo;
-      const spool = smoothstep(tb.spoolStart, tb.spoolFull, eng.rpm);
+    if (e.turbo) for (const u of units) {
+      const tb = e.turbo, ue = u.eng;
+      const spool = smoothstep(tb.spoolStart, tb.spoolFull, ue.rpm);
       const target = tb.maxBoost * this.thr * spool * (1 + ((this.modeFx.boostMul || 1) - 1) * this.modeRamp);
-      const rate = target > eng.boost ? tb.lagRate * (1 + ((this.modeFx.lagMul || 1) - 1) * this.modeRamp) : tb.lagRate * 3;
-      if (this.thr < 0.15 && eng.boost > tb.maxBoost * 0.45 && this.prevThr >= 0.15) this.events.push({ type: 'blowoff', amount: eng.boost / tb.maxBoost });
-      eng.boost += (target - eng.boost) * Math.min(1, rate * dt);
+      const rate = target > ue.boost ? tb.lagRate * (1 + ((this.modeFx.lagMul || 1) - 1) * this.modeRamp) : tb.lagRate * 3;
+      if (u.k === 0 && this.thr < 0.15 && ue.boost > tb.maxBoost * 0.45 && this.prevThr >= 0.15) this.events.push({ type: 'blowoff', amount: ue.boost / tb.maxBoost });
+      ue.boost += (target - ue.boost) * Math.min(1, rate * dt);
     }
     this.prevThr = this.thr;
 
     // embreagem automática / pedal (clutch kick)
-    let engage = ratio === 0 ? 0 : e.electric ? 1 : smoothstep(e.idle * 0.95, e.idle + 1300, eng.rpm); // motor elétrico: acoplamento direto
-    // largada: com acelerador cheio e carro quase parado, a embreagem patina segurando o motor na rotação de largada
-    // (como um piloto ou um controle de largada fariam); fecha quando o carro ganha velocidade
-    if (!e.electric && ratio > 0 && this.thr > 0.7 && Math.abs(this.speedFwd) < 6) {
-      const launch = Math.min(e.redline * 0.55, e.idle + 3600);
-      engage = Math.min(engage, Math.max(smoothstep(launch * 0.6, launch, eng.rpm), smoothstep(3, 6, this.speedFwd)));
-    }
-    if (this.speedFwd * Math.sign(ratio) > 8) engage = 1;
-    if (shifting) engage *= clamp(1 - this.shiftT / rt.gearbox.shiftTime, 0, 1) * 0.9;
-    engage *= 1 - clamp(this.input.clutch, 0, 1);
+    const engageFor = (ue) => {
+      let engage = ratio === 0 ? 0 : e.electric ? 1 : smoothstep(e.idle * 0.95, e.idle + 1300, ue.rpm); // motor elétrico: acoplamento direto
+      // largada: com acelerador cheio e carro quase parado, a embreagem patina segurando o motor na rotação de largada
+      // (como um piloto ou um controle de largada fariam); fecha quando o carro ganha velocidade
+      if (!e.electric && ratio > 0 && this.thr > 0.7 && Math.abs(this.speedFwd) < 6) {
+        const launch = Math.min(e.redline * 0.55, e.idle + 3600);
+        engage = Math.min(engage, Math.max(smoothstep(launch * 0.6, launch, ue.rpm), smoothstep(3, 6, this.speedFwd)));
+      }
+      if (this.speedFwd * Math.sign(ratio) > 8) engage = 1;
+      if (shifting) engage *= clamp(1 - this.shiftT / rt.gearbox.shiftTime, 0, 1) * 0.9;
+      return engage * (1 - clamp(this.input.clutch, 0, 1));
+    };
+    for (const u of units) u.engage = engageFor(u.eng);
+    const engage = units[0].engage;
     this.clutchEngage = engage;
 
     // diferencial / divisão de torque
     const drive = rt.drive;
     const axleSplit = this.chaos ? eclipseSplit(this, dt) : this.cel ? [this.split, 1 - this.split] : drive === 'FWD' ? [1, 0] : drive === 'RWD' ? [0, 1] : [rt.awdFront, 1 - rt.awdFront];
     const nAx = axleSplit.length;
+    if (!this.pul) units[0].split = axleSplit;
 
     // freios
     const br = rt.brakes;
@@ -483,17 +512,23 @@ export class Vehicle {
 
     const Iw = rt.wheelInertia;
     let engTorqueAcc = 0;
+    for (const u of units) u.tAcc = 0;
     for (let s = 0; s < SUBSTEPS; s++) {
-      // motor livre
-      let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK * (this.cel && thrEff > 0.05 ? 1 + this.cel.boost : 1);
-      if (nitroOn) {
-        // teto de bônus somados (ECLIPSE: nitro + Overdrive ≤ +25 % sobre a potência base; não multiplicam entre si)
-        const capK = rt.bonusCap ? clamp((rt.bonusCap - (this.modeFx.tq || 0) * this.modeRamp) / Math.max(0.01, rt.nitro.power / rt.stats.peakPower), 0, 1) : 1;
-        Te += rt.nitro.power * capK * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(eng.omega, 250) * this.tcsFactor;
+      // motor(es) livre(s)
+      for (const u of units) {
+        const ue = u.eng;
+        let Te = this.engineTorqueAt(ue.rpm, u.thr, ue.boost) * batK * (this.cel && u.thr > 0.05 ? 1 + this.cel.boost : 1);
+        if (this.pul) { if (Te > 0) Te *= u.mul; } // Dual Core: integridade/temperatura do motor e bônus (Burst/Twin Nitro), teto 45 %
+        else if (nitroOn) {
+          // teto de bônus somados (ECLIPSE: nitro + Overdrive ≤ +25 % sobre a potência base; não multiplicam entre si)
+          const capK = rt.bonusCap ? clamp((rt.bonusCap - (this.modeFx.tq || 0) * this.modeRamp) / Math.max(0.01, rt.nitro.power / rt.stats.peakPower), 0, 1) : 1;
+          Te += rt.nitro.power * capK * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(ue.omega, 250) * this.tcsFactor;
+        }
+        if (u.k === 0) engTorqueAcc += Te;
+        u.tAcc += Te;
+        ue.omega += Te * h / e.inertia;
+        ue.omega = Math.max(ue.omega, e.electric || engOff ? 0 : idleW * 0.6);
       }
-      engTorqueAcc += Te;
-      eng.omega += Te * h / e.inertia;
-      eng.omega = Math.max(eng.omega, e.electric || engOff ? 0 : idleW * 0.6);
       // rodas: passo implícito. Ieff = Iw + h*dT/dω (rigidez secante do pneu) — o pneu atua como
       // amortecedor rígido contra o solo dentro do subpasso; isso faz o motor "sentir" a carga da pista.
       for (const w of wheels) {
@@ -513,7 +548,9 @@ export class Vehicle {
         if (Math.abs(w.omega) <= db) w.omega = 0; else w.omega -= Math.sign(w.omega) * db;
         w.bTemp += Math.abs(w.brakeT * w.omega) * h / br.thermalMass;
       }
-      // embreagem implícita (fricção limitada) entre motor e eixo de entrada
+      // embreagem implícita (fricção limitada) entre cada motor e o(s) eixo(s) que ele aciona
+      for (const u of units) {
+      const eng = u.eng, engage = u.engage, axleSplit = u.split;
       if (engage > 0 && ratio !== 0) {
         let wIn = 0, invId = 0;
         for (let ax = 0; ax < nAx; ax++) {
@@ -555,7 +592,8 @@ export class Vehicle {
         }
       }
       eng.rpm = eng.omega * 30 / Math.PI;
-      if (eng.rpm > e.limiter) { eng.limiterT = 0.06; this.events.push({ type: 'limiter' }); }
+      if (eng.rpm > e.limiter) { eng.limiterT = 0.06; if (u.k === 0) this.events.push({ type: 'limiter' }); }
+      }
       // força final do subpasso para o corpo
       for (const w of wheels) {
         if (!w.contact) continue;
@@ -567,9 +605,8 @@ export class Vehicle {
         w.fxAcc += fxL; w.fyAcc += tireOut.fy; w.sNorm = tireOut.sNorm;
       }
     }
-    eng.torque = engTorqueAcc / SUBSTEPS;
-    eng.load = clamp(thrEff, 0, 1);
-    eng.throttle = thrEff;
+    for (const u of units) { u.eng.torque = u.tAcc / SUBSTEPS; u.eng.load = clamp(u.thr, 0, 1); u.eng.throttle = u.thr; }
+    if (this.pul) pulsarPost(this, dt);
     if (!e.electric && this.thr < 0.1 && eng.rpm > e.redline * 0.6 && Math.random() < dt * 6) this.events.push({ type: 'backfire' });
     // bateria: consumo pela potência do motor, regeneração na frenagem (limitada)
     if (e.electric) {
@@ -762,6 +799,8 @@ export class Vehicle {
       if (Math.abs(pitch) > 0.45 && contacts < 2) torque.addScaled(right, Math.sign(pitch) * Math.min((Math.abs(pitch) - 0.45) * Ix * 10, Ix * 6));
     }
 
+    // PULSAR: estabilizadores traseiros abertos amortecem a guinada em arrancadas e retas (recolhem em curva/drift)
+    if (this.pul && this.pul.yawDamp > 0 && contacts >= 3) torque.addScaled(up, -this.yawRate * rt.inertia.y * this.pul.yawDamp);
     // ---- integração do corpo rígido (Euler semi-implícito) ----
     const invM = 1 / rt.mass;
     this.vel.addScaled(force, invM * dt);
