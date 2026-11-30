@@ -49,6 +49,8 @@ export class ChaosAI {
     else this.state = 'explore';
     if (ammo <= 0 && c.weapons[0].reloadT <= 0) c.weapons[0].reload();
     // ponto de navegação
+    // comboio: segue a rota; só desvia para atacar quem chega perto (torreta)
+    if (c.convoy) { if (best && bd < 70) this.state = 'attack'; else { this.state = 'explore'; this.wp = c.convoy.to; } this.prefDist = 30; return; }
     if (this.state === 'explore') {
       // rival detectado no radar (até ~700 m, sem precisar de visada): ruma para a região dele (grupos móveis)
       if (!this.hunt || this.rnd() < 0.08) {

@@ -177,9 +177,7 @@ A suíte tem 7 testes novos do Rally Chaos e passa inteira (206/206). Eles cobre
 
 ## Não implementado ou simplificado
 
-- **Multijogador:** não há. Exigiria servidor autoritativo, que este jogo não tem. O modo é solo contra a IA; o amistoso online P2P continua só para corridas.
-- **Eventos:** o comboio inimigo não foi implementado. Dos 6 eventos da ficha, 4 existem, mais o chefe como modalidade.
-- **Música:** não há música rock dinâmica com camadas. Os sons de combate são sintetizados.
+- **Multijogador:** ainda não. A aba ONLINE existe na tela do modo, mas está marcada "em breve". É a próxima etapa.
 - **Colisores:** são circulares no plano, em 3 círculos por carro, igual ao modo corrida. Não há colisores convexos compostos nem CCD dedicado. Rochas pequenas são só visuais; as rampas fazem parte do relevo, então rochas inclinadas não servem de rampa.
 - **Centro de massa:** a massa do equipamento atualiza massa e inércia, mas não a altura do centro de massa.
 - **Dano de suspensão:** aparece como puxada lateral da direção, sem alterar a geometria.
@@ -187,3 +185,12 @@ A suíte tem 7 testes novos do Rally Chaos e passa inteira (206/206). Eles cobre
 - **Mira pelo mouse:** a direção horizontal segue a posição do mouse; não há mira vertical livre.
 - **Alvos de desempenho:** 30 FPS no Android e 60 FPS no PC não foram verificados. Não houve teste num aparelho real; os números acima são deste ambiente.
 - **Assistência:** vale para quem causou pelo menos 100 de dano nos 10 s anteriores à destruição.
+
+## v0.19 — Modo OFFLINE completo
+
+- **Abas OFFLINE / ONLINE** na tela do modo (`js/chaos/ui.js`). O online virá depois.
+- **Comboio inimigo** (`session.js` `spawnConvoy`/`removeConvoy`, `ai.js`): 3 blindados da equipe 98, hostis a todos, seguem até o destino e revidam quem se aproxima. +500 por destruição, teto 1500; sem reaparecimento; fora do ranking. Com ele, os 5 eventos da ficha existem (zona, caça ao líder, tempestade, corrida, comboio), mais o chefe como modalidade.
+- **Música dinâmica** (`js/chaos/music.js`): rock sintetizado a 142 BPM com 4 camadas agendadas pelo relógio do áudio; a intensidade sobe com o combo, inimigos a menos de 120 m, vida baixa e chefe. A trilha do menu pausa durante a partida e volta no fim.
+- **Pontos de referência** (`arena.js` `regionAt`, `arenaRender.js`): Arco do Caos, agulhas, Morro do Vigia, Cratera Gigante e Parque de Saltos, com faixa de região e marcas no minimapa. Vegetação mesclada por setor e rochas com ruído (menos facetadas).
+- Correção: o "VAI!" da contagem não sumia no Rally Chaos.
+- Testes: +1 (comboio). Suíte 214/214.

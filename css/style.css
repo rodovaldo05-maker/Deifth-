@@ -797,3 +797,13 @@ body.touch-ui.chaos .hud-mode { display: none !important; }
 .chaos-res { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; margin-top: 10px; }
 @media (max-width: 800px) { .chaos-res { grid-template-columns: 1fr; } }
 .chaos-res tr.me td { color: #ffc64a; }
+/* Rally Chaos: abas OFFLINE / ONLINE */
+.chaos-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.chaos-tabs .ctab { display: grid; gap: 2px; text-align: left; padding: 10px 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; color: #cfd6de; cursor: pointer; }
+.chaos-tabs .ctab b { font: italic 800 18px var(--font-display); color: #fff; } .chaos-tabs .ctab small { font-size: 12px; }
+.chaos-tabs .ctab.on { border-color: #ff8a2a; background: rgba(255,138,42,.12); box-shadow: inset 0 -3px 0 #ff8a2a; }
+.chaos-online { padding: 18px; border: 1px dashed rgba(255,255,255,.18); border-radius: 10px; max-width: 640px; }
+.ch-region { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #ffd9a8; opacity: 0; }
+.ch-region.on { animation: chRegion 3.2s ease forwards; }
+@keyframes chRegion { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+body.touch-ui .ch-region { top: 100px; }

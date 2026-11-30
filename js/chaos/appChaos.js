@@ -6,6 +6,7 @@ import { ArenaView } from './arenaRender.js';
 import { ChaosSession, CHAOS_MODES } from './session.js';
 import { ChaosVisuals } from './visuals.js';
 import { ChaosUI } from './ui.js';
+import { ChaosMusic } from './music.js';
 import { CAR_BY_ID } from '../data/cars.js';
 import { measureCached } from '../game/measure.js';
 import { addXP } from '../game/save.js';
@@ -58,6 +59,9 @@ export function installChaos(App) {
       this.hud.show(true); document.body.classList.add('chaos');
       this.chaosUI ||= new ChaosUI(this); this.chaosUI.show(true);
       this.audio.startCar(car, pv.rt, {});
+      // música rock dinâmica (substitui o rádio durante a partida; o rádio volta ao sair)
+      this.chaosMusic?.dispose(); this.chaosMusic = null;
+      if (o.music !== false && this.audio.ready) { this.chaosRadio = { synth: !!this.audio.musicOn, track: !!(this.audio.track && !this.audio.track.paused) }; this.audio.stopMusic(); this.audio.pausePlaylist(); this.chaosMusic = new ChaosMusic(this.audio); this.chaosMusic.start(); }
       const touch = this.settings.touchMode === 'off' ? false : (this.settings.touchMode && this.settings.touchMode !== 'auto') || matchMedia('(pointer: coarse)').matches;
       $id('touch').classList.toggle('hidden', !touch);
       document.body.classList.toggle('touch-ui', !!touch);
@@ -116,7 +120,17 @@ export function installChaos(App) {
     this.moon.position.set(p.x + sd.x * 160, p.y + sd.y * 160, p.z + sd.z * 160); this.moon.target.position.copy(p);
     if (running) this.audio.updateCar(pv, null, { view: this.chase.mode === 4 ? 'interior' : 'exterior', tunnel: false, wet: false });
     this.hud.drawGauge(pv); this.hud.updateMode?.(pv);
+    // contagem/"VAI!" e alertas do HUD comum somem com o tempo (o update completo do HUD de corrida não roda aqui)
+    const hc = this.hud; hc.countT -= dt; if (hc.countT < 0) { const e = document.getElementById('h-count'); if (e) e.style.opacity = 0; }
     this.chaosUI.update(dt, S, this.camera);
+    if (this.chaosMusic) {
+      // intensidade: combo, inimigos por perto, vida baixa, chefe e evento
+      const P = S.player; let near = 0; for (const c of S.cars) if (c !== P && c.alive && !S.allies(c, P) && Math.hypot(c.v.pos.x - pv.pos.x, c.v.pos.z - pv.pos.z) < 120) near++;
+      const boss = S.cars.some((c) => c.boss && c.alive && Math.hypot(c.v.pos.x - pv.pos.x, c.v.pos.z - pv.pos.z) < 200);
+      const x = 0.12 + Math.min(0.35, (P.sc.mult - 1) / 6 * 0.35) + Math.min(0.3, near * 0.1) + (P.hp / P.maxHp < 0.35 ? 0.2 : 0) + (boss ? 0.25 : 0) + (S.event && S.event.warn <= 0 ? 0.08 : 0);
+      this.chaosMusic.setIntensity(running && S.state === 'running' ? Math.min(1, x) : 0.1);
+      this.chaosMusic.pause(this.paused);
+    }
     this.post.draw(Math.abs(pv.speedFwd) * 3.6, pv.nitroActive);
     if (S.state === 'over' && this.chaosOverT === null) this.chaosOverT = 2.5;
     if (this.chaosOverT !== null && running) { this.chaosOverT -= dt; if (this.chaosOverT <= 0) { this.chaosOverT = Infinity; this.showChaosResults(); } }
@@ -159,7 +173,7 @@ export function installChaos(App) {
         case 'jump': break;
         case 'edge': if (!this._edgeT || S.time - this._edgeT > 2) { this._edgeT = S.time; U.banner('LIMITE DO TERRITÓRIO · VOLTE', 'warn', 1.8); } break;
         case 'eventWarn': U.banner(e.text, 'warn', 4); A.ui?.('count'); break;
-        case 'eventStart': U.banner(e.text + (S.event?.kind === 'leader' ? ` · ALVO: ${S.event.leader?.name}` : S.event?.kind === 'race' ? ' · CHEGUE AO PONTO AZUL EM 60 s' : S.event?.kind === 'zone' ? ' · FIQUE NO CÍRCULO' : ''), 'good', 4); break;
+        case 'eventStart': U.banner(e.text + (S.event?.kind === 'leader' ? ` · ALVO: ${S.event.leader?.name}` : S.event?.kind === 'race' ? ' · CHEGUE AO PONTO AZUL EM 60 s' : S.event?.kind === 'zone' ? ' · FIQUE NO CÍRCULO' : S.event?.kind === 'convoy' ? ' · DESTRUA OS 3 VEÍCULOS (AMARELO NO MAPA)' : ''), 'good', 4); break;
         case 'eventEnd': U.banner(e.text + ' ENCERRADO', '', 2); break;
         case 'eventDone': U.banner(e.text, 'good', 3); break;
         case 'bossPhase': U.banner(`CHEFE · FASE ${e.phase}`, 'bad', 2.5); break;
@@ -188,6 +202,7 @@ export function installChaos(App) {
   // desfaz o cenário do Rally Chaos (chamado ao descartar a sessão)
   P.cleanupChaos = function () {
     this.chaosView?.dispose(); this.chaosView = null; this.chaosVis?.dispose(); this.chaosVis = null;
+    if (this.chaosMusic) { this.chaosMusic.dispose(); this.chaosMusic = null; const r = this.chaosRadio; if (r?.track) this.audio.track.play().catch(() => {}); else if (r?.synth) this.audio.startMusic(); this.chaosRadio = null; }
     this.chaosUI?.show(false); document.body.classList.remove('chaos');
     const g = document.getElementById('t-chaos'); if (g) g.hidden = true;
     const p = this.chaosPrev; if (!p) return;

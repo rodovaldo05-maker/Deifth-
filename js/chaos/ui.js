@@ -26,11 +26,22 @@ export class ChaosUI {
     const owned = Object.keys(s.owned);
     if (!s.owned[L.car]) L.car = s.selected;
     const el = $('#chaos-body');
+    // duas modalidades de conexão: OFFLINE (você contra a IA, sem internet) e ONLINE (próxima etapa)
+    const net = L.net || 'offline';
+    const tabs = `<div class="chaos-tabs"><button class="ctab ${net === 'offline' ? 'on' : ''}" data-net="offline"><b>OFFLINE</b><small>Você contra a IA · sem internet</small></button><button class="ctab ${net === 'online' ? 'on' : ''}" data-net="online"><b>ONLINE</b><small>Contra outros jogadores · em breve</small></button></div>`;
+    if (net === 'online') {
+      el.innerHTML = tabs + `<div class="chaos-online"><h2>Rally Chaos Online</h2>
+        <p>O modo online é a próxima etapa. Ele vai usar as mesmas regras, armas, arena e pontuação do offline, com partidas entre jogadores em salas por código (como o Amistoso).</p>
+        <p class="muted">Enquanto isso, jogue o OFFLINE: todas as modalidades, eventos e o chefe funcionam sem internet.</p>
+        <button class="btn primary" data-net="offline">Ir para o Offline</button></div>`;
+      el.querySelectorAll('[data-net]').forEach((b) => b.addEventListener('click', () => { L.net = b.dataset.net; app.persist(); this.renderSetup(); }));
+      return;
+    }
     const chip = (name, val, cur, label) => `<button class="chip ${String(val) === String(cur) ? 'on' : ''}" data-k="${name}" data-v="${val}">${esc(label)}</button>`;
     const wstat = (id) => { const w = WEAPONS[id]; return w.kind === 'emp' ? `sem dano · −20 % potência/assist. por ${w.dur} s · alcance ${w.range} · recarga ${w.reload} s` : w.kind === 'mine' ? `dano ${w.dmg} · ${w.cap} minas · duram ${w.life} s · recarga ${w.reload} s` : `dano ${w.dmg} · ${w.rate}/s · alcance ${w.range} · ${w.cap} tiros · recarga ${w.reload} s · ${w.kg} kg`; };
     const opt = (list, cur) => list.map((id) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(WEAPONS[id].name)} (${WEAPONS[id].slot === 'heavy' ? 'pesada' : WEAPONS[id].slot === 'util' ? 'utilitário' : 'leve'})</option>`).join('');
     const ok = validLoadout(L.loadout[0], L.loadout[1]);
-    el.innerHTML = `
+    el.innerHTML = tabs + `
       <div class="chaos-grid">
         <div class="cg-col">
           <div class="group-title">Modalidade</div>
@@ -43,7 +54,8 @@ export class ChaosUI {
           <p class="muted small">Sugestão para este aparelho: ${defCount}. Mais veículos pesam no celular.</p>
           <div class="group-title">Dificuldade da IA</div>
           <div class="chips">${['Fácil', 'Normal', 'Difícil', 'Lenda'].map((n, i) => chip('difficulty', i, L.difficulty, n)).join('')}</div>
-          <label class="toggle"><span>Eventos (zona, caça ao líder, tempestade, corrida)</span><input type="checkbox" id="ch-events" ${L.events ? 'checked' : ''}></label>
+          <label class="toggle"><span>Música dinâmica (cresce com o combo e o perigo)</span><input type="checkbox" id="ch-music" ${L.music !== false ? 'checked' : ''}></label>
+          <label class="toggle"><span>Eventos (zona, caça ao líder, tempestade, corrida, comboio)</span><input type="checkbox" id="ch-events" ${L.events ? 'checked' : ''}></label>
         </div>
         <div class="cg-col">
           <div class="group-title">Carro</div>
@@ -59,8 +71,10 @@ export class ChaosUI {
           <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn action xl" id="ch-go" ${ok ? '' : 'disabled'}>Entrar no Território do Caos »</button></div>
         </div>
       </div>`;
+    el.querySelectorAll('[data-net]').forEach((b) => b.addEventListener('click', () => { L.net = b.dataset.net; app.persist(); this.renderSetup(); }));
     el.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.k; L[k] = k === 'mode' ? b.dataset.v : +b.dataset.v; if (k === 'mode' && L.mode === 'free') L.duration = 0; else if (k === 'mode' && !L.duration) L.duration = 300; app.persist(); this.renderSetup(); }));
     $('#ch-events').onchange = (e) => { L.events = e.target.checked; app.persist(); };
+    $('#ch-music').onchange = (e) => { L.music = e.target.checked; app.persist(); };
     $('#ch-car').onchange = (e) => { L.car = e.target.value; app.persist(); app.showCar?.(L.car); };
     $('#ch-w1').onchange = (e) => { L.loadout[0] = e.target.value; app.persist(); this.renderSetup(); };
     $('#ch-w2').onchange = (e) => { L.loadout[1] = e.target.value; app.persist(); this.renderSetup(); };
@@ -83,7 +97,8 @@ export class ChaosUI {
       <div class="ch-dmg"></div>
       <div class="ch-marks"></div>
       <div class="ch-boss hidden"><span>CHEFE · COLOSSO</span><i><u></u></i></div>
-      <div class="ch-dead hidden"></div>`;
+      <div class="ch-dead hidden"></div>
+      <div class="ch-region"></div>`;
     document.body.appendChild(h);
     this.hud = h; this.mapCtx = h.querySelector('.ch-map').getContext('2d');
     return h;
@@ -131,6 +146,9 @@ export class ChaosUI {
     // morto: contagem para reaparecer
     const dead = H.querySelector('.ch-dead'); dead.classList.toggle('hidden', P.alive);
     if (!P.alive) dead.textContent = S.modeDef.respawn ? `DESTRUÍDO · reaparece em ${Math.max(0, P.respawnT).toFixed(1)} s` : 'ELIMINADO';
+    // região: aviso discreto ao entrar numa nova
+    const rg = S.arena.regionAt(v.pos.x, v.pos.z);
+    if (rg !== this._region) { this._region = rg; const el = H.querySelector('.ch-region'); el.textContent = rg; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
     this.drawMap(S);
   }
   updateMarkers(S, camera) {
@@ -164,15 +182,18 @@ export class ChaosUI {
     g.strokeStyle = 'rgba(255,90,60,.6)'; g.lineWidth = 2; g.beginPath(); for (const [x, z] of [[-HALF + 120, -HALF + 120], [HALF - 120, -HALF + 120], [HALF - 120, HALF - 120], [-HALF + 120, HALF - 120], [-HALF + 120, -HALF + 120]]) { const [a, b] = tr(x, z); g.lineTo(a, b); } g.stroke();
     // suprimentos
     for (const s of S.arena.supplies) { const [a, b] = tr(s.x, s.z); g.fillStyle = s.t > 0 ? 'rgba(120,120,120,.6)' : s.type === 'repair' ? '#2fbf6a' : '#ff8a2a'; g.fillRect(a - 4, b - 4, 8, 8); }
+    // pontos de referência
+    g.font = '600 9px sans-serif'; g.textAlign = 'center';
+    for (const L of S.arena.landmarks) { const [a, b] = tr(L.x, L.z); if (a < -10 || a > W + 10 || b < -10 || b > W + 10) continue; g.fillStyle = 'rgba(255,210,150,.85)'; g.beginPath(); g.moveTo(a, b - 4); g.lineTo(a + 4, b + 3); g.lineTo(a - 4, b + 3); g.closePath(); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText(L.name, a, b + 12); }
     // evento
     if (S.event && S.event.warn <= 0 && (S.event.kind === 'zone' || S.event.kind === 'race')) { const [a, b] = tr(S.event.x, S.event.z); g.strokeStyle = '#ffc64a'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, Math.max(5, S.event.r / R * (W / 2)), 0, 7); g.stroke(); }
     // adversários detectados (até 450 m ou que dispararam/está visível) e aliados
     for (const c of S.cars) {
       if (c === S.player || !c.alive) continue;
       const d = Math.hypot(c.v.pos.x - P.pos.x, c.v.pos.z - P.pos.z), ally = S.allies(c, S.player);
-      if (!ally && d > 450 && !c.boss && !(S.event?.kind === 'leader' && S.event.leader === c)) continue;
+      if (!ally && d > 450 && !c.boss && !c.convoy && !(S.event?.kind === 'leader' && S.event.leader === c)) continue;
       const [a, b] = tr(c.v.pos.x, c.v.pos.z);
-      g.fillStyle = c.boss ? '#ff5a1f' : ally ? '#29d8ff' : '#ff3b4a'; g.beginPath(); g.arc(a, b, c.boss ? 5 : 3.5, 0, 7); g.fill();
+      g.fillStyle = c.boss ? '#ff5a1f' : c.convoy ? '#ffc64a' : ally ? '#29d8ff' : '#ff3b4a'; g.beginPath(); g.arc(a, b, c.boss || c.convoy ? 5 : 3.5, 0, 7); g.fill();
     }
     g.restore();
     // jogador

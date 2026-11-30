@@ -426,7 +426,7 @@ export class ChaosSession {
     return eff;
   }
   destroy(c, killer) {
-    c.alive = false; c.hp = 0; c.respawnT = this.modeDef.respawn ? 5 : 0; c.deadT = 0;
+    c.alive = false; c.hp = 0; c.respawnT = this.modeDef.respawn && !c.temp ? 5 : 0; c.deadT = 0;
     const assistants = [];
     for (const [, rec] of c.dmgBy) if (rec.c !== killer && this.time - rec.t < 10 && rec.dmg >= 100 && rec.c.alive !== undefined && !this.allies(rec.c, c)) assistants.push(rec.c);
     if (killer && !this.allies(killer, c)) this.score.kill(killer, c, this.time, assistants);
@@ -434,6 +434,7 @@ export class ChaosSession {
     this.score.death(c);
     c.dmgBy.clear();
     if (c.boss) this.bossDown = true;
+    if (c.convoy && killer && !this.allies(killer, c) && (killer.convoyBonus || 0) < 1500) { killer.convoyBonus = (killer.convoyBonus || 0) + 500; this.score.add(killer, 'event', 500, this.time, { combo: false }); }
     if (this.event?.kind === 'leader' && this.event.leader === c && killer) { this.score.add(killer, 'event', 1000, this.time); this.emit({ t: 'eventDone', text: `${killer.name} derrubou o líder!` }); this.event = null; this.eventT = 70; }
     this.emit({ t: 'destroyed', x: c.v.pos.x, y: c.v.pos.y, z: c.v.pos.z, player: c.isPlayer, killerPlayer: killer?.isPlayer, name: c.name });
     // destroços visuais (sem física pesada) e o carro desativado
@@ -562,18 +563,46 @@ export class ChaosSession {
       if (e.warn > 0) { e.warn -= dt; if (e.warn <= 0) this.emit({ t: 'eventStart', text: e.title }); return; }
       if (e.kind === 'zone') for (const c of this.cars) if (c.alive && Math.hypot(c.v.pos.x - e.x, c.v.pos.z - e.z) < e.r) { c.zoneAcc = (c.zoneAcc || 0) + dt; if (c.zoneAcc >= 1 && (c.zoneTot || 0) < 1500) { c.zoneAcc = 0; c.zoneTot = (c.zoneTot || 0) + 50; this.score.add(c, 'event', 50, this.time, { combo: false }); } }
       if (e.kind === 'race' && e.target && Math.hypot(P.pos.x - e.x, P.pos.z - e.z) < 18) { this.score.add(this.player, 'event', 1500, this.time); this.emit({ t: 'eventDone', text: 'CORRIDA IMPROVISADA: +1500' }); this.event = null; this.eventT = 80; return; }
-      if (e.t <= 0) { if (e.kind === 'storm') this.storm = false; this.emit({ t: 'eventEnd', text: e.title }); this.event = null; this.eventT = 70 + this.rnd() * 30; }
+      if (e.kind === 'convoy' && e.convoy.every((c) => !c.alive)) { this.emit({ t: 'eventDone', text: 'COMBOIO DESTRUÍDO' }); e.t = 0; }
+      if (e.t <= 0) { if (e.kind === 'storm') this.storm = false; if (e.kind === 'convoy') this.removeConvoy(e); this.emit({ t: 'eventEnd', text: e.title }); this.event = null; this.eventT = 70 + this.rnd() * 30; }
       if (e.kind === 'storm') this.storm = e.warn <= 0;
       return;
     }
     this.eventT -= dt; if (this.eventT > 0 || this.state !== 'running') return;
-    const kinds = ['zone', 'leader', 'storm', 'race'], kind = kinds[(this.rnd() * kinds.length) | 0];
+    const kinds = ['zone', 'leader', 'storm', 'race', 'convoy'], kind = kinds[(this.rnd() * kinds.length) | 0];
     const ang = this.rnd() * 6.28, rad = 250 + this.rnd() * 450;
     const x = clamp(P.pos.x + Math.cos(ang) * rad, -1900, 1900), z = clamp(P.pos.z + Math.sin(ang) * rad, -1900, 1900);
     const order = this.ranking();
-    const titles = { zone: 'ZONA DE PONTUAÇÃO', leader: 'CAÇA AO LÍDER', storm: 'TEMPESTADE DE AREIA', race: 'CORRIDA IMPROVISADA' };
-    this.event = { kind, title: titles[kind], x, z, r: 60, t: kind === 'race' ? 60 : 40, warn: 5, leader: kind === 'leader' ? order[0] : null, target: kind === 'race' };
+    const titles = { zone: 'ZONA DE PONTUAÇÃO', leader: 'CAÇA AO LÍDER', storm: 'TEMPESTADE DE AREIA', race: 'CORRIDA IMPROVISADA', convoy: 'COMBOIO INIMIGO' };
+    this.event = { kind, title: titles[kind], x, z, r: 60, t: kind === 'race' ? 60 : kind === 'convoy' ? 90 : 40, warn: 5, leader: kind === 'leader' ? order[0] : null, target: kind === 'race' };
+    if (kind === 'convoy') this.spawnConvoy(this.event);
     this.emit({ t: 'eventWarn', text: `${titles[kind]} EM 5 s`, kind });
+  }
+  // comboio inimigo: 3 veículos pesados blindados (equipe própria, hostil a todos) atravessando a arena entre dois pontos;
+  // cada um destruído vale a destruição normal + 500 de evento (teto do evento: 3 × 500); somem no fim do evento
+  spawnConvoy(e) {
+    const P = this.player.v, a = this.rnd() * 6.28, d = 450;
+    let sx = clamp(P.pos.x + Math.cos(a) * d, -1900, 1900), sz = clamp(P.pos.z + Math.sin(a) * d, -1900, 1900);
+    { let best = null, bd = Infinity; for (const sp of this.arena.spawns) { const dd = Math.hypot(sp.x - sx, sp.z - sz); if (dd < bd) { bd = dd; best = sp; } } if (best) { sx = best.x; sz = best.z; } } // ponto validado (sem rochas)
+    const tx = clamp(P.pos.x - Math.cos(a) * d, -1900, 1900), tz = clamp(P.pos.z - Math.sin(a) * d, -1900, 1900);
+    e.x = (sx + tx) / 2; e.z = (sz + tz) / 2; e.from = { x: sx, z: sz }; e.to = { x: tx, z: tz }; e.convoy = [];
+    const pool = ['minogon_minotauro', 'tempest_estrondo', 'terravox_canyon'].map((id) => CAR_BY_ID[id]).filter(Boolean);
+    const head = Math.atan2(tx - sx, tz - sz);
+    for (let k = 0; k < 3; k++) {
+      const cd = pool[k % pool.length], cfg = newBuildConfig(cd); cfg.paint.color = '#3a3226';
+      const c = this.addCar(cd, cfg, false, `COMBOIO ${k + 1}`, { loadout: ['turret', 'mine'], hp: 1400, team: 98 });
+      c.convoy = { to: e.to }; c.ai = new ChaosAI(c, this, this.difficulty, this.rnd);
+      this.resetAt(c, sx - Math.sin(head) * k * 9, sz - Math.cos(head) * k * 9, head);
+      c.protectT = 0; c.temp = true;
+      e.convoy.push(c);
+    }
+  }
+  removeConvoy(e) {
+    for (const c of e.convoy || []) {
+      const i = this.cars.indexOf(c); if (i < 0) continue;
+      this.cars.splice(i, 1); this.scene.remove(c.model.root);
+      c.model.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.map && m.map.dispose(); m.dispose(); }); } });
+    }
   }
   stepBoss(dt) {
     const b = this.cars.find((c) => c.boss); if (!b || !b.alive) return;
@@ -591,7 +620,7 @@ export class ChaosSession {
   ranking() {
     if (this.modeDef.teams) return [...this.cars].sort((a, b) => b.sc.total - a.sc.total);
     // desempate: destruições, depois menos derrotas
-    return [...this.cars].filter((c) => !c.boss).sort((a, b) => b.sc.total - a.sc.total || b.sc.kills - a.sc.kills || a.sc.deaths - b.sc.deaths);
+    return [...this.cars].filter((c) => !c.boss && !c.temp).sort((a, b) => b.sc.total - a.sc.total || b.sc.kills - a.sc.kills || a.sc.deaths - b.sc.deaths);
   }
   positions() { return this.ranking(); }
   teamScores() { const t = [0, 0]; for (const c of this.cars) if (c.team === 0 || c.team === 1) t[c.team] += c.sc.total; return t; }

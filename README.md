@@ -102,6 +102,13 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Rally Chaos OFFLINE completo (v0.19)
+
+- A tela do Rally Chaos agora tem duas abas: **OFFLINE** (contra a IA, completo) e **ONLINE** (próxima etapa, ainda "em breve").
+- **Comboio inimigo:** 3 blindados (vida 1400, torreta + minas) atravessam a arena entre dois pontos por até 90 s; cada um destruído vale +500 (teto 1500). Não entram no ranking e somem no fim do evento.
+- **Música rock dinâmica** sintetizada (bateria, baixo, guitarra distorcida, solo): as camadas entram com o combo, inimigos perto, vida baixa e chefe. Pode ser desligada na tela do modo.
+- **Arena com pontos de referência:** Arco do Caos, agulhas de pedra, Morro do Vigia, Cratera Gigante e Parque de Saltos; faixa com o nome da região ao entrar e marcas no minimapa. Vegetação (cactos, arbustos, árvores secas) e rochas com formato mais natural.
+
 ## ECLIPSE PULSAR — veículo 58 (v0.18)
 
 - **Eclipse Pulsar** (`eclipse_pulsar`, classe X, Mítica): **Dual Core** — dois V8 7.4 biturbo, um por eixo, com rotação, temperatura e integridade próprias (3280 cv / 4950 N·m combinados), AWD e 9 marchas sincronizadas.
@@ -114,7 +121,7 @@ Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, ace
 - Modalidades: todos contra todos, equipes 4×4, sobrevivência, caça ao chefe e modo livre; 5/10/15 min ou sem limite; 8 a 32 veículos.
 - 8 armas **fictícias** com os parâmetros da ficha (munição, recarga, calor, teto de dano/s), vida 1000 com zonas de dano, pontuação com combo e regras anti-abuso, IA de combate com estados e as mesmas regras do jogador, eventos e chefe com fases.
 - Controles: mouse/F dispara, G secundária, R recarrega, Tab troca alvo; controle RB/LB; celular FOGO/SEC/ALVO.
-- Detalhes, medições e o que não foi feito (multijogador, comboio, música dinâmica): `docs/rally_chaos_relatorio.md`.
+- Detalhes, medições e o que não foi feito (multijogador online): `docs/rally_chaos_relatorio.md`.
 
 ## Economia revisada (v0.16)
 

@@ -518,6 +518,14 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
     let maxDg = 0; const o = {}, o2 = {}; for (let i = 0; i < 3000; i++) { const x = (i % 60) * 60 - 1800, z = Math.floor(i / 60) * 70 - 1700; A.surface(x, z, o); A.surface(x + 1, z, o2); maxDg = Math.max(maxDg, Math.abs(o.rel - o2.rel)); }
     ok(maxDg < 0.08, 'salto de aderência ' + maxDg.toFixed(3));
   });
+  t('RALLY CHAOS comboio: 3 blindados hostis, +500 por destruição (teto 1500), fora do ranking, somem no fim', () => {
+    const S = mkS({ count: 4 }); run(S, 2); const n0 = S.cars.length;
+    const e = { kind: 'convoy', title: 'COMBOIO INIMIGO', t: 90, warn: 0 }; S.spawnConvoy(e);
+    ok(e.convoy.length === 3 && S.cars.length === n0 + 3 && e.convoy.every((c) => c.temp && c.team === 98 && !S.allies(S.player, c)), 'spawn');
+    ok(S.ranking().every((c) => !c.temp), 'fora do ranking');
+    run(S, 3); ok(e.convoy.every((c) => c.alive && Number.isFinite(c.v.pos.x)), 'andando');
+    S.removeConvoy(e); ok(S.cars.length === n0 && S.cars.every((c) => !c.temp), 'removidos');
+  });
   t('RALLY CHAOS: armas fictícias com os parâmetros da ficha; montagem 2 leves ou pesada + utilitário', () => {
     ok(WEAPONS.mg.dmg === 8 && WEAPONS.mg.rate === 8 && WEAPONS.mg.cap === 80 && WEAPONS.rockets.dmg === 100 && WEAPONS.rockets.rate === 0.5 && WEAPONS.emp.reload === 18 && WEAPONS.mine.life === 15);
     ok(validLoadout('mg', 'shotgun') && validLoadout('cannon', 'emp') && !validLoadout('cannon', 'rockets') && !validLoadout('mg', 'mg'));

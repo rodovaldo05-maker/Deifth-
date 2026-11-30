@@ -42,7 +42,7 @@ export class Arena {
     this.features = [];   // crateras e rampas (no relevo)
     this.rocks = [];      // { x, z, r, h, size: 0 pequena | 1 média | 2 grande, solid, y }
     this.grid = new Map(); this.cell = 40;
-    this.supplies = []; this.spawns = [];
+    this.supplies = []; this.spawns = []; this.landmarks = [];
     this.generate();
   }
 
@@ -66,6 +66,7 @@ export class Arena {
     const fs = this.featuresNear(x, z);
     for (const f of fs) {
       const dx = x - f.x, dz = z - f.z;
+      if (f.kind === 'hill') { const d2 = (dx * dx + dz * dz) / (f.r * f.r); if (d2 < 4) h += f.hgt * Math.exp(-d2 * 1.6); continue; }
       if (f.kind === 'crater') {
         const d = Math.hypot(dx, dz) / f.r; if (d < 1.6) h += d < 1 ? -f.depth * (1 - d * d) : f.depth * 0.35 * Math.sin((d - 1) / 0.6 * Math.PI);
       } else {
@@ -119,12 +120,37 @@ export class Arena {
     const sp = [[-950, -900], [980, -940], [-920, 960], [940, 930]];
     this.supplies = sp.map(([x, z], i) => ({ id: i, x, z, r: 6, type: i % 2 ? 'ammo' : 'repair', t: 0 }));
     const clear = [{ x: 0, z: 0, r: 60 }, ...this.supplies.map((s) => ({ x: s.x, z: s.z, r: 45 }))];
+    // ---- pontos de referência (fixos, com nome; visíveis de longe e no minimapa) ----
+    const LM = [
+      { id: 'arco', name: 'Arco do Caos', kind: 'arch', x: 1480, z: -320, ang: 0.6, gap: 14 },
+      { id: 'agulhas', name: 'Agulhas de Pedra', kind: 'spires', x: -1450, z: -1150 },
+      { id: 'morro', name: 'Morro do Vigia', kind: 'hill', x: -1350, z: 700, r: 130, hgt: 24 },
+      { id: 'cratera', name: 'Cratera Gigante', kind: 'bigcrater', x: 520, z: 1420, r: 75, depth: 8 },
+      { id: 'saltos', name: 'Parque de Saltos', kind: 'jumps', x: 0, z: -620, len: 260 },
+    ];
+    for (const L of LM) {
+      this.landmarks.push(L);
+      if (L.kind === 'hill') { addF({ kind: 'hill', x: L.x, z: L.z, r: L.r, hgt: L.hgt, len: L.r * 1.3 }); clear.push({ x: L.x, z: L.z, r: L.r * 1.2 }); }
+      else if (L.kind === 'bigcrater') { addF({ kind: 'crater', x: L.x, z: L.z, r: L.r, depth: L.depth }); clear.push({ x: L.x, z: L.z, r: L.r * 1.7 }); }
+      else if (L.kind === 'jumps') {
+        // fila de 6 rampas grandes alternando a direção, com área livre para pegar embalo
+        for (let k = 0; k < 6; k++) addF({ kind: 'ramp', x: L.x + (k % 2 ? 18 : -18), z: L.z - L.len / 2 + k * (L.len / 5), cx: 0, cz: k % 2 ? -1 : 1, len: 34, w: 8, hgt: 3.2 });
+        clear.push({ x: L.x, z: L.z, r: L.len * 0.65 });
+      }
+      else clear.push({ x: L.x, z: L.z, r: 70 });
+    }
     // crateras e rampas
     for (let n = 0; n < 70; n++) {
       const x = (R() * 2 - 1) * 2000, z = (R() * 2 - 1) * 2000;
       if (clear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 40)) continue;
       if (R() < 0.45) addF({ kind: 'crater', x, z, r: 8 + R() * 14, depth: 1.2 + R() * 2.2 });
       else { const a = R() * Math.PI * 2; addF({ kind: 'ramp', x, z, cx: Math.cos(a), cz: Math.sin(a), len: 22 + R() * 18, w: 5 + R() * 4, hgt: 1.6 + R() * 1.8 }); }
+    }
+    // pilares do arco e agulhas (sólidos, altos, fora da disposição aleatória)
+    const solid = (x, z, r, h, kind, lm) => { const rock = { x, z, r, size: 3, solid: true, h, rot: R() * 6.28, v: 0, kind, landmark: lm }; rock.y = this.baseHeight(x, z); this.rocks.push(rock); this.addToGrid(rock); return rock; };
+    for (const L of this.landmarks) {
+      if (L.kind === 'arch') { const px = Math.cos(L.ang), pz = Math.sin(L.ang); L.pillars = [solid(L.x + px * (L.gap / 2 + 4.5), L.z + pz * (L.gap / 2 + 4.5), 4.5, 16, 'pillar', L.id), solid(L.x - px * (L.gap / 2 + 4.5), L.z - pz * (L.gap / 2 + 4.5), 4.5, 16, 'pillar', L.id)]; }
+      if (L.kind === 'spires') { L.pillars = []; for (let k = 0; k < 7; k++) { const a = k * 0.9 + R(), d = 18 + k * 9; L.pillars.push(solid(L.x + Math.cos(a) * d, L.z + Math.sin(a) * d, 2.6 + R() * 2, 18 + R() * 22, 'spire', L.id)); } }
     }
     // rochas: grupos nas regiões externas, isoladas no centro
     const tryRock = (x, z, r, size) => {
@@ -220,6 +246,13 @@ export class Arena {
       if (Math.hypot(px - r.x, pz - r.z) < r.r * 0.9 && y < r.y + r.h) return false;
     }
     return true;
+  }
+  // nome da região (aparece no HUD ao entrar)
+  regionAt(x, z) {
+    for (const L of this.landmarks) if (Math.hypot(x - L.x, z - L.z) < (L.r ? L.r * 1.2 : L.len ? L.len * 0.6 : 90)) return L.name;
+    if (Math.hypot(x, z) < 900) return 'Planície Central';
+    const a = Math.atan2(z, x);
+    return a > 2.36 || a < -2.36 ? 'Vale Oeste' : a > 0.79 ? 'Dunas do Norte' : a > -0.79 ? 'Savana Leste' : 'Pedreira do Sul';
   }
   // distância ao limite (para o aviso de retorno)
   edgeDist(x, z) { return HALF - 120 - Math.max(Math.abs(x), Math.abs(z)); }

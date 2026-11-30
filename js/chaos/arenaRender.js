@@ -20,13 +20,35 @@ function detailTexture() {
   return t;
 }
 function rockGeometry(seed) {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
-  let s = seed;
-  const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let i = 0; i < p.count; i++) { const k = 0.75 + r() * 0.45; p.setXYZ(i, p.getX(i) * k, Math.max(-0.25, p.getY(i)) * k * 0.85, p.getZ(i) * k); }
+  // rocha mais orgânica: mais subdivisão e deslocamento suave por ruído (vértices coincidentes deslocam igual: sem rachaduras)
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position;
+  const n3 = (x, y, z) => Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 - seed) * Math.sin(z * 3.7 + seed * 0.5);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.82 + 0.22 * n3(x, y, z) + 0.08 * n3(x * 3, y * 3, z * 3);
+    p.setXYZ(i, x * k * (1 + 0.15 * Math.sin(seed)), Math.max(-0.2, y) * k * 0.82, z * k);
+  }
   g.computeVertexNormals();
   return g;
 }
+
+// junta geometrias (já transformadas) numa só, não indexada (posição + normal)
+function merge(geos) {
+  const parts = geos.map((g) => (g.index ? g.toNonIndexed() : g)); let n = 0; for (const g of parts) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const g of parts) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return m;
+}
+const T = (g, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s))); return g; };
+// vegetação e detalhes (só visuais): arbusto seco, tufo de capim, cacto, árvore seca, tronco caído
+function vegGeos() {
+  const bush = merge([T(new THREE.IcosahedronGeometry(0.7, 1), 0, 0.45, 0), T(new THREE.IcosahedronGeometry(0.55, 1), 0.5, 0.35, 0.2), T(new THREE.IcosahedronGeometry(0.5, 1), -0.45, 0.3, -0.15)]); // moita de três tufos
+  const tuft = merge([0, 1, 2, 3, 4].map((k) => T(new THREE.ConeGeometry(0.05, 0.7, 3), Math.cos(k * 1.3) * 0.12, 0.35, Math.sin(k * 1.3) * 0.12, Math.cos(k) * 0.25, 0, Math.sin(k) * 0.25)));
+  const cactus = merge([T(new THREE.CylinderGeometry(0.22, 0.26, 2.6, 7), 0, 1.3, 0), T(new THREE.CylinderGeometry(0.13, 0.15, 0.9, 6), 0.42, 1.55, 0, 0, 0, 0), T(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 6), 0.25, 1.15, 0, 0, 0, Math.PI / 2), T(new THREE.CylinderGeometry(0.12, 0.14, 0.7, 6), -0.4, 1.9, 0), T(new THREE.CylinderGeometry(0.12, 0.12, 0.45, 6), -0.24, 1.6, 0, 0, 0, Math.PI / 2)]);
+  const tree = merge([T(new THREE.CylinderGeometry(0.12, 0.22, 3.2, 6), 0, 1.6, 0), T(new THREE.CylinderGeometry(0.05, 0.09, 1.6, 5), 0.45, 3.0, 0, 0, 0, -0.7), T(new THREE.CylinderGeometry(0.05, 0.08, 1.3, 5), -0.4, 2.6, 0.1, 0.2, 0, 0.8), T(new THREE.CylinderGeometry(0.04, 0.06, 1.0, 5), 0.1, 3.4, -0.35, -0.6, 0, 0.1)]);
+  const log = T(new THREE.CylinderGeometry(0.25, 0.3, 4.5, 7), 0, 0.22, 0, 0, 0, Math.PI / 2);
+  return { bush, tuft, cactus, tree, log };
+}
+const hash = (i, j, k) => { let h = (i * 73856093) ^ (j * 19349663) ^ (k * 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export class ArenaView {
   constructor(arena, scene, opts = {}) {
@@ -36,10 +58,19 @@ export class ArenaView {
     this.sectors = new Map(); this.queue = [];
     const tex = detailTexture(); tex.repeat.set(SECTOR / 9, SECTOR / 9);
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex, roughness: 0.95, metalness: 0 });
-    this.rockMat = new THREE.MeshStandardMaterial({ color: 0x8a7f72, roughness: 0.9, metalness: 0.02, flatShading: true });
+    this.rockMat = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.92, metalness: 0.02 });
     this.rockGeo = rockGeometry(7);
+    this.veg = vegGeos();
+    this.vegMat = {
+      bush: new THREE.MeshStandardMaterial({ color: 0x6f6a3c, roughness: 1 }),
+      tuft: new THREE.MeshStandardMaterial({ color: 0xb9a86a, roughness: 1 }),
+      cactus: new THREE.MeshStandardMaterial({ color: 0x5f7a3a, roughness: 0.85, flatShading: true }),
+      tree: new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 1, flatShading: true }),
+      log: new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 1, flatShading: true }),
+    };
     this.buildFar();
     this.buildSupplies();
+    this.buildLandmarks();
   }
   colorAt(x, z, out) {
     const A = this.A, s = A.surface(x, z, this._s || (this._s = {}));
@@ -81,20 +112,66 @@ export class ArenaView {
       g.position.set(s.x, y, s.z); this.root.add(g); this.supplyMeshes.push({ s, g, beam, mat });
     }
   }
+  // pontos de referência: sempre visíveis (orientação de longe)
+  buildLandmarks() {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8c6f58, roughness: 0.92, flatShading: true });
+    for (const L of this.A.landmarks) {
+      if (!L.pillars) continue;
+      for (const r of L.pillars) {
+        const g = r.kind === 'spire' ? new THREE.CylinderGeometry(r.r * 0.35, r.r, 1, 7, 4) : new THREE.CylinderGeometry(r.r * 0.85, r.r * 1.05, 1, 8, 4);
+        const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.85 + Math.sin(i * 12.9898) * 0.15; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat); m.scale.y = r.h; m.position.set(r.x, r.y + r.h / 2 - 0.5, r.z); m.rotation.y = r.rot; m.castShadow = true; this.root.add(m);
+      }
+      if (L.kind === 'arch') {
+        // vão do arco ligando os topos dos pilares (passagem por baixo livre)
+        const [a, b] = L.pillars, ya = a.y + a.h - 1.5, yb = b.y + b.h - 1.5, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, top = Math.max(ya, yb) + 4;
+        const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, ya, a.z), new THREE.Vector3(mx, top + 3, mz), new THREE.Vector3(b.x, yb, b.z));
+        const span = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 3.2, 8), mat); span.castShadow = true; this.root.add(span);
+      }
+    }
+  }
   sectorKey(i, j) { return i * 64 + j; }
   buildSector(i, j) {
     const x0 = -HALF + i * SECTOR, z0 = -HALF + j * SECTOR;
     const grp = new THREE.Group();
     const ter = new THREE.Mesh(this.grid(x0, z0, SECTOR, this.res), this.mat); ter.receiveShadow = true; grp.add(ter);
     // rochas do setor (instanciadas)
-    const rocks = this.A.rocksNear(x0 + SECTOR / 2, z0 + SECTOR / 2, SECTOR * 0.72).filter((r) => r.x >= x0 && r.x < x0 + SECTOR && r.z >= z0 && r.z < z0 + SECTOR && (!this.lite || r.size > 0));
+    const rocks = this.A.rocksNear(x0 + SECTOR / 2, z0 + SECTOR / 2, SECTOR * 0.72).filter((r) => !r.landmark && r.x >= x0 && r.x < x0 + SECTOR && r.z >= z0 && r.z < z0 + SECTOR && (!this.lite || r.size > 0));
     if (rocks.length) {
       const im = new THREE.InstancedMesh(this.rockGeo, this.rockMat, rocks.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
       rocks.forEach((r, k) => { e.set(0, r.rot, 0); q.setFromEuler(e); sc.set(r.r * 1.05, r.h, r.r * 1.05); p.set(r.x, r.y - 0.15 * r.h, r.z); M.compose(p, q, sc); im.setMatrixAt(k, M); });
       im.castShadow = !this.lite; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im);
     }
+    this.buildVeg(grp, i, j, x0, z0);
     this.root.add(grp);
     return grp;
+  }
+  // vegetação do setor: posições determinísticas por setor; densidade pela superfície (capim/arbustos no gramado e na
+  // terra, cactos na areia, árvores secas e troncos raros); nada sobre suprimentos e áreas de reaparecimento
+  buildVeg(grp, i, j, x0, z0) {
+    const A = this.A, dens = this.lite ? 0.35 : 1, out = { bush: [], tuft: [], cactus: [], tree: [], log: [] };
+    const N = Math.round(260 * dens);
+    for (let k = 0; k < N; k++) {
+      const x = x0 + hash(i, j, k) * SECTOR, z = z0 + hash(j, i, k + 911) * SECTOR, r = hash(i + 7, j, k);
+      if (Math.max(Math.abs(x), Math.abs(z)) > 2350) continue;
+      if (A.supplies.some((s) => Math.hypot(s.x - x, s.z - z) < 25)) continue;
+      if (A.rocksNear(x, z, 4).some((o) => o.solid && Math.hypot(o.x - x, o.z - z) < o.r + 1.5)) continue;
+      const sand = A.sandField(x, z), grass = A.grassField(x, z), rock = A.rockField(x, z);
+      let kind = null;
+      if (grass > 0.5) kind = r < 0.7 ? 'tuft' : r < 0.95 ? 'bush' : 'tree';
+      else if (sand > 0.5) kind = r < 0.08 ? 'cactus' : null;
+      else if (rock > 0.5) kind = r < 0.05 ? 'bush' : null;
+      else kind = r < 0.25 ? 'tuft' : r < 0.4 ? 'bush' : r < 0.415 ? 'tree' : r < 0.425 ? 'log' : null;
+      if (!kind) continue;
+      out[kind].push({ x, z, y: A.height(x, z), s: 0.6 + hash(k, i, j) * 0.8, rot: hash(k, j, i) * 6.28 });
+    }
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    for (const [kind, list] of Object.entries(out)) {
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(this.veg[kind], this.vegMat[kind], list.length);
+      list.forEach((o, n) => { e.set(0, o.rot, 0); q.setFromEuler(e); const s = kind === 'bush' ? o.s * 0.9 : kind === 'tree' ? 0.8 + o.s * 0.4 : o.s; sc.set(s, kind === 'bush' ? s * 0.75 : s, s); p.set(o.x, o.y - 0.05, o.z); M.compose(p, q, sc); im.setMatrixAt(n, M); });
+      im.castShadow = !this.lite && (kind === 'tree' || kind === 'cactus'); im.computeBoundingSphere(); grp.add(im);
+    }
   }
   // chamado a cada quadro com a posição/velocidade do jogador
   update(px, pz, vx = 0, vz = 0, t = 0) {
@@ -113,7 +190,7 @@ export class ArenaView {
     // descarrega os distantes (nunca o setor sob um veículo ativo: só sai do conjunto desejado com folga)
     for (const [k, g] of this.sectors) {
       if (want.has(k) || this.d2(k, ci, cj) <= (R + 1.5) ** 2) continue;
-      this.root.remove(g); g.traverse((o) => { if (o.isMesh && o.geometry !== this.rockGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.sectors.delete(k);
+      this.root.remove(g); const shared = new Set([this.rockGeo, ...Object.values(this.veg)]); g.traverse((o) => { if (o.isMesh && !shared.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.sectors.delete(k);
     }
     for (const m of this.supplyMeshes) { m.beam.visible = m.s.t <= 0; m.g.children.forEach((c, k) => { if (k < 3) c.visible = m.s.t <= 0; }); m.beam.rotation.y = t; }
   }
@@ -123,5 +200,6 @@ export class ArenaView {
     this.scene.remove(this.root);
     this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); });
     this.mat.map?.dispose(); this.mat.dispose(); this.rockMat.dispose(); this.rockGeo.dispose();
+    for (const g of Object.values(this.veg)) g.dispose(); for (const m of Object.values(this.vegMat)) m.dispose();
   }
 }
