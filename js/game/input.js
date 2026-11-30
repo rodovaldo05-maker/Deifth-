@@ -6,12 +6,14 @@ export const ACTIONS = [
   ['throttle', 'Acelerar'], ['brake', 'Frear / Ré'], ['left', 'Esquerda'], ['right', 'Direita'],
   ['handbrake', 'Freio de mão'], ['nitro', 'Nitro'], ['mode', 'Modo da fabricante'], ['drive', 'Tração (CELESTE)'], ['ignition', 'Ligar o motor (grid)'], ['clutch', 'Embreagem'], ['shiftUp', 'Marcha +'], ['shiftDown', 'Marcha −'],
   ['camera', 'Câmera'], ['reset', 'Reposicionar'], ['pause', 'Pausa'], ['lookBack', 'Olhar para trás'],
+  ['fire', 'Rally Chaos: disparar'], ['fire2', 'Rally Chaos: arma secundária'], ['reload', 'Rally Chaos: recarregar'], ['target', 'Rally Chaos: trocar alvo'], ['respawn', 'Rally Chaos: desatolar'],
 ];
 
 export const DEFAULT_KEYS = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   handbrake: ['Space'], nitro: ['ShiftLeft', 'KeyN'], mode: ['KeyM'], drive: ['KeyT'], ignition: ['KeyI'], clutch: ['KeyC'], shiftUp: ['KeyE'], shiftDown: ['KeyQ'],
   camera: ['KeyV'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], lookBack: ['KeyB'],
+  fire: ['KeyF'], fire2: ['KeyG'], reload: ['KeyR'], target: ['Tab'], respawn: ['Backspace'],
 };
 
 export class Input {
@@ -32,10 +34,17 @@ export class Input {
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     const clear = () => { this.keys.clear(); this.touchPointers.clear(); for (const k in this.touch) this.touch[k] = 0; document.querySelectorAll('.tbtn.on').forEach((b) => b.classList.remove('on')); };
     window.addEventListener('blur', clear);
+    // Rally Chaos (PC): mouse mira (posição horizontal relativa ao centro da tela), botão esquerdo dispara, direito = secundária
+    this.mouse = { l: 0, r: 0, x: 0, moved: -99 };
+    const inChaos = () => document.body.classList.contains('chaos');
+    window.addEventListener('mousedown', (e) => { if (!inChaos() || e.target.closest('button, .tbtn, .screen.active')) return; if (e.button === 0) this.mouse.l = 1; if (e.button === 2) this.mouse.r = 1; this.lastDevice = 'keyboard'; });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.l = 0; if (e.button === 2) this.mouse.r = 0; });
+    window.addEventListener('mousemove', (e) => { if (!inChaos()) return; this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1; this.mouse.moved = performance.now(); });
+    window.addEventListener('contextmenu', (e) => { if (inChaos()) e.preventDefault(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
   }
 
-  get map() { return this.settings.keys || DEFAULT_KEYS; }
+  get map() { const m = this.settings.keys || DEFAULT_KEYS; return m.fire ? m : { ...DEFAULT_KEYS, ...m }; } // mapas salvos antigos ganham as ações novas
 
   onKey(e, down) {
     if (this.rebinding) {
@@ -48,7 +57,7 @@ export class Input {
       if (!this.keys.has(e.code)) this.edges.add(e.code);
       this.keys.add(e.code);
       this.lastDevice = 'keyboard';
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && document.body.classList.contains('in-race')) e.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backspace'].includes(e.code) && document.body.classList.contains('in-race')) e.preventDefault();
     } else this.keys.delete(e.code);
   }
 
@@ -63,7 +72,7 @@ export class Input {
   // ---- toque ----
   bindTouch(container) {
     const btns = container.querySelectorAll('[data-act]');
-    this.touchEdges = new Set();
+    this.touchEdges = this.touchEdges || new Set();
     btns.forEach((b) => {
       const act = b.dataset.act;
       // pedal analógico: a força depende da altura do dedo (parte de cima = 100 %, base ≈ 30 %); deslizar ajusta
@@ -130,7 +139,7 @@ export class Input {
   update(dt) {
     const s = this.settings, st = this.state;
     // gamepad
-    let padT = 0, padB = 0, padS = 0, padH = 0, padN = 0, padC = 0;
+    let padT = 0, padB = 0, padS = 0, padH = 0, padN = 0, padC = 0, padF = 0, padF2 = 0;
     this.padEdges = new Set();
     const pads0 = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : [];
     this.padCount = pads0.length;
@@ -151,7 +160,8 @@ export class Input {
       padS = x * (s.padSens ?? 1);
       padT = Math.max(padT, b(7)); padB = Math.max(padB, b(6));
       padH = Math.max(padH, b(0)); padN = Math.max(padN, b(2)); padC = Math.max(padC, b(1));
-      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset', 2: 'nitro', 10: 'mode', 11: 'mode' };
+      const edgesMap = { 5: 'shiftUp', 4: 'shiftDown', 3: 'camera', 9: 'pause', 8: 'reset', 2: 'nitro', 10: 'mode', 11: 'mode', 13: 'reload', 15: 'target', 14: 'target' };
+      padF = Math.max(padF, b(5)); padF2 = Math.max(padF2, b(4)); // Rally Chaos: RB dispara, LB secundária
       for (const [i, act] of Object.entries(edgesMap)) {
         const v = b(+i) > 0.5;
         if (v && !this.padPrev[i]) this.padEdges.add(act);
@@ -181,6 +191,10 @@ export class Input {
     st.handbrake = Math.max(this.held('handbrake') ? 1 : 0, padH, this.touch.handbrake);
     st.nitro = Math.max(this.held('nitro') ? 1 : 0, padN, this.touch.nitro);
     st.clutch = Math.max(this.held('clutch') ? 1 : 0, padC);
+    st.fire = Math.max(this.held('fire') ? 1 : 0, this.mouse.l, padF, this.touch.fire || 0) > 0.5;
+    st.fire2 = Math.max(this.held('fire2') ? 1 : 0, this.mouse.r, padF2, this.touch.fire2 || 0) > 0.5;
+    // mira pelo mouse só enquanto ele é usado (2 s sem mexer = volta para a mira assistida)
+    st.aimYaw = performance.now() - this.mouse.moved < 2000 && this.lastDevice === 'keyboard' ? this.mouse.x * 1.1 : null;
   }
 
   // controle do jogador 2 (tela dividida): mesma configuração de zona morta e curva

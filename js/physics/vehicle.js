@@ -284,7 +284,7 @@ export class Vehicle {
         w.c = d.Lmax - w.L;
         w.contact = true; contacts++;
         w.n.set(rayOut.nx, rayOut.ny, rayOut.nz);
-        w.surf = rayOut.surf;
+        w.surf = rayOut.surf; w.gmul = rayOut.gmul ?? 1; rayOut.gmul = undefined;
         w.cp.copy(hp).addScaled(up, -rayOut.t);
         w.bottomed = L < d.Lmin;
         w.penHard = Math.max(0, d.Lmin - L);
@@ -385,9 +385,9 @@ export class Vehicle {
       // cambagem negativa moderada ajuda a lateral; excesso ou positiva prejudica (aproximação)
       const camberLat = 1 + 0.022 * clamp(-camberDeg, 0, 3.5) - 0.03 * Math.max(0, -camberDeg - 3.5) - 0.04 * Math.max(0, camberDeg);
       const looseK = w.surf >= 2 ? (w.def.tire.loose ?? 1) : 1;
-      w.gripLat = looseK * surf.grip * tempGrip(w.def.tire, w.tTemp) * camberLat * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
+      w.gripLat = looseK * surf.grip * (w.gmul ?? 1) * tempGrip(w.def.tire, w.tTemp) * camberLat * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
       if (!w.def.front) w.gripLat *= this.rearGripMul ?? 1;
-      w.gripLong = looseK * surf.grip * tempGrip(w.def.tire, w.tTemp) * (1 - 0.012 * Math.abs(camberDeg)) * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
+      w.gripLong = looseK * surf.grip * (w.gmul ?? 1) * tempGrip(w.def.tire, w.tTemp) * (1 - 0.012 * Math.abs(camberDeg)) * (world.gripMul ?? 1) * (1 + (world.wet ? w.def.tire.wetBonus : 0)) * (1 - w.wear * 0.25);
       w.fxAcc = 0; w.fyAcc = 0;
     }
 

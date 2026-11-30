@@ -102,6 +102,14 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Rally Chaos — Território do Caos (v0.17)
+
+- Novo modo **separado** (menu › Rally Chaos): combate veicular arcade em campo aberto de **5 × 5 km** gerado por semente fixa (terra, areia com dunas, cascalho, rocha, gramado seco; crateras, rampas naturais, ~2800 rochas — 706 com colisor —, montanhas na borda, 4 suprimentos), com streaming por setores de 250 m.
+- Modalidades: todos contra todos, equipes 4×4, sobrevivência, caça ao chefe e modo livre; 5/10/15 min ou sem limite; 8 a 32 veículos.
+- 8 armas **fictícias** com os parâmetros da ficha (munição, recarga, calor, teto de dano/s), vida 1000 com zonas de dano, pontuação com combo e regras anti-abuso, IA de combate com estados e as mesmas regras do jogador, eventos e chefe com fases.
+- Controles: mouse/F dispara, G secundária, R recarrega, Tab troca alvo; controle RB/LB; celular FOGO/SEC/ALVO.
+- Detalhes, medições e o que não foi feito (multijogador, comboio, música dinâmica): `docs/rally_chaos_relatorio.md`.
+
 ## Economia revisada (v0.16)
 
 - **Preços:** carros até R$ 100 mil continuam iguais; acima disso a curva foi comprimida (`economyPrice` em `js/data/cars.js`). Ex.: R$ 200 mil → 155 mil, R$ 1,1 mi → 440 mil, R$ 2,8 mi → 790 mil, R$ 9,8 mi → 1,715 mi. O custo das peças continua pela faixa do preço de ficha (`priceOrig`).

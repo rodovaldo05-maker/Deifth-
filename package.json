@@ -1,12 +1,12 @@
 {
   "name": "overdrive",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "OVERDRIVE — jogo de corrida 3D (HTML5/WebGL2/Three.js)",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node tests/run-tests.mjs",
+    "test": "node --import ./tests/register.mjs tests/run-tests.mjs",
     "build:www": "node tools/build-www.mjs",
     "android:sync": "npm run build:www && npx cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"

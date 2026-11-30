@@ -17,13 +17,14 @@ import { ChaseCamera, CAM_MODES } from './game/camera.js';
 import { NetSession } from './net/p2p.js';
 import { AudioEngine, PLAYLIST } from './game/audio.js';
 import { RaceSession, MODES } from './game/race.js';
+import { installChaos } from './chaos/appChaos.js';
 import { measureCached } from './game/measure.js';
 import { loadSave, writeSave, exportSave, importSave, defaultSave, defaultSettings, addXP, xpForLevel } from './game/save.js';
 import { HUD, fmtTime } from './ui/hud.js';
 import { Garage, Dealer } from './ui/garage.js';
 import { $, $$, esc, money, toast, confirmModal, FocusNav } from './ui/ui.js';
 
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 const TIPS = [
   'Freio de mão inicia a rotação; mantenha o ângulo com acelerador e contraesterço.',
   'Transições entre drifts aumentam o multiplicador. Colisões zeram a cadeia.',
@@ -249,7 +250,7 @@ class App {
     this.screen = name;
     const el = $('#scr-' + name);
     if (el) el.classList.add('active');
-    const r = { menu: () => this.renderMenu(), modes: () => this.renderModes(), setup: () => this.renderSetup(), garage: () => this.garage.open(), dealer: () => this.dealer.open(), records: () => this.renderRecords(), settings: () => this.renderSettings($('#settings-tabs .tab.on').dataset.tab) }[name];
+    const r = { menu: () => this.renderMenu(), modes: () => this.renderModes(), setup: () => this.renderSetup(), garage: () => this.garage.open(), dealer: () => this.dealer.open(), records: () => this.renderRecords(), chaos: () => this.chaosSetup(), settings: () => this.renderSettings($('#settings-tabs .tab.on').dataset.tab) }[name];
     if (r) r();
     if (['menu', 'modes', 'setup', 'title'].includes(name)) { this.showCar(this.save.selected); this.showroom.focus('wide'); }
     this.layoutShowroom(name);
@@ -489,13 +490,15 @@ class App {
     if (o.testDrive) this.hud.alert('TEST DRIVE · Esc para voltar', 'warn', 3);
   }
 
-  restartRace() { if (this.raceOpts) this.startRace(this.raceOpts); }
+  restartRace() { if (this.raceOpts?.chaos) this.startChaos(this.chaosOpts); else if (this.raceOpts) this.startRace(this.raceOpts); }
 
   disposeSession() {
     const pm = this.session.player.model;
     pm.root.remove(this.headlight); pm.root.remove(this.headlight.target);
+    const wasChaos = !!this.session.chaos;
     this.session.dispose();
     this.session = null;
+    if (wasChaos) this.cleanupChaos();
     this.audio.stopCar();
     this.fx.clear();
   }
@@ -865,7 +868,7 @@ class App {
     this.frameTimes.push(dt * 1000); if (this.frameTimes.length > 240) this.frameTimes.shift();
     this.input.update(dt);
     this.nav.pollGamepad();
-    if (this.session) this.raceFrame(dt);
+    if (this.session) { if (this.session.chaos) this.chaosFrame(dt); else this.raceFrame(dt); }
     else if (this.screen === 'title' || this.screen === 'loading') { /* tela com arte estática: poupa GPU/bateria */ }
     else {
       this.showroom.active = true;
@@ -1070,5 +1073,6 @@ class App {
 
 function p95(arr) { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length * 0.95)] || 0; }
 
+installChaos(App); // Rally Chaos (js/chaos/): modo separado, métodos instalados no App
 const app = new App();
 app.boot();

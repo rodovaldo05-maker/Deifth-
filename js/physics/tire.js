@@ -36,6 +36,13 @@ export const SURFACES = [
   { id: 'ice',     name: 'Asfalto com gelo', grip: 0.6, roll: 0.011, drag: 0, particle: 'snow' },
   { id: 'snow',    name: 'Neve',      grip: 0.45, roll: 0.07,  drag: 260, particle: 'snow' },
   { id: 'dusty',   name: 'Asfalto com areia', grip: 0.9, roll: 0.013, drag: 0, particle: 'dust' },
+  // Rally Chaos (Território do Caos): aderência relativa à terra compactada 1,00 / 0,80 / 0,65 / 0,90 / 0,75
+  // (parâmetros arcade); a arena ainda interpola a aderência na transição entre manchas (rayOut.gmul)
+  { id: 'dirt',    name: 'Terra compactada', grip: 0.8,  roll: 0.03, drag: 90,  particle: 'dust' },
+  { id: 'cgravel', name: 'Cascalho solto',   grip: 0.64, roll: 0.05, drag: 200, particle: 'dust' },
+  { id: 'csand',   name: 'Areia',            grip: 0.52, roll: 0.09, drag: 340, particle: 'dust' },
+  { id: 'rock',    name: 'Solo rochoso',     grip: 0.72, roll: 0.025, drag: 40, particle: 'dust' },
+  { id: 'drygrass',name: 'Gramado seco',     grip: 0.6,  roll: 0.05, drag: 150, particle: 'dust' },
 ];
 
 // Calcula forças de pneu.

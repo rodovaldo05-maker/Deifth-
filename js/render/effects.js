@@ -177,19 +177,19 @@ export class CarFX {
   }
   emitFor(id, v, dt, wet) {
     for (const w of v.wheels) {
-      const key = id * 4 + w.index;
+      const key = id * 8 + w.index;
       if (!w.contact) { this.skids.add(key, 0, 0, 0, 0, 0, 0, 0); continue; }
       const p = w.cp;
       const sp = w.slipPower;
       const latSlide = Math.abs(w.vy), longSlip = Math.abs(w.omega * w.def.R - w.vx);
       const slideAmt = Math.max(latSlide, longSlip);
       // marcas
-      const markA = w.surf <= 1 || w.surf === 4 ? Math.min(1, Math.max(0, (sp - 9000) / 30000)) : 0;
+      const markA = w.surf <= 1 || w.surf === 4 ? Math.min(1, Math.max(0, (sp - 9000) / 30000)) : w.surf >= 9 && w.surf !== 12 ? Math.min(0.7, Math.max(0, (sp - 4000) / 20000)) : 0; // terra, areia, cascalho, gramado: marcas de sulco
       const sx = w.ws ? w.ws.x : 1, sz = w.ws ? w.ws.z : 0;
       this.skids.add(key, p.x, p.y, p.z, sx, sz, w.def.width * 0.9, markA);
       // fumaça
       let rate = Math.max(0, (sp - 12000) / 1600) * (wet ? 0.3 : 1);
-      const dust = w.surf === 2 || w.surf === 3 || w.surf === 5;
+      const dust = w.surf === 2 || w.surf === 3 || w.surf === 5 || w.surf >= 9;
       if (dust) rate = Math.max(rate, v.speed > 3 ? v.speed * 0.8 : 0);
       if (rate <= 0) continue;
       const a = (this.acc.get(key) || 0) + rate * dt;

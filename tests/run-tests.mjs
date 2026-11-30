@@ -497,5 +497,75 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
   });
 }
 
+// ---------------------------------------------------------------- RALLY CHAOS (arena, dano, pontuação, armas, IA)
+{
+  const THREE = await import('three');
+  const { Arena, validateArena } = await import('../js/chaos/arena.js');
+  const { ChaosSession } = await import('../js/chaos/session.js');
+  const { ScoreBoard, ChaosDrift, BASE } = await import('../js/chaos/score.js');
+  const { WEAPONS, validLoadout, MAX_DPS } = await import('../js/chaos/weapons.js');
+  const { defaultSettings } = await import('../js/game/save.js');
+  const A = new Arena();
+  const mkS = (o = {}) => { const car = CAR_BY_ID[o.car || 'kaze_sora']; return new ChaosSession({ scene: new THREE.Scene(), arena: A, settings: defaultSettings(), playerCar: car, playerCfg: newBuildConfig(car), mode: o.mode || 'ffa', duration: 300, count: o.count || 6, difficulty: 1, loadout: o.loadout || ['mg', 'emp'], events: false, headless: true, seed: 3 }); };
+  const run = (S, sec) => { const inp = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: 0, clutch: 0 }; for (let i = 0; i < sec * 60; i++) S.update(1 / 60, inp); };
+  t('RALLY CHAOS arena: 5×5 km por semente fixa (determinística), ≥ 85 % livre, tudo alcançável, suprimentos e spawns acessíveis', () => {
+    const B = new Arena(); ok(B.rocks.length === A.rocks.length && B.height(123.4, -987.6) === A.height(123.4, -987.6), 'semente fixa');
+    const V = validateArena(A, 20); ok(V.freeFrac >= 0.85, V.freeFrac); ok(V.reachableOfFree > 0.995, V.reachableOfFree); ok(V.suppliesReachable && A.supplies.length === 4); ok(V.spawnsReachable === V.spawns && V.spawns >= 32);
+    // sem degraus: variação de altura entre pontos a 1 m < 0,6 m em amostras do interior
+    let maxStep = 0; for (let i = 0; i < 4000; i++) { const x = (Math.sin(i * 12.9898) * 0.5) * 3800, z = (Math.cos(i * 78.233) * 0.5) * 3800; maxStep = Math.max(maxStep, Math.abs(A.height(x + 1, z) - A.height(x, z))); }
+    ok(maxStep < 0.6, 'degrau ' + maxStep.toFixed(2));
+    // aderência interpolada entre manchas (sem salto brusco a cada metro)
+    let maxDg = 0; const o = {}, o2 = {}; for (let i = 0; i < 3000; i++) { const x = (i % 60) * 60 - 1800, z = Math.floor(i / 60) * 70 - 1700; A.surface(x, z, o); A.surface(x + 1, z, o2); maxDg = Math.max(maxDg, Math.abs(o.rel - o2.rel)); }
+    ok(maxDg < 0.08, 'salto de aderência ' + maxDg.toFixed(3));
+  });
+  t('RALLY CHAOS: armas fictícias com os parâmetros da ficha; montagem 2 leves ou pesada + utilitário', () => {
+    ok(WEAPONS.mg.dmg === 8 && WEAPONS.mg.rate === 8 && WEAPONS.mg.cap === 80 && WEAPONS.rockets.dmg === 100 && WEAPONS.rockets.rate === 0.5 && WEAPONS.emp.reload === 18 && WEAPONS.mine.life === 15);
+    ok(validLoadout('mg', 'shotgun') && validLoadout('cannon', 'emp') && !validLoadout('cannon', 'rockets') && !validLoadout('mg', 'mg'));
+    const S = mkS({ loadout: ['cannon', 'mine'] }); ok(Math.abs(S.player.v.rt.mass - (buildRuntime(CAR_BY_ID.kaze_sora, newBuildConfig(CAR_BY_ID.kaze_sora)).mass + 85 + 40)) < 1e-6, 'massa do equipamento');
+  });
+  t('RALLY CHAOS dano: aliados, autoataque e proteção não causam dano nem pontos; mitigação ≤ 65 %; teto de dano por segundo', () => {
+    const S = mkS({ mode: 'teams', count: 8 }); run(S, 4);
+    const P = S.player, ally = S.cars.find((c) => c !== P && c.team === P.team), foe = S.cars.find((c) => c.team !== P.team);
+    for (const c of S.cars) c.protectT = 0;
+    ok(S.hurt(P, ally, 100, 'mg') === 0 && S.hurt(P, P, 100, 'mg') === 0 && P.sc.total === 0, 'aliado/autoataque');
+    foe.protectT = 2; ok(S.hurt(P, foe, 100, 'mg') === 0, 'protegido'); foe.protectT = 0;
+    ok(S.cars.every((c) => c.mit <= 0.65 + 1e-9), 'mitigação');
+    let dealt = 0; for (let i = 0; i < 30; i++) dealt += S.hurt(P, foe, 50, 'mg');
+    ok(dealt <= MAX_DPS * (1 - foe.mit) + 1e-6, 'teto/s ' + dealt);
+    ok(foe.hp > 0, 'sem eliminação instantânea');
+  });
+  t('RALLY CHAOS pontuação: acerto ≤ 4/s por alvo, colisão 1×/3 s por par, multiplicador por ação diversa (teto 10×, expira 5 s)', () => {
+    const SB = new ScoreBoard(), a = { idx: 0, isPlayer: false }, b = { idx: 1 }; SB.init(a);
+    let n = 0; for (let i = 0; i < 10; i++) n += SB.hit(a, b, 0.05 * i) > 0 ? 1 : 0; ok(n === 4, 'acertos ' + n);
+    ok(SB.ram(a, b, 1) > 0 && SB.ram(a, b, 2.5) === 0 && SB.ram(a, b, 4.1) > 0, 'colisão');
+    const c = { idx: 2 }; SB.init(c); const cats = ['drift', 'hit', 'jump', 'ram'];
+    for (let i = 0; i < 60; i++) SB.add(c, cats[i % 4], 10, i * 0.1);
+    ok(c.sc.mult === 10, 'teto ' + c.sc.mult); SB.tick(c, 5.1); ok(c.sc.mult === 1, 'expira');
+    const d = { idx: 3 }; SB.init(d); SB.add(d, 'drift', 20, 0); SB.add(d, 'drift', 20, 1); ok(d.sc.mult === 1, 'mesma ação não sobe');
+  });
+  t('RALLY CHAOS destruição: IA 1000, competidor 1500, dupla destruição 1× por janela de 4 s, assistência 30 % sem duplicar crédito', () => {
+    const SB = new ScoreBoard(), k = { idx: 0, name: 'K' }, as = { idx: 1, name: 'A' }; SB.init(k); SB.init(as);
+    const v1 = { idx: 2, name: 'V1' }, v2 = { idx: 3, name: 'V2', human: true }, v3 = { idx: 4, name: 'V3' };
+    SB.kill(k, v1, 10, [as]); ok(k.sc.cats.kill === 1000 && as.sc.cats.assist === 300 && !as.sc.cats.kill, 'assistência');
+    SB.kill(k, v2, 12, []); ok(k.sc.cats.double > 0 && k.sc.kills === 2, 'dupla');
+    const dd = k.sc.cats.double; SB.kill(k, v3, 13, []); ok(k.sc.cats.double === dd && k.sc.doubleT === 12, 'uma por janela'); SB.kill(k, v1, 17.5, []); SB.kill(k, v2, 18, []); ok(k.sc.cats.double > dd, 'nova janela');
+  });
+  t('RALLY CHAOS drift: válido > 35 km/h, 15–85°, ≥ 0,5 s, com rodas no chão; não pontua logo após impacto', () => {
+    const D = new ChaosDrift(); const fake = (kmh, deg, contact = true) => ({ v: { speedFwd: kmh / 3.6, beta: deg / 57.3, wheels: [{ contact }, { contact }, { contact }, { contact }] }, lastImpact: -99 });
+    let pts = 0; for (let i = 0; i < 180; i++) pts += D.update(fake(70, 30), 1 / 60, i / 60, []).pts; ok(pts === 40, 'normal 20/s ' + pts);
+    const X = new ChaosDrift(); pts = 0; for (let i = 0; i < 180; i++) pts += X.update(fake(70, 55), 1 / 60, i / 60, []).pts; ok(pts === 120, 'extremo 60/s ' + pts);
+    const L = new ChaosDrift(); pts = 0; for (let i = 0; i < 180; i++) pts += L.update(fake(25, 40), 1 / 60, i / 60, []).pts; ok(pts === 0, 'lento');
+    const H = new ChaosDrift(); pts = 0; const f = fake(70, 40); f.lastImpact = 0; for (let i = 0; i < 60; i++) pts += H.update(f, 1 / 60, i / 60, []).pts; ok(pts === 0, 'após impacto');
+  });
+  t('RALLY CHAOS partida: 90 s com 8 carros sem NaN; IA se move e não fica presa; reaparecimento com proteção', () => {
+    const S = mkS({ count: 8 }); run(S, 90);
+    ok(S.cars.every((c) => isFinite(c.v.pos.x + c.v.pos.y + c.v.pos.z)), 'NaN');
+    ok(S.cars.filter((c) => c.ai).every((c) => c.dist > 150), 'IA andou: ' + S.cars.filter((c) => c.ai).map((c) => Math.round(c.dist)).join(','));
+    const foe = S.cars.find((c) => c.ai); foe.protectT = 0; S.destroy(foe, S.player); ok(!foe.alive && S.player.sc.kills === 1);
+    run(S, 5.2); ok(foe.alive && foe.protectT > 0 && foe.hp === foe.maxHp, 'reapareceu protegido');
+    const d = Math.hypot(foe.v.pos.x - S.player.v.pos.x, foe.v.pos.z - S.player.v.pos.z); ok(d >= 140, 'fora da visão imediata ' + d.toFixed(0));
+  });
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail ? 1 : 0);
