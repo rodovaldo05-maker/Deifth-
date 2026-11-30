@@ -102,6 +102,11 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Correção: telas cortadas no celular (v0.19.1)
+
+- Em celulares deitados (tela baixa), a tela do Rally Chaos cortava a parte de baixo e não rolava, então o botão **Entrar no Território do Caos** ficava inacessível. Agora a tela rola e o botão fica fixo no rodapé, sempre visível.
+- A tela Online tinha o mesmo defeito (botões **Criar sala** / **Entrar com código**); corrigida do mesmo jeito.
+
 ## Rally Chaos OFFLINE completo (v0.19)
 
 - A tela do Rally Chaos agora tem duas abas: **OFFLINE** (contra a IA, completo) e **ONLINE** (próxima etapa, ainda "em breve").

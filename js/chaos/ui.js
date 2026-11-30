@@ -68,9 +68,9 @@ export class ChaosUI {
           ${ok ? '' : '<p class="err">Combinação inválida: duas armas pesadas ou a mesma arma duas vezes.</p>'}
           <div class="group-title">Controles</div>
           <p class="muted small">PC: WASD, Espaço freio de mão, mouse mira, botão esquerdo (ou F) dispara, direito (ou G) secundária, R recarrega, Tab troca o alvo, Shift nitro, Backspace desatola. Controle: RB dispara, LB secundária, direcional ↓ recarrega, → troca alvo. Celular: botões FOGO, SEC e ALVO à direita; mira assistida.</p>
-          <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn action xl" id="ch-go" ${ok ? '' : 'disabled'}>Entrar no Território do Caos »</button></div>
         </div>
-      </div>`;
+      </div>
+      <div class="row ch-gobar"><span class="spacer"></span><button class="btn action xl" id="ch-go" ${ok ? '' : 'disabled'}>Entrar no Território do Caos »</button></div>`;
     el.querySelectorAll('[data-net]').forEach((b) => b.addEventListener('click', () => { L.net = b.dataset.net; app.persist(); this.renderSetup(); }));
     el.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.k; L[k] = k === 'mode' ? b.dataset.v : +b.dataset.v; if (k === 'mode' && L.mode === 'free') L.duration = 0; else if (k === 'mode' && !L.duration) L.duration = 300; app.persist(); this.renderSetup(); }));
     $('#ch-events').onchange = (e) => { L.events = e.target.checked; app.persist(); };
