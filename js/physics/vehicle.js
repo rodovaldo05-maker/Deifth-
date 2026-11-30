@@ -5,6 +5,7 @@
 // das forças laterais. Sem flexão de chassi. Unidades SI.
 import { V3, Quat, clamp, lerp, smoothstep, interpTable, ackermannAngles, G, RHO_AIR } from './math.js';
 import { celesteInit, celesteStep, celesteReset, damageFactor } from './celeste.js';
+import { eclipseInit, eclipseReset, eclipseSteer, eclipseSplit, eclipseBalance } from './eclipse.js';
 import { tireForce, longStiffness, tempGrip, SURFACES } from './tire.js';
 
 const V_MIN = 3.0;          // regularização de baixa velocidade (m/s)
@@ -58,6 +59,7 @@ export class Vehicle {
     this.initMode();
     this.contacts = 4;
     this.engineOn = true; this.crank = 0; // grid de largada: a corrida desliga os motores e o jogador dá a partida
+    eclipseInit(this); // ECLIPSE: três eixos e Chaos Balance (só se rt.chaos)
     celesteInit(this); // CELESTE: tração selecionável e tecnologias exclusivas (só se rt.celeste)
   }
 
@@ -133,7 +135,7 @@ export class Vehicle {
     for (const w of this.wheels) { w.omega = 0; w.c = 0; w.cPrev = 0; w.alphaState = 0; w.contact = false; }
     this.engine.omega = this.rt.engine.idle * Math.PI / 30; this.engine.boost = 0;
     this.gear = 1; this.shiftT = 0; this.steerFiltered = 0; this.flipTime = 0; this.airTime = 0;
-    celesteReset(this);
+    celesteReset(this); eclipseReset(this);
     this.trackHint = -1;
     if (this.mode) this.cancelMode('reposicionado');
     this.updateFrame();
@@ -293,7 +295,7 @@ export class Vehicle {
       w.susV = w.contact && w.wasContact ? (w.c - w.cPrev) / dt : 0;
     }
     // barras estabilizadoras
-    for (let ax = 0; ax < 2; ax++) {
+    for (let ax = 0; ax < rt.axleCount; ax++) {
       const L = wheels[ax * 2], R = wheels[ax * 2 + 1];
       const k = ax === 0 ? rt.arbF : rt.arbR;
       const dC = L.c - R.c;
@@ -342,10 +344,12 @@ export class Vehicle {
     // ---- direção por roda (Ackermann + convergência) ----
     const sa = this.steerAngle || 0;
     const [inner, outer] = ackermannAngles(sa, rt.wheelbase, rt.trackF);
+    if (this.chaos) eclipseSteer(this, sa);
     for (const w of wheels) {
       const d = w.def;
       let a = 0;
-      if (d.steer) {
+      if (this.chaos) a = w.steer;                         // três eixos: ângulos do CIR comum (eclipse.js)
+      else if (d.steer) {
         // ângulo interno sa>0 => vira para +x (esquerda) => roda esquerda é a interna
         const isInner = (sa > 0 && d.left) || (sa < 0 && !d.left);
         const ack = isInner ? inner : outer;
@@ -401,7 +405,7 @@ export class Vehicle {
     let maxSlip = 0;
     for (const w of wheels) if (w.def.driven && w.contact) maxSlip = Math.max(maxSlip, w.sx);
     this.maxDrivenSlip = maxSlip;
-    if (this.assists.tcs && this.speed > (rt.tcs ? 0.2 : 1) && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3)) && !(this.modeFx.tcsDrift && Math.abs(this.beta) >= 0.1)) {
+    if (this.assists.tcs && this.speed > (rt.tcs ? 0.2 : 1) && !((this.assists.driftAssist | 0) >= 2 && (Math.abs(this.beta) >= 0.1 || this.driftFactor > 0.3) && !(this.chaos && this.chaos.state === 'recovery')) && !(this.modeFx.tcsDrift && Math.abs(this.beta) >= 0.1)) {
       // eletrônica do carro: alvo de deslizamento e ganho (padrão 0,14; carros com controle de largada usam ~pico do pneu)
       const ts = rt.tcs?.slip ?? 0.14, tg = rt.tcs?.gain ?? 5;
       const target = clamp(1 - (maxSlip - ts) * tg, 0.15, 1);
@@ -454,18 +458,18 @@ export class Vehicle {
 
     // diferencial / divisão de torque
     const drive = rt.drive;
-    const axleSplit = this.cel ? [this.split, 1 - this.split] : drive === 'FWD' ? [1, 0] : drive === 'RWD' ? [0, 1] : [rt.awdFront, 1 - rt.awdFront];
-    const sumS2 = axleSplit[0] * axleSplit[0] + axleSplit[1] * axleSplit[1];
+    const axleSplit = this.chaos ? eclipseSplit(this, dt) : this.cel ? [this.split, 1 - this.split] : drive === 'FWD' ? [1, 0] : drive === 'RWD' ? [0, 1] : [rt.awdFront, 1 - rt.awdFront];
+    const nAx = axleSplit.length;
 
     // freios
     const br = rt.brakes;
     const brakeIn = this.brk;
     for (const w of wheels) {
       const front = w.def.front;
-      let T = brakeIn * br.maxTorque * (front ? br.bias : 1 - br.bias) * 0.5;
+      let T = brakeIn * br.maxTorque * (front ? br.bias : 1 - br.bias) * w.def.brakeShare;
       // fade térmico
       if (w.bTemp > br.fadeTemp) T *= clamp(1 - (w.bTemp - br.fadeTemp) / 500, 0.55, 1);
-      if (!front && this.input.handbrake > 0.5) T += br.handbrake;
+      if (!front && this.input.handbrake > 0.5) T += br.handbrake * w.def.brakeShare * 2;
       // ABS: modula se travando (não atua no freio de mão)
       // ABS: modulação contínua mirando o pico de slip (não atua no freio de mão)
       if (w.abs === undefined) w.abs = 1;
@@ -482,7 +486,11 @@ export class Vehicle {
     for (let s = 0; s < SUBSTEPS; s++) {
       // motor livre
       let Te = this.engineTorqueAt(eng.rpm, thrEff, eng.boost) * batK * (this.cel && thrEff > 0.05 ? 1 + this.cel.boost : 1);
-      if (nitroOn) Te += rt.nitro.power * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(eng.omega, 250) * this.tcsFactor;
+      if (nitroOn) {
+        // teto de bônus somados (ECLIPSE: nitro + Overdrive ≤ +25 % sobre a potência base; não multiplicam entre si)
+        const capK = rt.bonusCap ? clamp((rt.bonusCap - (this.modeFx.tq || 0) * this.modeRamp) / Math.max(0.01, rt.nitro.power / rt.stats.peakPower), 0, 1) : 1;
+        Te += rt.nitro.power * capK * (rt.nitro.ramp ? this.nitroRamp : 1) / Math.max(eng.omega, 250) * this.tcsFactor;
+      }
       engTorqueAcc += Te;
       eng.omega += Te * h / e.inertia;
       eng.omega = Math.max(eng.omega, e.electric || engOff ? 0 : idleW * 0.6);
@@ -508,7 +516,7 @@ export class Vehicle {
       // embreagem implícita (fricção limitada) entre motor e eixo de entrada
       if (engage > 0 && ratio !== 0) {
         let wIn = 0, invId = 0;
-        for (let ax = 0; ax < 2; ax++) {
+        for (let ax = 0; ax < nAx; ax++) {
           const S = axleSplit[ax];
           if (S === 0) continue;
           const wl = wheels[ax * 2], wr = wheels[ax * 2 + 1];
@@ -521,7 +529,7 @@ export class Vehicle {
         const Jmax = rt.clutchMax * engage * h;
         J = clamp(J, -Jmax, Jmax);
         eng.omega += J / e.inertia;
-        for (let ax = 0; ax < 2; ax++) {
+        for (let ax = 0; ax < nAx; ax++) {
           if (axleSplit[ax] === 0) continue;
           const Ja = -J * axleSplit[ax] * ratio * rt.gearbox.eff;
           const wl = wheels[ax * 2], wr = wheels[ax * 2 + 1];
@@ -537,7 +545,7 @@ export class Vehicle {
         }
       } else if (rt.diff.type !== 'open') {
         // sem torque: autoblocante mantém só o preload
-        for (let ax = 0; ax < 2; ax++) {
+        for (let ax = 0; ax < nAx; ax++) {
           if (axleSplit[ax] === 0) continue;
           const wl = wheels[ax * 2], wr = wheels[ax * 2 + 1];
           const need = (wl.omega - wr.omega) / (1 / wl.Ieff + 1 / wr.Ieff);
@@ -619,7 +627,8 @@ export class Vehicle {
     // efeito solo: perde eficiência muito perto do chão ou com o carro inclinado/de lado
     let groundEff = 1;
     if (aero.groundEffect) {
-      const rh = (wheels[0].L + wheels[1].L + wheels[2].L + wheels[3].L) / 4 - (wheels[0].def.Lmax - 0.06);
+      let sL = 0; for (const w of wheels) sL += w.L;
+      const rh = sL / wheels.length - (wheels[0].def.Lmax - 0.06);
       groundEff = clamp(1 + aero.groundEffect * clamp(-rh, -0.05, 0.03) * 8, 0.75, 1.25) * clamp(1 - Math.abs(this.beta) * 1.2, 0.3, 1);
     }
     const yawLoss = clamp(1 - Math.abs(this.beta) * 0.9, 0.35, 1);
@@ -653,15 +662,19 @@ export class Vehicle {
         // controle de ângulo: neutro ~32°, para dentro da curva até ~55°, contraesterço total sai do drift
         const c = clamp(-this.input.steer * sb, -1, 1); // >0 = contraesterço (esterço interno no mesmo sentido do deslize)
         let mag = clamp(0.5 - 0.3 * c, 0.12, 0.7);       // ~29° neutro, ~40° para dentro, ~11° contraesterçando
+        if (this.chaos && c < -0.3 && this.thr > 0.6) mag = clamp(0.5 - 0.62 * c, 0.12, 1.15); // Eclipse: volante todo para dentro + acelerador leva a ângulos extremos
         if (this.thr < 0.25 && !hbOn) mag = 0;             // tirar o pé alinha o carro (recuperação)
         if (Math.abs(this.input.steer) < 0.12 && !hbOn && this.speedFwd > 31) mag = 0; // em alta, soltar o volante também sai do drift
+        if (this.chaos && this.chaos.state === 'recovery' && Math.abs(this.input.steer) < 0.15) mag = 0; // ECLIPSE: na recuperação o Chaos Balance manda (alvo = alinhar)
         const target = sb * mag;
         const dB = (b - (this.prevBeta ?? b)) / dt;
         const K = da >= 3 ? 14 : 11, D = da >= 3 ? 3.6 : 3.0;
         const tq = clamp(-Iy * K * (target - b) + Iy * D * dB, -Iy * 10, Iy * 10) * Math.max(this.driftFactor, smoothstep(0.6, 1.1, Math.abs(b)));
         torque.addScaled(up, tq);
         // trava de ângulo (~45°): evita o carro atravessar de lado e bater no muro
-        if (Math.abs(b) > 0.72) torque.addScaled(up, Math.sign(b) * Math.min((Math.abs(b) - 0.72) * Iy * 14, Iy * 6));
+        // ECLIPSE (Chaos Balance): com comando coerente o limite arcade vai a 85° em baixa/média velocidade
+        const lockA = this.chaos ? Math.max(0.72, rt.chaos.maxBeta * 0.92 * lerp(1, 0.5, smoothstep(30, 60, this.speedFwd))) : 0.72;
+        if (Math.abs(b) > lockA) torque.addScaled(up, Math.sign(b) * Math.min((Math.abs(b) - lockA) * Iy * 14, Iy * 6));
         // mantém o embalo do drift (empuxo ao longo da velocidade proporcional ao acelerador)
         if (this.thr > 0.3 && speed > 3 && mag > 0) {
           const k = rt.mass * G * (da >= 3 ? 0.3 : 0.22) * this.thr * this.driftFactor * clamp(Math.abs(b) / 0.4, 0, 1);
@@ -692,7 +705,7 @@ export class Vehicle {
     // Storm Balance (TEMPEST) e outros controles de vetorização: rt.vector > 1 reforça a correção de guinada
     const vec = rt.vector || 1;
     this.driftCtl = 0;
-    if (stab > 0 && this.speedFwd > 4 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
+    if (!(this.chaos && this.chaos.state === 'sustain') && stab > 0 && this.speedFwd > 4 && contacts >= 3 && !(da >= 2 && this.driftFactor > 0.15)) {
       const b = this.beta, vf = this.speedFwd;
       const drifting = this.driftIntent > 0 && vf < 45;
       const cap = drifting ? [0, 1.05, 0.85, 0.7][stab] : lerp([0, 0.36, 0.24, 0.16][stab], [0, 0.12, 0.075, 0.055][stab], smoothstep(12, 42, vf)) / Math.sqrt(vec);
@@ -724,7 +737,7 @@ export class Vehicle {
       if (!drifting) {
         // guinada pretendida pelo volante (cinemática), limitada pela aderência disponível
         const rMax = 11 / Math.max(vf, 5);
-        const rDes = clamp(vf * Math.tan(saNow) / rt.wheelbase, -rMax, rMax);
+        const rDes = clamp(vf * Math.tan(saNow) / (this.chaos ? this.chaos.Leff : rt.wheelbase), -rMax, rMax);
         const r = this.yawRate, err = r - rDes;
         if (Math.abs(r) > Math.abs(rDes) + 0.08 && Math.sign(err) === Math.sign(r)) {
           const e = Math.abs(err) - 0.08;
@@ -733,6 +746,8 @@ export class Vehicle {
         }
       }
     }
+    // ECLIPSE: o Chaos Balance substitui o ESC comum (recuperação progressiva, limitada pela aderência)
+    if (this.chaos && (stab > 0 || da >= 1)) escCut = Math.min(escCut, eclipseBalance(this, dt, torque, up, contacts));
     this.escCut += (escCut - (this.escCut ?? 1)) * Math.min(1, dt * (escCut < (this.escCut ?? 1) ? 20 : 4));
     // anti-capotamento (assistência): torque de endireitamento limitado quando a carroceria inclina demais
     if (stab > 0 || da >= 2) {

@@ -212,8 +212,8 @@ function modeRun(id, on, v0 = 80, secs = 3, enabled = true, gear = 0) {
   while (t < secs) { v.step(DTm); t += DTm; drag += v.aero.drag / (v.speed * v.speed); down += (v.aero.downF + v.aero.downR) / Math.max(1, v.speed * v.speed); n++; }
   return { acc: (v.speed - s0) / secs, v, cd: drag / n, cl: down / n };
 }
-t('21 fabricantes (18 do guia + DESORDEM + MINOGON + CELESTE) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
-  ok(BRANDS.length === 21);
+t('22 fabricantes (18 do guia + DESORDEM + MINOGON + CELESTE + ECLIPSE) com DNA, tecnologia e modo; ids estáveis sem acento', () => {
+  ok(BRANDS.length === 22);
   for (const b of BRANDS) { const d = BRAND_DNA[b.id]; ok(d && d.tech && d.mode && d.division && d.weakness, b.id); ok(TECHNOLOGIES[d.mode], d.mode); ok(/^[a-z_]+$/.test(d.mode), d.mode); }
   for (const c of CARS) ok(VEHICLE_DNA[c.id], c.id);
 });
@@ -222,7 +222,7 @@ for (const car of CARS) {
     const m = buildRuntime(car, newBuildConfig(car)).mode; ok(m.id && (!m.unavailable || VEHICLE_DNA[car.id].modeExempt), m.unavailable); // exceções documentadas na ficha do carro
     // guia DNA: 3–8 s / 15–35 s / 5–12 %; a ficha exclusiva DESORDEM define 12 s / 45 s / até +20 % (com limite de torque)
     // fichas exclusivas DESORDEM e TEMPEST: até 15 s / 45 s / +30 %, sempre com limite de torque e reserva de nitro
-    const des = ['desordem', 'tempest', 'minogon', 'celeste'].includes(car.brand);
+    const des = ['desordem', 'tempest', 'minogon', 'celeste', 'eclipse'].includes(car.brand);
     ok(m.duration >= 3 && m.duration <= (des ? 15 : 8) && m.recovery >= 15 && m.recovery <= (des ? 60 : 35), 'faixas do guia'); // V5: Desintegração 55 s, Brasa 60 s
     if (m.fx.tq) ok(m.fx.tq >= 0.05 && m.fx.tq <= (des ? 0.3 : 0.12), 'torque');
     if (des) ok(m.fx.cap > 0 && m.fx.tq <= m.fx.cap + 1e-9 && m.nitroMin > 0 && m.nitroCost > 0, 'limite de torque e reserva de nitro');
@@ -364,8 +364,8 @@ t('save v4 migra para v5: tecla M e modos das fabricantes ligados', () => {
 
 // ---------------------------------------------------------------- V5 / V6 / manual modular
 const mkV = (id) => { const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
-t('catálogo: 56 carros, 21 fabricantes, IDs únicos; V5 (4) e CELESTE (3) presentes', () => {
-  ok(CARS.length === 56, CARS.length); ok(new Set(CARS.map((c) => c.id)).size === 56);
+t('catálogo: 57 carros, 22 fabricantes, IDs únicos; V5 (4), CELESTE (3) e ECLIPSE presentes', () => {
+  ok(CARS.length === 57, CARS.length); ok(new Set(CARS.map((c) => c.id)).size === 57); ok(CAR_BY_ID.eclipse_chaos);
   for (const id of ['desordem_desintegracao', 'minogon_minotauro', 'minogon_dragao', 'minogon_brasa', 'celeste_golden_sky', 'celeste_black_sky', 'celeste_underworld']) ok(CAR_BY_ID[id], id);
   ok(CAR_BY_ID.grandal_brasa && CAR_BY_ID.minogon_brasa && CAR_BY_ID.grandal_brasa.brand === 'grandal'); // Grandal Brasa V8 ≠ MINOGON Brasa
 });
@@ -440,6 +440,62 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
   ok(audioProfileFor(CAR_BY_ID.atlas_mille, m2).arch === 'V8x', 'o som segue o motor instalado');
   ok(run('elytron_pulse', 3).swap === null, 'elétrico não recebe troca');
 });
+
+// ---------------------------------------------------------------- ECLIPSE (seis rodas, 6x4, Chaos Balance)
+{
+  const mkE = (id = 'eclipse_chaos', da = 2) => { const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.assists.driftAssist = da; v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
+  t('ECLIPSE: seis rodas em três eixos, contatos e cargas independentes; soma das cargas ≈ mg parado', () => {
+    const v = mkE(); ok(v.wheels.length === 6 && v.rt.axleCount === 3);
+    ok(v.wheels.every((w) => w.contact), 'seis contatos');
+    const sum = v.wheels.reduce((a, w) => a + w.Fz, 0); ok(Math.abs(sum / (v.rt.mass * 9.81) - 1) < 0.02, sum);
+    // cada eixo com sua carga (36/33/31 %)
+    const ax = [0, 1, 2].map((a) => (v.wheels[a * 2].Fz + v.wheels[a * 2 + 1].Fz) / sum);
+    ok(Math.abs(ax[0] - 0.36) < 0.02 && Math.abs(ax[1] - 0.33) < 0.02 && Math.abs(ax[2] - 0.31) < 0.02, ax.map((x) => x.toFixed(3)).join('/'));
+  });
+  t('ECLIPSE: tração 6x4 — só os dois eixos traseiros motrizes, divisão soma 1 (não cria energia)', () => {
+    const v = mkE(); ok(v.wheels.map((w) => (w.def.driven ? 1 : 0)).join('') === '001111');
+    v.input.throttle = 1; for (let i = 0; i < 240; i++) v.step(1 / 120);
+    const sp = v.chaos.split; ok(sp[0] === 0 && Math.abs(sp[1] + sp[2] - 1) < 1e-9 && sp[1] >= 0.35 && sp[1] <= 0.65, sp.join('/'));
+    ok(Math.abs(v.wheels[0].omega * v.wheels[0].def.R - v.speedFwd) < 1.5, 'dianteira rola livre');
+  });
+  t('ECLIPSE: esterço nos três eixos — traseiro contra a dianteira em baixa, mesmo sentido e pequeno em alta, limites 70/15/30°', () => {
+    const lo = mkE(); lo.vel.set(0, 0, 8); lo.input.steer = 1; for (let i = 0; i < 60; i++) { lo.vel.set(lo.fwd.x * 8, lo.vel.y, lo.fwd.z * 8); lo.step(1 / 120); }
+    const d = (v, i) => v.wheels[i].steer * 57.3;
+    ok(Math.sign(d(lo, 0)) !== Math.sign(d(lo, 4)) && Math.abs(d(lo, 4)) > 3, `baixa: ${d(lo, 0).toFixed(1)} / ${d(lo, 4).toFixed(1)}`);
+    ok(Math.abs(d(lo, 0)) <= 70.01 && Math.abs(d(lo, 2)) <= 15.01 && Math.abs(d(lo, 4)) <= 30.01);
+    const hi = mkE(); hi.input.steer = 0.5; for (let i = 0; i < 60; i++) { hi.vel.set(hi.fwd.x * 70, hi.vel.y, hi.fwd.z * 70); hi.step(1 / 120); }
+    ok(Math.abs(d(hi, 4)) < 3 && (Math.sign(d(hi, 4)) === Math.sign(d(hi, 0)) || Math.abs(d(hi, 4)) < 0.2), `alta: ${d(hi, 0).toFixed(1)} / ${d(hi, 4).toFixed(1)}`);
+  });
+  const recov = (od) => {
+    const v = mkE(); const I = v.input, h = 1 / 120;
+    I.throttle = 1; let t = 0; while (v.speedFwd < 75 / 3.6 && t < 20) { v.step(h); t += h; }
+    if (od) { I.mode = true; v.step(h); I.mode = false; for (let i = 0; i < 120; i++) v.step(h); }
+    I.steer = 1; I.handbrake = 1; for (let i = 0; i < 60; i++) v.step(h); I.handbrake = 0;
+    let maxB = 0; for (let i = 0; i < 240; i++) { I.steer = -Math.sign(v.beta) * 0.55; I.throttle = 0.85; v.step(h); maxB = Math.max(maxB, Math.abs(v.beta)); }
+    I.steer = 0; I.throttle = 0.3; let start = -1, align = -1;
+    for (let i = 0; i < 480; i++) { v.step(h); if (start < 0 && v.chaos.assist > 0.05) start = i * h; if (align < 0 && Math.abs(v.beta) < 0.1) align = i * h; }
+    return { start, align, maxB, v };
+  };
+  t('ECLIPSE Chaos Balance: drift sustentado com comando coerente; ao soltar, correção começa em ≤ 0,35 s e alinha', () => {
+    const r = recov(false); ok(r.maxB > 0.6, 'ângulo grande sustentado ' + (r.maxB * 57.3).toFixed(0));
+    ok(r.start >= 0 && r.start <= 0.35, 'início ' + r.start); ok(r.align >= 0 && r.align < 2, 'alinhou ' + r.align);
+  });
+  t('ECLIPSE Caos Absoluto: +12 % por 15 s, recarga 55 s; correção começa em ≤ 0,20 s', () => {
+    const r = recov(true); ok(r.v.rt.mode.duration === 15 && r.v.rt.mode.recovery === 55 && r.v.rt.mode.fx.tq === 0.12);
+    ok(r.start >= 0 && r.start <= 0.205, 'início ' + r.start);
+  });
+  t('ECLIPSE: sem assistência de pneus com as rodas no ar; nitro + Overdrive limitados a +25 %', () => {
+    const v = mkE(); v.pos.y += 3; v.vel.set(0, 0, 30); v.angVel.set(0, 2, 0); v.step(1 / 120);
+    ok(v.wheels.every((w) => !w.contact) && v.chaos.assist === 0, 'no ar');
+    const rt = v.rt; ok(rt.bonusCap === 0.25 && Math.abs(rt.nitro.power / rt.stats.peakPower - 0.18) < 0.02);
+  });
+  t('ECLIPSE: estável em alta (acelerador cheio + volante a 180 km/h não roda) e carros de 4 rodas inalterados', () => {
+    const v = mkE(); v.input.throttle = 1; let t = 0; while (v.speed * 3.6 < 180 && t < 30) { v.step(1 / 120); t += 1 / 120; }
+    v.input.steer = 1; let mb = 0; for (let i = 0; i < 180; i++) { v.step(1 / 120); mb = Math.max(mb, Math.abs(v.beta)); }
+    ok(mb < 0.35, 'β máx ' + (mb * 57.3).toFixed(0));
+    const k = mkV('kaze_sora'); ok(k.wheels.length === 4 && !k.chaos && k.rt.axleCount === 2);
+  });
+}
 
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail ? 1 : 0);

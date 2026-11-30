@@ -5,6 +5,7 @@
 import { buildCatalog } from './catalog.js';
 import { buildV5 } from './cars_v5.js';
 import { buildV6 } from './cars_v6.js';
+import { buildEclipse } from './cars_eclipse.js';
 import { applyBalanceV6 } from './balanceV6.js';
 import { CAL } from './catalog_cal.js';
 
@@ -581,5 +582,5 @@ const BASE_CARS = [
 
 // catálogo gerado a partir das fichas (js/data/catalog.js)
 applyBalanceV6(BASE_CARS, CAL); // fichas V2/V3 (V6) dos originais — física apenas; arte intacta
-export const CARS = [...BASE_CARS, ...buildV5(BASE_CARS), ...buildV6(BASE_CARS), ...buildCatalog(BASE_CARS)];
+export const CARS = [...BASE_CARS, ...buildV5(BASE_CARS), ...buildV6(BASE_CARS), buildEclipse(), ...buildCatalog(BASE_CARS)];
 export const CAR_BY_ID = Object.fromEntries(CARS.map((c) => [c.id, c]));

@@ -102,6 +102,12 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## ECLIPSE — veículo 57, seis rodas (v0.15)
+
+- **ECLIPSE Chaos** (`eclipse_chaos`, classe X, Mítica): V8 6,8 L de 1920 cv e 3050 N·m, 1820 kg, sequencial de 8, **seis rodas em três eixos** com esterço nos três (70/15/30°, por um centro de rotação comum), **tração 6x4** nos dois eixos traseiros e **Chaos Balance** (drift até 85° com comando coerente; correção automática de guinada ao soltar o comando, iniciando em 0,28 s; 0,20 s no Overdrive **Caos Absoluto**, que dá +12 % de potência por 15 s).
+- A física passou a aceitar N eixos (`car.axles`); os carros de quatro rodas continuam idênticos.
+- Medições, comparação com os rivais X (+1,34 % de tempo de volta em média) e limitações: `docs/eclipse_relatorio.md`.
+
 ## Salas com código curto e modo para celular fraco (v0.14)
 
 - **Online › Criar sala** gera um código de 5 letras (ex.: `K7QPX`) e o botão **Enviar convite** abre o compartilhamento (WhatsApp etc.). O amigo toca em **Online › Entrar com código**, digita as 5 letras e entra sozinho; o anfitrião vê a lista de jogadores e toca em **Iniciar corrida**. Dá para mudar pista/carro sem fechar a sala.

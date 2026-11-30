@@ -244,7 +244,7 @@ export class AudioEngine {
     // assinaturas contínuas
     const sig = P.signature;
     if (sig?.type === 'thunder') this.thunderEngine(v, sig.timbre, x, load, od, sp);
-    if (sig && ['fire', 'celestial', 'wind', 'spectral'].includes(sig.type)) this.sigEngine(v, sig, x, load, od, sp);
+    if (sig && ['fire', 'celestial', 'wind', 'spectral', 'chaos'].includes(sig.type)) this.sigEngine(v, sig, x, load, od, sp);
     // eventos do veículo
     for (const ev of v.events) {
       if (ev.type === 'blowoff') this.burst(3200, 0.35 * ev.amount, 0.35, 'highpass');
@@ -320,7 +320,7 @@ export class AudioEngine {
   sigEngine(v, sig, x, load, od, sp) {
     const ctx = this.ctx, t = ctx.currentTime, P = this.player;
     if (!P.sigL) {
-      const n = this.noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = sig.type === 'wind' ? 0.8 : 1.4; g.gain.value = 0;
+      const n = this.noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = sig.type === 'wind' ? 0.8 : sig.type === 'chaos' ? 3.2 : 1.4; g.gain.value = 0;
       n.connect(f); f.connect(g); g.connect(this.bus.engine);
       const osc = []; if (sig.type === 'celestial' || sig.type === 'spectral') for (let i = 0; i < 3; i++) { const o = ctx.createOscillator(); o.type = sig.type === 'spectral' ? 'sawtooth' : 'sine'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; o.connect(of); of.connect(og); og.connect(this.bus.engine); o.start(); osc.push({ o, og, of }); }
       P.sigL = { n, f, g, osc, armed: 0, launchCd: 0, lastT: t };
@@ -341,6 +341,15 @@ export class AudioEngine {
       S.f.frequency.setTargetAtTime(5000, t, 0.2); S.g.gain.setTargetAtTime(0.006 * x, t, 0.2);
     } else if (sig.type === 'wind') {
       S.f.frequency.setTargetAtTime(400 + sp * 40 + x * 1500, t, 0.08); S.g.gain.setTargetAtTime(clamp(sp / 90, 0, 1) * 0.06 + load * x * 0.03 + od * 0.03, t, 0.1);
+    } else if (sig.type === 'chaos') {
+      // ECLIPSE: admissão metálica das cornetas (ressonância que sobe com o RPM); Overdrive = pulsação frenética
+      // sincronizada ao RPM; recuperação do Chaos Balance = estalo mecânico + descarga pneumática discreta
+      const pulse = od > 0.05 ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * (6 + x * 10)) : 1;
+      S.f.frequency.setTargetAtTime(380 + x * 2100, t, 0.05);
+      S.g.gain.setTargetAtTime((0.008 + 0.03 * load * x) * (1 + od * 0.8 * pulse), t, 0.03);
+      const ch = v.chaos;
+      if (ch && ch.state === 'recovery' && ch.assist > 0.25 && !S.recDone) { this.crack(0.12); this.burst(2600, 0.05, 0.22, 'highpass'); S.recDone = true; }
+      if (!ch || ch.state !== 'recovery') S.recDone = false;
     } else if (sig.type === 'spectral') {
       const f0 = 180 + x * 420;
       S.osc.forEach((q, i) => { q.o.frequency.setTargetAtTime(f0 * (1 + i * 0.51) + Math.sin(t * (2 + i)) * 12, t, 0.08); q.of.frequency.setTargetAtTime(700 + i * 600 + x * 900, t, 0.1); q.og.gain.setTargetAtTime((load > 0.8 && x > 0.5 ? 0.008 : 0) + (v.cel?.discharge > 0 ? 0.03 : 0) + od * 0.01, t, 0.15); });

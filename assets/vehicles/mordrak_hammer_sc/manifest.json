@@ -365,6 +365,16 @@
    ]
   },
   {
+   "id": "preparacao",
+   "step": "P12/P15",
+   "label": "Peças instaladas na garagem: motor aparente da troca, saídas de ar, intercooler, nitro, carbono",
+   "meshes": 0,
+   "triangles": 0,
+   "materials": [],
+   "box": null,
+   "components": []
+  },
+  {
    "id": "efeitos_luz",
    "step": "P09",
    "label": "Brilhos e chamas (efeitos)",

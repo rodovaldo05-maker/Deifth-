@@ -243,7 +243,9 @@ export function buildRuntime(car, cfg) {
   const cg = car.cgHeight - wL.cg;
   const wf = car.weightFront;
   const wb = dims.wheelbase;
-  const a = wb * (1 - wf), b = wb * wf;
+  // eixos: padrão 2 (dianteiro/traseiro); carros de 3 eixos (Eclipse) trazem car.axles com z relativo ao CG e carga estática
+  const AX = car.axles || null;
+  const a = AX ? AX[0].z : wb * (1 - wf), b = AX ? -AX[AX.length - 1].z : wb * wf;
   const L = dims.length, W = dims.width, H = dims.height;
   const inertia = {
     x: mass * (L * L + H * H) / 12 * 0.78,
@@ -290,7 +292,8 @@ export function buildRuntime(car, cfg) {
   const gearbox = { ...car.gearbox, ratios, final: tune.finalDrive, eff: Math.min(0.96, car.gearbox.eff + gL.eff), shiftTime: car.gearbox.shiftTime * gL.shift };
 
   // pneus
-  const Fz0 = mass * G / 4;
+  const nW = AX ? AX.length * 2 : 4;
+  const Fz0 = mass * G / nW;
   const widthF = 1 + (up.tireWidth | 0) * 0.04;
   const tireF = buildTire(up.tires, { pressure: tune.pressF, Fz0, widthFactor: widthF });
   const tireR = buildTire(up.tires, { pressure: tune.pressR, Fz0, widthFactor: widthF });
@@ -299,10 +302,12 @@ export function buildRuntime(car, cfg) {
   const s = car.susp;
   const travelAdd = sL.travel || 0;
   const wheels = [];
-  for (let i = 0; i < 4; i++) {
-    const front = i < 2, left = i % 2 === 0;
+  const nRearW = nW - 2;
+  for (let i = 0; i < nW; i++) {
+    const axle = i >> 1, ax = AX ? AX[axle] : null;
+    const front = axle === 0, left = i % 2 === 0;
     const wdef = front ? car.wheelF : car.wheelR;
-    const mc = mass * (front ? wf : 1 - wf) / 2;
+    const mc = mass * (ax ? ax.load : front ? wf : 1 - wf) / 2;
     const freq = front ? tune.freqF : tune.freqR;
     const k = springRateFromFreq(mc, freq);
     const cc = criticalDamping(k, mc);
@@ -315,11 +320,13 @@ export function buildRuntime(car, cfg) {
     const Lmin = Lst - (front ? s.bumpRoomF : s.bumpRoomR) - travelAdd * 0.5;
     const track = front ? dims.trackF : dims.trackR;
     wheels.push({
-      front, left, x: (left ? 1 : -1) * track / 2, /* +x = lado esquerdo */ z: front ? a : -b, mountY,
+      front, left, axle, x: (left ? 1 : -1) * track / 2, /* +x = lado esquerdo */ z: ax ? ax.z : front ? a : -b, mountY,
+      brakeShare: front ? 0.5 : 1 / nRearW, axleLoad: ax ? ax.load : front ? wf : 1 - wf, // fração do freio do eixo dianteiro/traseiro(s) por roda
+      steerLimit: ax?.steerLimit ? ax.steerLimit * DEG : 0,
       R: wdef.R, width: wdef.width * widthF, Lmax, Lmin, travel: Lmax - Lmin, Lstatic: Lst, k, preload, cStatic,
       cBump: tune.bump * cc, cReb: tune.reb * cc, cBumpHS: tune.bump * cc * 0.5, cRebHS: tune.reb * cc * 0.5, knee: 0.12,
-      driven: car.drive === 'AWD' || !!car.celeste || (car.drive === 'FWD' ? front : !front),
-      steer: front,
+      driven: ax ? !!ax.driven : car.drive === 'AWD' || !!car.celeste || (car.drive === 'FWD' ? front : !front),
+      steer: ax ? !!ax.steerLimit : front,
       camberStatic: (front ? tune.camberF : tune.camberR) * DEG,
       camberGain: (front ? s.camberGainF : s.camberGainR) * DEG, // °/m -> rad/m
       toe: (front ? tune.toeF : tune.toeR) * DEG,
@@ -357,7 +364,9 @@ export function buildRuntime(car, cfg) {
     mass, inertia, cgHeight: cg, wheelbase: wb, a, b, trackF: dims.trackF, trackR: dims.trackR,
     bodyRearZ: rear, bodyFrontZ: front,
     box: { x: W / 2 * 0.97, y: (yt - yb) / 2, y0: (yt + yb) / 2, z: (front - rear) / 2 * 0.98, z0: (front + rear) / 2 },
-    wheels, wheelInertia,
+    wheels, wheelInertia, axleCount: nW / 2,
+    axleDrive: AX ? (() => { const d = AX.map((x) => (x.driven ? 1 : 0)), n = d.reduce((p, q) => p + q, 0); return d.map((x) => x / n); })() : null,
+    chaos: car.chaos || null, bonusCap: car.bonusCap || 0, aiGrip: car.aiGrip || 1,
     arbF: tune.arbF * 1000, arbR: tune.arbR * 1000,
     engine, gearbox, drive: car.drive, awdFront: car.awdFront ?? 0.35, diff,
     clutchMax: peakT * 1.7,

@@ -188,6 +188,16 @@ export const BRAND_DNA = {
     audio: 'V12 com assinatura própria: harmônicos celestiais (Golden), vento cortado (Black), gritos espectrais sintetizados (Underworld).',
     strengths: ['Potência', 'Tração selecionável', 'Aerodinâmica ativa'], weakness: 'Potências nominais muito altas para as classes: calor, consumo e desgaste; cada modelo cede em alguma área.',
   },
+  eclipse: {
+    tech: 'Chaos Balance', mode: 'chaos_absolute', division: 'Eclipse Chaos Works',
+    philosophy: 'Instabilidade controlada: derrapagens extremas e transições agressivas com a melhor recuperação de equilíbrio do jogo — sem confundir com perda de controle.',
+    visual: 'Verde metálico, preto quadriculado e rosa vibrante; faixa rosa central, grafismos ECLIPSE, rodas cromadas e iluminação rosa.',
+    engines: 'Eclipse Chaos V8 6.8 (1920 cv, 3050 N·m)', passive: 'Seis rodas em três eixos com esterço nos três (70/15/30°), tração 6x4 adaptativa, suspensão ativa nas seis rodas, aerofólio retrátil.',
+    adaptive: 'Chaos Balance: até 85° de ângulo com comando coerente; correção progressiva de guinada ao soltar o comando ou em giro involuntário (início em até 0,35 s).',
+    nitro: { color: '#ff2aa8', style: 'Descarga rosa e verde; +18 % por 8 s (soma com o Overdrive limitada a +25 %)' },
+    audio: 'V8 grave pulsante com admissão metálica das quatro cornetas, estalos de escape; pulsação frenética no Overdrive (sintetizado).',
+    strengths: ['Recuperação', 'Curvas fechadas', 'Drift', 'Transições'], weakness: 'Reta: perde para Trovoada, Desintegração e Brasa; seis pneus = mais arrasto, desgaste e calor; resistência estrutural mediana.',
+  },
   tempest: {
     tech: 'Thunder Core', mode: 'storm_dominion', division: 'Tempest Thunder Works',
     philosophy: 'Tempestade elétrica com vocações distintas: Exorcista domina controle e equilíbrio, Estrondo domina resistência e peso, Trovoada domina velocidade e explosão.',
@@ -255,6 +265,9 @@ export const TECHNOLOGIES = {
     fx: { tq: 0.15, lo: 0, hi: 1.05, cap: 0.15, cdMul: 0.94, cdSafe: true }, rampIn: 0.8, rampOut: 0.6, nitroMin: 0.3, nitroCost: 0.05, fov: 5, flames: 'silver' },
   souls_inferno: { brand: 'celeste', name: 'Inferno das Almas', icon: 'engine', desc: 'Até +15 % de potência por 8 s; não soma com a descarga do Lamento (vale o maior bônus, teto 35 %); recarga 60 s.', duration: 8, recovery: 60, heat: 0.14, requires: req.turbo,
     fx: { tq: 0.15, lo: 0, hi: 1.05, cap: 0.15 }, rampIn: 0.6, rampOut: 0.5, nitroMin: 0.35, nitroCost: 0.06, fov: 6, flames: 'inferno' },
+  // ECLIPSE: Overdrive Caos Absoluto (+12 % por 15 s, recarga 55 s; correção de equilíbrio mais rápida, início em 0,20 s)
+  chaos_absolute: { brand: 'eclipse', name: 'Caos Absoluto', icon: 'diff', desc: '+12 % de potência (2150 cv) por 15 s; eixos, suspensão e aerofólio coordenados com mais força e correção de derrapagem iniciando em até 0,20 s. Sem imunidade; não renova por colisão ou drift; recarga 55 s.', duration: 15, recovery: 55, heat: 0.05, requires: req.none,
+    fx: { tq: 0.12, lo: 0, hi: 1.05, cap: 0.12, chaos: 1 }, rampIn: 0.8, rampOut: 0.6, nitroMin: 0.3, nitroCost: 0.03, fov: 5, flames: 'chaos' },
   // TEMPEST (ficha de identidade sonora): três Overdrives distintos; consomem nitro, têm recarga, bloqueio térmico e limite de torque
   storm_dominion: { brand: 'tempest', name: 'Domínio da Tempestade', icon: 'diff', desc: 'Até +20 % de potência com entrada progressiva, autoblocante e vetorização mais ativos (Storm Balance).', duration: 12, recovery: 40, heat: 0.07, requires: req.none,
     fx: { tq: 0.2, lo: 0, hi: 1.05, cap: 0.2, lockAdd: 0.15 }, rampIn: 1.5, rampOut: 0.8, nitroMin: 0.3, nitroCost: 0.03, fov: 4, flames: 'thunderDry' },
@@ -284,6 +297,7 @@ export const VEHICLE_DNA = {
   desordem_cacador: { engineId: 'abyss_fang_v8_84sc', chassisId: 'abyss_predator_carbono_titanio', equipment: ['symbiote_armor', 'predator_wings', 'hunter_traction', 'apocalypse_overdrive', 'autoblocante_eletronico', 'aero_ativa', 'freios_carbono_ceramica'], mode: 'hunter_instinct', armor: 'Symbiote Armor (dano acumula a 80 %)' },
   tempest_trovoada: { engineId: 'thunder_sovereign_v12_80', chassisId: 'tempest_coupe_carbono', equipment: ['lightning_surge', 'lightning_wings', 'storm_armor_light', 'lightning_shift', 'autoblocante_eletronico', 'freios_carbono_ceramica'], mode: 'celestial_rupture', armor: 'Storm Armor Light (dano a 115 %)' },
   tempest_estrondo: { engineId: 'thunder_titan_v12_90tt', chassisId: 'tempest_sedan_fortress', equipment: ['storm_armor_fortress', 'royal_suspension', 'thunder_awd', 'storm_cooling', 'biturbo', 'limitador_300'], mode: 'imperial_thunder', armor: 'Storm Armor Fortress (dano a 55 %)' },
+  eclipse_chaos: { engineId: 'eclipse_chaos_v8_68', chassisId: 'eclipse_tri_axle', equipment: ['chaos_balance', 'esterco_tres_eixos', 'tracao_6x4_adaptativa', 'suspensao_ativa_6', 'aerofolio_retratil', 'freios_individuais', 'diferenciais_eletronicos'], mode: 'chaos_absolute', armor: 'Normal (dano acumula a 100 %)' },
   tempest_exorcista: { engineId: 'thunder_destroyer_v8_88sc', chassisId: 'tempest_muscle_carbono_titanio', equipment: ['storm_balance', 'war_suspension', 'storm_armor_combat', 'thunder_grip', 'awd_vetorizacao', 'compressor', 'limitador_335'], mode: 'storm_dominion', armor: 'Storm Armor Combat (dano a 75 %)' },
 };
 

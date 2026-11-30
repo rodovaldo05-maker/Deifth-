@@ -415,6 +415,32 @@
   "price": 9800000
  },
  {
+  "id": "eclipse_chaos",
+  "brand": "eclipse",
+  "name": "Chaos",
+  "cv": 1921,
+  "nm": 3050,
+  "mass": 1820,
+  "drive": "AWD",
+  "t100": 3.43,
+  "t200": 6.78,
+  "top": 383,
+  "brake100": 32.7,
+  "latG": 1.29,
+  "PI": 846,
+  "cls": "X",
+  "primary": "Controle",
+  "secondary": "Drift",
+  "target": {
+   "cv": 1920,
+   "nm": 3050,
+   "top": 385,
+   "t100": 2.8,
+   "cls": "X"
+  },
+  "price": 9800000
+ },
+ {
   "id": "atlas_vertice",
   "brand": "atlas",
   "name": "Vértice 1.6",

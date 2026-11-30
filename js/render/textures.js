@@ -199,6 +199,18 @@ export function headlightCanvases(kind) {
     led(g, '#fff2c8', 12); led(ge, '#ffffff', 14);
     for (const [cx, cy] of [[250, 140], [330, 118], [405, 96]]) { const lg = g.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 22); lg.addColorStop(0, '#fff'); lg.addColorStop(1, '#3a3a40'); g.fillStyle = lg; g.beginPath(); g.ellipse(cx, cy, 24, 14, -0.35, 0, 7); g.fill(); ge.fillStyle = '#999'; ge.beginPath(); ge.ellipse(cx, cy, 18, 10, -0.35, 0, 7); ge.fill(); }
     lensShine(g, W, H);
+  } else if (kind === 'eclipseEye') {
+    // ECLIPSE: carcaça angular escura, anel de LED rosa ao redor do projetor e sobrancelha rosa em ângulo (olhar agressivo)
+    poly(g, [[8, 70], [W - 10, 18], [W - 30, 200], [60, 236], [10, 180]]); g.fillStyle = '#07070a'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#26262c'; g.stroke();
+    const brow = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(24, 96); ctx.lineTo(W * 0.55, 40); ctx.lineTo(W - 26, 34); ctx.stroke(); ctx.beginPath(); ctx.moveTo(40, 214); ctx.lineTo(W * 0.42, 226); ctx.stroke(); };
+    brow(g, '#ff7ad4', 13); brow(ge, '#ffffff', 15);
+    const cx = W * 0.6, cy = H * 0.56, R0 = 70;
+    const ring = (ctx, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.stroke(); };
+    ring(g, '#ff4cc4', 16); ring(ge, '#ffffff', 18);
+    const lg = g.createRadialGradient(cx - 10, cy - 10, 4, cx, cy, R0 - 10); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#ffd6f2'); lg.addColorStop(1, '#3a2a36');
+    g.fillStyle = lg; g.beginPath(); g.arc(cx, cy, R0 - 12, 0, Math.PI * 2); g.fill();
+    ge.fillStyle = '#bbbbbb'; ge.beginPath(); ge.arc(cx, cy, R0 - 26, 0, Math.PI * 2); ge.fill();
+    lensShine(g, W, H);
   } else if (kind === 'wolfEye') {
     // DESORDEM: olho de lobo angular — canto interno pontudo e baixo, contorno de LED roxo, dois projetores com anel
     const eye = [[10, 176], [150, 78], [W - 12, 30], [W - 58, 150], [318, 206], [120, 216]];
@@ -292,6 +304,10 @@ export function taillightCanvases(kind) {
     const wing = (ctx, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(20, 150); ctx.quadraticCurveTo(250, 70, W - 14, 70); ctx.lineTo(W - 40, 104); ctx.quadraticCurveTo(250, 120, 40, 172); ctx.closePath(); ctx.fill(); };
     wing(g, '#ff1a2a'); wing(ge, '#ffffff');
     for (let x = 120; x < W - 60; x += 56) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, 70, 5, 90); }
+  } else if (kind === 'eclipseTail') {
+    // ECLIPSE: lanterna rosa em cunha com três filetes e moldura escura
+    poly(g, [[0, 70], [W, 40], [W - 12, 200], [20, 210]]); g.fillStyle = '#12040c'; g.fill();
+    for (let q = 0; q < 3; q++) { const y = 80 + q * 40; const p = [[20, y + 4], [W - 20, y - 18], [W - 26, y + 6], [26, y + 26]]; poly(g, p); g.fillStyle = '#ff2aa8'; g.fill(); poly(ge, p); ge.fillStyle = '#ffffff'; ge.fill(); }
   } else if (kind === 'wolfTail') {
     // DESORDEM: lanternas em segmentos angulares (traços em "П" e "T" estilizados), leitura de freio em vermelho
     poly(g, [[0, 70], [W, 40], [W - 16, 206], [20, 220]]); g.fillStyle = '#0d0408'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b2430'; g.stroke();

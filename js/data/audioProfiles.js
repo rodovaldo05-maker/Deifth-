@@ -51,6 +51,7 @@ const BASE = {
   minogon_brasa: { arch: 'V10', note: 'Fire Engine: V10 áspero, fogo acelerado, estalos metálicos; a explosão de largada mais intensa, seguida de rugido contínuo.', exhaust: { grit: 0.9, pops: 0.85, weight: 0.8 }, bright: [0.65, 1.15, 1.6], signature: { type: 'fire', timbre: 'intense' } },
   celeste_golden_sky: { arch: 'V12', note: 'V12 com harmônicos celestiais dourados que crescem com a rotação e com a proteção da Ascensão.', exhaust: { grit: 0.55, pops: 0.6, weight: 0.65 }, bright: [0.6, 1.05, 1.5], signature: { type: 'celestial', timbre: 'golden' } },
   celeste_black_sky: { arch: 'V12', note: 'V12 com vento cortado e pressão aerodinâmica; corte de ar no Wind Cleaver.', exhaust: { grit: 0.5, pops: 0.55, weight: 0.6 }, bright: [0.65, 1.1, 1.55], signature: { type: 'wind', timbre: 'black' } },
+  eclipse_chaos: { arch: 'V8', note: 'V8 6.8 grave e pulsante com admissão metálica das quatro cornetas cromadas, estalos de escape; estalo mecânico e descarga pneumática discreta na recuperação do Chaos Balance; pulsação frenética no Caos Absoluto.', exhaust: { grit: 0.75, pops: 0.8, weight: 0.8 }, bright: [0.55, 0.95, 1.35], signature: { type: 'chaos', timbre: 'eclipse' } },
   celeste_underworld: { arch: 'V12', note: 'V12 grave com gritos espectrais sintetizados em carga alta e na descarga do Lamento; estrondos de escape.', exhaust: { grit: 0.85, pops: 0.85, weight: 0.85 }, bright: [0.5, 0.9, 1.25], signature: { type: 'spectral', timbre: 'underworld' } },
 };
 

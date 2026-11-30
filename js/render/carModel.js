@@ -13,10 +13,11 @@ import { buildDesordemKit, buildCacadorKit, buildDesintegracaoKit, drawDesordemL
 import { buildCommonKit } from './kits/common.js';
 import { buildMods, holeRect } from './kits/mods.js';
 import { buildCelesteKit, drawCelesteLivery } from './kits/celeste.js';
+import { buildEclipseKit, drawEclipseLivery } from './kits/eclipse.js';
 import { buildMinotauroKit, buildDragaoKit, buildBrasaKit, drawMinogonLivery } from './kits/minogon.js';
 
 // kits de componentes por modelo (peças construídas separadamente e montadas sobre a carroceria-base)
-const KITS = { pecas: buildCommonKit, celeste: buildCelesteKit, desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
+const KITS = { pecas: buildCommonKit, celeste: buildCelesteKit, eclipse: buildEclipseKit, desordem: buildDesordemKit, cacador: buildCacadorKit, desintegracao: buildDesintegracaoKit, minotauro: buildMinotauroKit, dragao: buildDragaoKit, brasa: buildBrasaKit };
 
 const SEG = [3, 3, 2, 2, 7, 4, 4];
 const NH = 25, K3 = 8, K4 = 10, K5 = 17;
@@ -251,6 +252,7 @@ function drawBrandLivery(g, car, paint, U, V) {
   if (m.livery === 'desordem') return drawDesordemLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'cacador') return drawCacadorLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'golden_sky' || m.livery === 'black_sky' || m.livery === 'underworld') return drawCelesteLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
+  if (m.livery === 'eclipse') return drawEclipseLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'desintegracao') return drawDesintegracaoLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'minotauro' || m.livery === 'dragao' || m.livery === 'brasa') return drawMinogonLivery(g, car, paint, U, V, { sideText, sideImage, zigzag, K3 });
   if (m.livery === 'brand') return drawCatalogLivery(g, car, paint, U, V, poly);
@@ -387,10 +389,12 @@ function buildBody(car, holeSize = 0) {
   // recorte real no capô/tampa do motor para a troca de motor maior que o cofre (os quads da chapa saem da malha)
   const hole = holeSize ? holeRect(car, prof, holeSize) : null;
   const ohR = L - car.dims.wheelbase - car.dims.ohF;
-  const arches = [
+  // caixas de roda: uma por eixo (carros de três eixos trazem car.axles com z relativo ao CG)
+  const AXs = car.axles;
+  const arches = (AXs ? AXs.map((ax, i) => ({ z: ohR + (ax.z - AXs[AXs.length - 1].z), R: i === 0 ? car.wheelF.R : car.wheelR.R })) : [
     { z: ohR + car.dims.wheelbase, R: car.wheelF.R },
     { z: ohR, R: car.wheelR.R },
-  ].map((a) => ({ ...a, yc: a.R + 0.018, r: a.R + m.archGap }));
+  ]).map((a) => ({ ...a, yc: a.R + 0.018, r: a.R + m.archGap }));
   const NJ = 2 * NH + 1;
   const pos = new Float32Array(NZ * NJ * 3), uv = new Float32Array(NZ * NJ * 2);
   const zs = [];
@@ -717,7 +721,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   }
   const S = sharedMats();
   const m = car.model, L = car.dims.length;
-  const body = buildBody(car, rt?.swap?.exposed ? rt.swap.size : 0);
+  const body = buildBody(car, Math.max(rt?.swap?.exposed ? rt.swap.size : 0, m.engineHole || 0)); // motor parcialmente exposto de fábrica (Eclipse) ou troca grande
   const root = new THREE.Group(); root.name = car.id;
   // container de modelo: (x, y', z') -> corpo
   const model = new THREE.Group();
@@ -1052,7 +1056,8 @@ export function buildCarModel(car, rt, paint, opts = {}) {
   const wheels = [];
   const wheelProtos = { true: buildWheel(car, true, paint, S), false: buildWheel(car, false, paint, S) };
   const susVis = new THREE.Group(); susVis.name = 'peça:suspensao'; susVis.userData.part = { id: 'suspensao', ...PART_INFO.suspensao }; root.add(susVis);
-  for (let i = 0; i < 4; i++) {
+  const six = rt.wheels.length > 4;
+  for (let i = 0; i < rt.wheels.length; i++) {
     const wd = rt.wheels[i];
     const proto = wheelProtos[wd.front];
     const side = wd.left ? 1 : -1;
@@ -1076,7 +1081,8 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     susVis.add(coil);
     // braço inferior
     const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.025, 0.05), S.metal); susVis.add(arm);
-    wroot.name = 'peça:roda_' + (wd.front ? 'D' : 'T') + (wd.left ? 'E' : 'D'); wroot.userData.part = { id: wroot.name.slice(5), ...PART_INFO.roda };
+    // três eixos: FL/FR/ML/MR/RL/RR (+x do corpo = lado esquerdo); dois eixos: nomes originais (DE/DD/TE/TD)
+    wroot.name = 'peça:roda_' + (six ? ['F', 'M', 'R'][wd.axle] + (wd.left ? 'L' : 'R') : (wd.front ? 'D' : 'T') + (wd.left ? 'E' : 'D')); wroot.userData.part = { id: wroot.name.slice(5), ...PART_INFO.roda };
     root.add(wroot);
     wheels.push({ root: wroot, steer, camber, spin, discMat, caliper: cal, coil, spring, damper, arm, side, def: wd, coilLen });
   }
@@ -1128,7 +1134,7 @@ export function buildCarModel(car, rt, paint, opts = {}) {
     },
     update(v, dt, t) {
       const rtw = rt.wheels;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < wheels.length; i++) {
         const w = wheels[i], pw = v ? v.wheels[i] : null, d = rtw[i];
         const L2 = pw ? pw.L : d.Lmax - d.cStatic;
         const y = d.mountY - L2;

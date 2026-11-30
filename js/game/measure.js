@@ -84,13 +84,16 @@ export function ratings(car, cfg, m) {
   const driveF = rt.drive === 'RWD' ? 1 : rt.drive === 'AWD' ? 0.75 * (1 - rt.awdFront) + 0.1 : 0.15;
   const p2w = rt.stats.peakPower / 745.7 / (rt.mass / 1000);
   const lock = rt.diff.type === 'locked' ? 1 : rt.diff.type === 'lsd' ? rt.diff.lock : 0;
-  const drift = sc(driveF * (0.4 * clamp(rt.steer.maxAngle * 57.3 / 60, 0, 1) + 0.35 * clamp(p2w / 320, 0, 1) + 0.25 * lock + 0.1));
+  // valores de apresentação da ficha (car.uiRatings) só para atributos que as fórmulas genéricas de 4 rodas não
+  // enxergam (ex.: três eixos com esterço traseiro e Chaos Balance); medidas físicas nunca são substituídas
+  const ov = (k, v) => (car.uiRatings && car.uiRatings[k] != null ? car.uiRatings[k] : v);
+  const drift = ov('drift', 0) || sc(driveF * (0.4 * clamp(rt.steer.maxAngle * 57.3 / 60, 0, 1) + 0.35 * clamp(p2w / 320, 0, 1) + 0.25 * lock + 0.1));
   const wf = car.weightFront;
-  const control = sc(0.45 * (1 - Math.abs(wf - 0.47) * 3) + 0.3 * (1 - clamp((rt.cgHeight - 0.4) / 0.2, 0, 1)) + 0.25 * grip / 100);
-  const agility = sc(0.6 * clamp((1900 - rt.mass) / 1000, 0, 1) + 0.4 * clamp((2.95 - rt.wheelbase) / 0.6, 0, 1));
+  const control = ov('controle', 0) || sc(0.45 * (1 - Math.abs(wf - 0.47) * 3) + 0.3 * (1 - clamp((rt.cgHeight - 0.4) / 0.2, 0, 1)) + 0.25 * grip / 100);
+  const agility = ov('agilidade', 0) || sc(0.6 * clamp((1900 - rt.mass) / 1000, 0, 1) + 0.4 * clamp((2.95 - rt.wheelbase) / 0.6, 0, 1));
   const endurance = sc(0.5 * clamp(rt.brakes.thermalMass / 22000, 0, 1) + 0.5 * clamp((rt.brakes.fadeTemp - 400) / 600, 0, 1));
   const nitro = sc(rt.nitro.power * rt.nitro.duration / rt.mass / 450);
-  const stability = sc(0.4 * speed / 100 + 0.3 * clamp((rt.aero.ClAf + rt.aero.ClAr + 0.2) / 1.2, 0, 1) + 0.3 * control / 100);
+  const stability = ov('estabilidade', 0) || sc(0.4 * speed / 100 + 0.3 * clamp((rt.aero.ClAf + rt.aero.ClAr + 0.2) / 1.2, 0, 1) + 0.3 * control / 100);
   const offroad = sc(clamp((rt.wheels[0].travel - 0.12) / 0.15, 0, 1) * 0.6 + clamp((car.dims.clearance - 0.08) / 0.12, 0, 1) * 0.4);
   const idx = { velocidade: speed, aceleracao: accel, explosao: explosion, controle: control, drift, aderencia: grip, frenagem: braking, resistencia: endurance, agilidade: agility, estabilidade: stability, nitro };
   const PI = Math.round(100 + 9 * (0.3 * accel + 0.25 * speed + 0.2 * braking + 0.25 * grip));

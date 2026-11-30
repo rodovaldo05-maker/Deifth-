@@ -19,7 +19,7 @@ export class AIDriver {
     this.skill = skill; // 0.8..1.0 margem de erro
     this.paceMul = 1; this.throttleCap = 1; // dificuldade por decisão (velocidade-alvo e uso do acelerador), sem bônus de física
     const rt = vehicle.rt;
-    const mu = rt.wheels[0].tire.mu * 0.93;
+    const mu = rt.wheels[0].tire.mu * 0.93 * (rt.aiGrip || 1); // aiGrip: aderência efetiva do conjunto (ex.: 6 rodas com arrasto entre eixos)
     const df = 0.5 * RHO_AIR * (rt.aero.ClAf + rt.aero.ClAr) / rt.mass;
     this.speed = track.speedProfile(mu * skill * this.p.pace, 120, mu * 0.82 * this.p.brake * skill, Math.max(0, df) * 0.9);
     this.offset = 0; this.offsetT = 0;

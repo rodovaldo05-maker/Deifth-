@@ -13,7 +13,7 @@ const N = +(process.argv[2] || 3), dt = 1 / 120, A = defaultSettings().assists;
 const GROUPS = {
   S: ['tempest_estrondo', 'desordem_apocalipse', 'minogon_minotauro', 'celeste_golden_sky'],
   'S+': ['tempest_exorcista', 'desordem_cacador', 'minogon_dragao', 'celeste_black_sky'],
-  X: ['tempest_trovoada', 'desordem_desintegracao', 'minogon_brasa', 'celeste_underworld', 'aurex_stratum'],
+  X: ['tempest_trovoada', 'desordem_desintegracao', 'minogon_brasa', 'celeste_underworld', 'aurex_stratum', 'eclipse_chaos'],
 };
 function lap(id, def, aggr) {
   const tr = new Track(def), rt = buildRuntime(CAR_BY_ID[id], newBuildConfig(CAR_BY_ID[id]));
