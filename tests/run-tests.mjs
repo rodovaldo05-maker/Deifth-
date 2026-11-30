@@ -539,6 +539,52 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
     let maxDg = 0; const o = {}, o2 = {}; for (let i = 0; i < 3000; i++) { const x = (i % 60) * 60 - 1800, z = Math.floor(i / 60) * 70 - 1700; A.surface(x, z, o); A.surface(x + 1, z, o2); maxDg = Math.max(maxDg, Math.abs(o.rel - o2.rel)); }
     ok(maxDg < 0.08, 'salto de aderência ' + maxDg.toFixed(3));
   });
+  {
+    const { ChaosHostNet, ChaosGuestNet } = await import('../js/chaos/net.js');
+    const mkN = (from) => ({ hs: new Set(), q: [], on(fn) { this.hs.add(fn); return () => this.hs.delete(fn); }, send(m) { this.peer.q.push([JSON.stringify(m), from]); }, pump() { const q = this.q.splice(0); for (const [x, f] of q) for (const h of this.hs) h(JSON.parse(x), f); } });
+    const H = mkN('h'), G = mkN('g1'); H.peer = G; G.peer = H;
+    const hc = CAR_BY_ID.kaze_sora, gc = CAR_BY_ID.tempest_trovoada, st = defaultSettings();
+    const SH = new ChaosSession({ scene: new THREE.Scene(), arena: A, settings: st, playerCar: hc, playerCfg: newBuildConfig(hc), mode: 'ffa', duration: 300, count: 4, difficulty: 1, loadout: ['mg', 'emp'], events: false, headless: true, seed: 5, netRole: 'host', humans: [{ pid: 'g1', name: 'AMIGO', car: gc.id, cfg: newBuildConfig(gc), loadout: ['mg', 'mine'] }], myName: 'ANF' });
+    new ChaosHostNet(SH, H);
+    const SG = new ChaosSession({ scene: new THREE.Scene(), arena: new Arena(), settings: st, playerCar: gc, playerCfg: newBuildConfig(gc), mode: 'ffa', duration: 300, count: 4, difficulty: 1, loadout: ['mg', 'mine'], events: false, headless: true, seed: 9, netRole: 'guest', roster: SH.rosterList(), me: 'g1', myName: 'AMIGO' });
+    new ChaosGuestNet(SG, G);
+    const hin = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: 0, clutch: 0 }, gin = { ...hin, fire: false }, evs = {};
+    const step = (n) => { for (let i = 0; i < n; i++) { SH.update(1 / 60, hin); SH.netHost.frame(1 / 60); SG.update(1 / 60, gin); SG.netGuest.frame(1 / 60); for (const e of SG.frameEvents) evs[e.t] = (evs[e.t] || 0) + 1; H.pump(); G.pump(); } };
+    t('RALLY CHAOS ONLINE: mesma lista de carros nos dois aparelhos; convidado sem IA local', () => {
+      ok(SG.cars.length === SH.cars.length && SG.cars.every((c, i) => c.car.id === SH.cars[i].car.id && c.team === SH.cars[i].team), 'roster');
+      ok(SG.player.idx === SH.cars.find((c) => c.remote).idx && SG.cars.every((c) => !c.ai), 'índices/IA');
+    });
+    gin.throttle = 0.7; step(60 * 9);
+    t('RALLY CHAOS ONLINE: contagem e início sincronizados; pose do convidado no anfitrião com erro < 0,5 m', () => {
+      ok(SH.state === 'running' && SG.state === 'running' && Math.abs(SH.time - SG.time) < 0.3, SH.state + SG.state);
+      const a = SH.cars[SG.player.idx].v.pos, b = SG.player.v.pos; ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.5, Math.hypot(a.x - b.x, a.z - b.z).toFixed(2));
+      ok(SG.cars.every((c) => c === SG.player || c.remote?.last), 'poses dos outros');
+    });
+    t('RALLY CHAOS ONLINE: disparo do convidado causa dano decidido pelo anfitrião; acerto confirmado e pontos chegam ao convidado', () => {
+      const foe = SH.cars.find((c) => c.ai); foe.ai = null; for (const c of SH.cars) c.protectT = 0;
+      const gp = SG.player.v; gin.throttle = 0; step(60);
+      SH.resetAt(foe, gp.pos.x + gp.fwd.x * 22, gp.pos.z + gp.fwd.z * 22, 0); step(30);
+      const hp0 = foe.hp; gin.fire = true; step(120); gin.fire = false; step(20);
+      ok(foe.hp < hp0 - 50, 'dano ' + (hp0 - foe.hp)); ok(Math.abs(SG.cars[foe.idx].hp - foe.hp) < 40, 'vida sincronizada');
+      ok((evs.hitConfirm || 0) > 0 && SG.player.sc.total > 0 && SG.player.sc.total === SH.cars[SG.player.idx].sc.total, 'acerto/pontos');
+    });
+    t('RALLY CHAOS ONLINE: convidado destruído vê a morte e reaparece no ponto escolhido pelo anfitrião, com vida cheia', () => {
+      const R = SH.cars[SG.player.idx]; R.protectT = 0; SH.destroy(R, SH.player); step(20);
+      ok(!SG.player.alive && SG.player.sc.deaths === 1, 'morte');
+      step(60 * 6); ok(SG.player.alive && SG.player.hp === 1000 && (evs.respawned || 0) > 0, 'reaparecimento');
+      const a = SH.cars[SG.player.idx].v.pos, b = SG.player.v.pos; ok(Math.hypot(a.x - b.x, a.z - b.z) < 1, 'mesmo lugar');
+    });
+    t('RALLY CHAOS ONLINE: pontos enviados pelo convidado têm teto (sem pontuação inventada)', () => {
+      const R = SH.cars[SG.player.idx], t0 = R.sc.total;
+      SH.netHost.handle({ t: 'cst', p: [R.v.pos.x, R.v.pos.y, R.v.pos.z], q: [R.v.q.x, R.v.q.y, R.v.q.z, R.v.q.w], v: [0, 0, 0], f: [0, 0], pts: [['kill', 99999], ['drift', 99999], ...Array(30).fill(['jump', 200])] }, 'g1');
+      ok(R.sc.cats.kill === undefined || R.sc.total - t0 < 99999, 'categoria'); ok(R.sc.total - t0 <= 700 * 10, 'teto ' + (R.sc.total - t0));
+    });
+    t('RALLY CHAOS ONLINE: quem sai vira IA; o fim de partida do anfitrião chega ao convidado', () => {
+      const R = SH.cars[SG.player.idx]; SH.netHost.handle({ t: '_close', pid: 'g1' }, 'g1');
+      ok(!R.remote && R.name.includes('(IA)'), 'IA assumiu');
+      SH.finish('tempo'); step(10); ok(SG.state === 'over' && SG.endReason === 'tempo', SG.state);
+    });
+  }
   t('RALLY CHAOS comboio: 3 blindados hostis, +500 por destruição (teto 1500), fora do ranking, somem no fim', () => {
     const S = mkS({ count: 4 }); run(S, 2); const n0 = S.cars.length;
     const e = { kind: 'convoy', title: 'COMBOIO INIMIGO', t: 90, warn: 0 }; S.spawnConvoy(e);

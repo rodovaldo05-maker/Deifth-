@@ -815,3 +815,24 @@ body.touch-ui.chaos .hud-mode { display: none !important; }
 .ch-region.on { animation: chRegion 3.2s ease forwards; }
 @keyframes chRegion { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 body.touch-ui .ch-region { top: 100px; }
+/* Rally Chaos online */
+.chaos-online .ch-name { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.chaos-online .ch-name input, .chaos-online .ch-join input { background: #0b0e13; color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 8px 10px; font-size: 16px; }
+.chaos-online .ch-online-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+.chaos-online .ch-join { display: flex; gap: 8px; align-items: center; }
+.chaos-online .ch-join input { width: 9ch; text-transform: uppercase; letter-spacing: .2em; text-align: center; }
+.chaos-online .ch-players { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; gap: 4px; }
+.chaos-online .ch-players li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 6px 10px; background: rgba(255,255,255,.05); border-radius: 6px; }
+.chaos-online .ch-players li span { color: var(--muted, #9aa3ad); font-size: 13px; }
+/* Rally Chaos em celular deitado (tela baixa): nada por cima dos pedais, do volante nem do minimapa */
+@media (max-height: 460px) {
+  body.touch-ui #t-chaos { bottom: calc(10px + var(--safe-b)); right: calc(238px + var(--safe-r)); }
+  body.touch-ui #t-chaos .tbtn.fire { width: 74px; height: 74px; font-size: 13px; }
+  body.touch-ui #t-chaos .tbtn.small { width: 52px; height: 33px; font-size: 11px; }
+  body.touch-ui .ch-map { width: 104px; height: 104px; top: calc(46px + var(--safe-t)); }
+  body.touch-ui .ch-weap { top: calc(156px + var(--safe-t)); width: 168px; gap: 3px; }
+  body.touch-ui .ch-weap .w { padding: 2px 6px; } body.touch-ui .ch-weap .w b { font-size: 10px; } body.touch-ui .ch-weap .w span { font-size: 11px; }
+  body.touch-ui .ch-life { top: calc(128px + var(--safe-t)); width: 172px; gap: 2px; }
+  body.touch-ui .ch-life .ch-zones { font-size: 9px; }
+}
+@media (max-height: 380px) { body.touch-ui .ch-life .ch-zones, body.touch-ui .ch-life .ch-armor { display: none; } }

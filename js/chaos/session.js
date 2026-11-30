@@ -38,18 +38,20 @@ export class ChaosSession {
     Object.assign(this, o);
     this.chaos = true; this.track = o.arena; this.laps = 1;
     this.modeDef = CHAOS_MODES[o.mode] || CHAOS_MODES.ffa;
-    this.time = 0; this.state = 'countdown'; this.countdown = 3.2;
+    this.time = 0; this.state = 'countdown'; this.countdown = o.netRole ? 6 : 3.2; // online: tempo para todos carregarem
     this.hz = 60; this.dt = 1 / 60; this.acc = 0; this.tick = 0;
-    this.cars = []; this.frameEvents = []; this.score = new ScoreBoard(); this.drift = new ChaosDrift();
+    this.cars = []; this.frameEvents = []; this.netInbox = []; this.score = new ScoreBoard(); this.drift = new ChaosDrift();
     this.proj = []; this.mines = []; this.tracers = []; this.debris = [];
     this.dmgId = 0; this.seenDmg = new Set();
     this.rnd = mulberry(o.seed ?? 12345);
     this.event = null; this.eventT = 50; this.storm = false;
     this.encounterT = 0; this.stats = { encounters: 0, frames: 0 };
     if (this.modeDef.teams) this.count = 8;
-    this.build();
+    if (this.netRole === 'guest') this.buildFromRoster(o.roster); else this.build();
   }
   emit(e) { this.frameEvents.push(e); }
+  // online: evento pessoal para um convidado (dano recebido, acerto confirmado, reaparecimento…), vai no próximo envio
+  pev(c, e) { if (c?.remote && this.netHost) (this.netHost.pe[c.remote.pid] ||= []).push(e); }
   allies(a, b) { return a === b || (this.modeDef.teams && a.team === b.team); }
 
   // ---------------- montagem ----------------
@@ -75,6 +77,7 @@ export class ChaosSession {
       prevPos: new THREE.Vector3(), prevQ: new THREE.Quaternion(), curPos: new THREE.Vector3(), curQ: new THREE.Quaternion(),
       dist: 0, mounts: [], aimYaw: 0, lod: -1,
     };
+    if (opts.remote) { c.remote = { pid: opts.remote, last: null, age: 0, fire: [0, 0] }; c.human = true; }
     this.score.init(c);
     this.buildMounts(c);
     this.cars.push(c);
@@ -84,17 +87,27 @@ export class ChaosSession {
     const A = this.arena, R = this.rnd;
     const [p1, p2] = validLoadout(...(this.loadout || [])) ? this.loadout : ['mg', 'emp'];
     const n = clamp(this.count | 0, 4, 32);
-    this.player = this.addCar(this.playerCar, this.playerCfg, true, 'VOCÊ', { loadout: [p1, p2], team: 0 });
+    this.player = this.addCar(this.playerCar, this.playerCfg, true, this.netRole ? (this.myName || 'ANFITRIÃO') : 'VOCÊ', { loadout: [p1, p2], team: 0 });
+    // online (anfitrião): os convidados entram como carros remotos; equipes alternadas a partir do anfitrião
+    const teamN = [1, 0];
+    (this.humans || []).slice(0, 7).forEach((h, i) => {
+      const cd = CAR_BY_ID[h.car] || this.playerCar, cfg = h.cfg || newBuildConfig(cd);
+      const lo = validLoadout(...(h.loadout || [])) ? h.loadout : ['mg', 'emp'];
+      const team = this.modeDef.teams ? (i % 2 === 0 ? 1 : 0) : this.cars.length;
+      if (this.modeDef.teams) teamN[team]++;
+      this.addCar(cd, cfg, false, String(h.name || 'CONVIDADO').slice(0, 14), { loadout: lo, team, remote: h.pid });
+    });
     // rivais: carros de desempenho parecido (normalização por faixa de potência/massa) e montagem válida sorteada
     const perf = (rt) => rt.stats.peakPower / rt.mass, pp = perf(this.player.v.rt);
     const pool = CARS.filter((c) => c.id !== this.playerCar.id).map((c) => ({ c, d: Math.abs(Math.log(perf(buildRuntime(c, newBuildConfig(c))) / pp)) })).sort((a, b) => a.d - b.d).slice(0, 14);
     const pick = () => pool[(R() * pool.length) | 0].c;
     const loadout = () => { for (;;) { const a = PRIMARY[(R() * PRIMARY.length) | 0], b = SECONDARY[(R() * SECONDARY.length) | 0]; if (validLoadout(a, b)) return [a, b]; } };
-    const nAI = n - 1 - (this.modeDef.boss ? 1 : 0);
+    const nAI = Math.max(0, n - this.cars.length - (this.modeDef.boss ? 1 : 0));
     for (let k = 0; k < nAI; k++) {
       const cd = pick(), cfg = newBuildConfig(cd);
       cfg.paint.color = '#' + new THREE.Color().setHSL((k * 0.137 + 0.03) % 1, 0.6, 0.45).getHexString();
-      const team = this.modeDef.teams ? (k < 3 ? 0 : 1) : k + 1;
+      let team = this.cars.length;
+      if (this.modeDef.teams) { team = teamN[0] < 4 ? 0 : 1; teamN[team]++; }
       const c = this.addCar(cd, cfg, false, NAMES[k % NAMES.length], { loadout: loadout(), team });
       c.ai = new ChaosAI(c, this, this.difficulty, R);
     }
@@ -119,8 +132,25 @@ export class ChaosSession {
       this.resetAt(c, best.x, best.z, best.heading);
     };
     place(this.player, true);
-    for (const c of this.cars) if (!c.isPlayer) place(c, false);
+    for (const c of this.cars) if (c.remote) place(c, true);   // convidados também começam perto do centro
+    for (const c of this.cars) if (!c.isPlayer && !c.remote) place(c, false);
     this.director = new Director(this);
+  }
+  // online: lista de carros na mesma ordem (índices iguais em todos os aparelhos) e posições iniciais
+  rosterList() {
+    return this.cars.map((c) => ({ car: c.car.id, cfg: c.cfg, name: c.name, lo: c.weapons.map((w) => w.def.id), team: c.team, hp: c.maxHp, boss: c.boss, pid: c.isPlayer ? 'h' : c.remote?.pid || null, x: +c.v.pos.x.toFixed(2), z: +c.v.pos.z.toFixed(2), h: +Math.atan2(c.v.fwd.x, c.v.fwd.z).toFixed(4) }));
+  }
+  buildFromRoster(R) {
+    for (const r of R) {
+      const cd = CAR_BY_ID[r.car] || CARS[0], cfg = r.cfg || newBuildConfig(cd), mine = r.pid === this.me;
+      const c = this.addCar(cd, cfg, mine, mine ? (this.myName || r.name) : r.name, { loadout: r.lo, team: r.team, hp: r.hp, boss: r.boss });
+      c.human = !!r.pid;
+      if (!mine) c.remote = { pid: r.pid, last: null, age: 0, puppet: true };
+      else this.player = c;
+      this.resetAt(c, r.x, r.z, r.h);
+    }
+    if (!this.player) this.player = this.cars[0];
+    this.director = { update() {}, waypoint: () => ({ x: 0, z: 0 }), quietT: 0 };
   }
   resetAt(c, x, z, heading) {
     const y = this.arena.height(x, z);
@@ -154,6 +184,7 @@ export class ChaosSession {
   syncPrev(c) { c.prevPos.set(c.v.pos.x, c.v.pos.y, c.v.pos.z); c.prevQ.set(c.v.q.x, c.v.q.y, c.v.q.z, c.v.q.w); }
   syncCur(c) { c.curPos.set(c.v.pos.x, c.v.pos.y, c.v.pos.z); c.curQ.set(c.v.q.x, c.v.q.y, c.v.q.z, c.v.q.w); }
   dispose() {
+    this.netHost?.dispose(); this.netGuest?.dispose();
     for (const c of this.cars) {
       this.scene.remove(c.model.root);
       c.model.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.map && m.map.dispose(); m.dispose(); }); } });
@@ -164,6 +195,8 @@ export class ChaosSession {
   // ---------------- laço ----------------
   update(frameDt, input) {
     this.frameEvents.length = 0;
+    // online: eventos que chegaram pela rede entre um quadro e outro entram no início do quadro seguinte
+    if (this.netInbox.length) { for (const e of this.netInbox) this.frameEvents.push(e); this.netInbox.length = 0; }
     frameDt = Math.min(frameDt, 0.1);
     this.acc += frameDt;
     let steps = 0;
@@ -177,6 +210,7 @@ export class ChaosSession {
     return this.acc / this.dt;
   }
   fixedStep(dt, input) {
+    if (this.netRole === 'guest') return this.guestStep(dt, input);
     this.tick++;
     const P = this.player;
     if (this.state === 'countdown') {
@@ -203,10 +237,12 @@ export class ChaosSession {
     } else { const pi = P.v.input; pi.throttle = 0; pi.brake = 1; pi.steer = 0; pi.nitro = 0; P.fire = [false, false]; }
     // IA
     for (const c of this.cars) if (c.ai && c.alive) { if (running) c.ai.update(dt); else { c.v.input.throttle = 0; c.v.input.handbrake = 1; } c.fire = running ? c.ai.fire : [false, false]; }
+    for (const c of this.cars) if (c.remote) c.fire = running && c.alive ? [!!c.remote.fire[0], !!c.remote.fire[1]] : [false, false];
     // efeitos de dano e EMP nos comandos (nunca tiram todo o controle)
     for (const c of this.cars) if (c.alive) this.applyComponentEffects(c, dt);
     // física
     for (const c of this.cars) {
+      if (c.remote) { this.stepRemote(c, dt); if (c.alive) c.dist += Math.hypot(c.v.pos.x - c.prevPos.x, c.v.pos.z - c.prevPos.z); continue; } // convidado: física no aparelho dele
       if (!c.alive) { c.v.input.throttle = 0; c.v.input.brake = 1; c.v.input.nitro = 0; }
       c.v.step(dt);
       if (!c.alive) continue;
@@ -232,12 +268,21 @@ export class ChaosSession {
     // fim de partida
     const limit = this.duration > 0 && !this.modeDef.free ? this.duration : 0;
     if (limit && this.time >= limit) this.finish('tempo');
-    if (this.modeDef.survival) { const alive = this.cars.filter((c) => c.alive || c.respawnT > 0); if (!this.player.alive || alive.length <= 1) this.finish(this.player.alive ? 'último de pé' : 'eliminado'); }
+    if (this.modeDef.survival) {
+      const alive = this.cars.filter((c) => c.alive || c.respawnT > 0);
+      if (this.netRole) { if (alive.length <= 1 || !this.cars.some((c) => c.human && c.alive)) this.finish(alive.length <= 1 ? 'último de pé' : 'todos os jogadores eliminados'); }
+      else if (!this.player.alive || alive.length <= 1) this.finish(this.player.alive ? 'último de pé' : 'eliminado');
+    }
     if (this.modeDef.boss && this.bossDown) this.finish('chefe destruído');
   }
   finish(reason) { if (this.state === 'over') return; this.state = 'over'; this.endReason = reason; this.emit({ t: 'matchOver', reason }); }
 
   applyComponentEffects(c, dt) {
+    if (c.remote) { // anfitrião: efeitos físicos rodam no aparelho do convidado; aqui só os temporizadores e o reparo
+      if (c.empT > 0) c.empT -= dt;
+      if (c.repairT > 0) { c.repairT -= dt; c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.25 * dt / 4); for (const k of ZONES) c.zones[k] = Math.min(ZONE_HP[k], c.zones[k] + ZONE_HP[k] * 0.25 * dt / 4); }
+      return;
+    }
     const I = c.v.input, z = c.zones;
     const eng = 1 - z.engine / ZONE_HP.engine;                     // motor danificado reduz torque (até −45 %)
     if (c.v.pul) {
@@ -276,7 +321,7 @@ export class ChaosSession {
   }
   aimFor(c) {
     // jogador: mouse (yaw manual) > alvo travado > alvo assistido; IA: alvo da decisão
-    if (c.isPlayer) {
+    if (c.isPlayer || (c.remote && !c.remote.puppet)) {
       if (c.aimYawIn != null) {
         const a = c.aimYawIn, v = c.v, dx = v.fwd.x * Math.cos(a) - v.right.x * Math.sin(a), dz = v.fwd.z * Math.cos(a) - v.right.z * Math.sin(a);
         // alvo mais próximo da linha do mouse (±8°)
@@ -312,7 +357,7 @@ export class ChaosSession {
       const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
       const err = (aim?.err ?? 0.03) + (D.spread || 0) * 0.35;
       const style = c.isPlayer && this.drift.on;
-      this.emit({ t: 'shot', w: D.id, x: muzzle.x, y: muzzle.y, z: muzzle.z, player: c.isPlayer, d: Math.hypot(muzzle.x - this.player.v.pos.x, muzzle.z - this.player.v.pos.z) });
+      this.emit({ t: 'shot', w: D.id, x: muzzle.x, y: muzzle.y, z: muzzle.z, player: c.isPlayer, c: c.idx, d: Math.hypot(muzzle.x - this.player.v.pos.x, muzzle.z - this.player.v.pos.z) });
       if (D.kind === 'hitscan') {
         const n = D.pellets || 1;
         for (let p = 0; p < n; p++) {
@@ -320,13 +365,14 @@ export class ChaosSession {
           const hit = this.raycastCars(c, muzzle.x, muzzle.y, muzzle.z, ex / el, ey / el, ez / el, D.range);
           const end = hit ? hit.t : D.range;
           this.tracers.push({ a: muzzle.clone(), b: new THREE.Vector3(muzzle.x + ex / el * end, muzzle.y + ey / el * end, muzzle.z + ez / el * end), life: 0.06, w: D.id });
+          if (this.netHost) this.netHost.tracer(muzzle, ex / el * end, ey / el * end, ez / el * end, D.id);
           if (hit) this.hurt(c, hit.car, D.dmg / n, D.id, ex, ez, style, hit.p);
         }
       } else if (D.kind === 'proj') {
         this.proj.push({ owner: c, def: D, x: muzzle.x, y: muzzle.y, z: muzzle.z, vx: dx * D.speed + c.v.vel.x, vy: dy * D.speed, vz: dz * D.speed + c.v.vel.z, life: D.range / D.speed + 0.15, target: D.homing ? T : null, style });
       } else if (D.kind === 'emp') {
-        for (const o of this.cars) { if (o === c || !o.alive || this.allies(o, c)) continue; if (Math.hypot(o.v.pos.x - c.v.pos.x, o.v.pos.z - c.v.pos.z) < D.range) { o.empT = D.dur; this.emit({ t: 'emp', x: o.v.pos.x, y: o.v.pos.y, z: o.v.pos.z, victim: o.isPlayer }); } }
-        this.emit({ t: 'empPulse', x: c.v.pos.x, y: c.v.pos.y, z: c.v.pos.z, player: c.isPlayer });
+        for (const o of this.cars) { if (o === c || !o.alive || this.allies(o, c)) continue; if (Math.hypot(o.v.pos.x - c.v.pos.x, o.v.pos.z - c.v.pos.z) < D.range) { o.empT = D.dur; this.emit({ t: 'emp', x: o.v.pos.x, y: o.v.pos.y, z: o.v.pos.z, victim: o.isPlayer }); this.pev(o, { t: 'emp', victim: true, dur: D.dur }); } }
+        this.emit({ t: 'empPulse', x: c.v.pos.x, y: c.v.pos.y, z: c.v.pos.z, player: c.isPlayer, c: c.idx });
       } else if (D.kind === 'mine') {
         this.mines.push({ owner: c, def: D, x: muzzle.x - c.v.fwd.x * 1.2, z: muzzle.z - c.v.fwd.z * 1.2, y: this.arena.height(muzzle.x, muzzle.z) + 0.15, life: D.life, arm: 0.6 });
       }
@@ -418,10 +464,12 @@ export class ChaosSession {
     if (attacker) {
       const rec = target.dmgBy.get(attacker.idx) || { dmg: 0, t: 0, c: attacker }; rec.dmg += eff; rec.t = this.time; target.dmgBy.set(attacker.idx, rec);
       if (WEAPONS[type]) this.score.hit(attacker, target, this.time, style);
-      if (before > 0 && target.zones[zone] <= 0 && !target.partsLost.has(zone)) { target.partsLost.add(zone); this.score.add(attacker, 'part', BASE.part, this.time); this.emit({ t: 'part', zone, victim: target.isPlayer, attacker: attacker.isPlayer }); }
+      if (before > 0 && target.zones[zone] <= 0 && !target.partsLost.has(zone)) { target.partsLost.add(zone); this.score.add(attacker, 'part', BASE.part, this.time); this.emit({ t: 'part', zone, victim: target.isPlayer, attacker: attacker.isPlayer }); this.pev(target, { t: 'part', zone, victim: true }); this.pev(attacker, { t: 'part', zone, attacker: true }); }
     }
     if (target.isPlayer) this.emit({ t: 'hurt', dmg: eff, dirx, dirz, type });
     if (attacker?.isPlayer && WEAPONS[type]) this.emit({ t: 'hitConfirm' });
+    this.pev(target, { t: 'hurt', dmg: +eff.toFixed(1), dirx: +dirx.toFixed(2), dirz: +dirz.toFixed(2), type });
+    if (attacker && WEAPONS[type]) this.pev(attacker, { t: 'hitConfirm' });
     if (target.hp <= 0) this.destroy(target, attacker);
     return eff;
   }
@@ -436,7 +484,7 @@ export class ChaosSession {
     if (c.boss) this.bossDown = true;
     if (c.convoy && killer && !this.allies(killer, c) && (killer.convoyBonus || 0) < 1500) { killer.convoyBonus = (killer.convoyBonus || 0) + 500; this.score.add(killer, 'event', 500, this.time, { combo: false }); }
     if (this.event?.kind === 'leader' && this.event.leader === c && killer) { this.score.add(killer, 'event', 1000, this.time); this.emit({ t: 'eventDone', text: `${killer.name} derrubou o líder!` }); this.event = null; this.eventT = 70; }
-    this.emit({ t: 'destroyed', x: c.v.pos.x, y: c.v.pos.y, z: c.v.pos.z, player: c.isPlayer, killerPlayer: killer?.isPlayer, name: c.name });
+    this.emit({ t: 'destroyed', x: c.v.pos.x, y: c.v.pos.y, z: c.v.pos.z, player: c.isPlayer, killerPlayer: killer?.isPlayer, name: c.name, idx: c.idx, killer: killer?.idx ?? -1 });
     // destroços visuais (sem física pesada) e o carro desativado
     for (let k = 0; k < 7; k++) this.debris.push({ x: c.v.pos.x, y: c.v.pos.y + 0.5, z: c.v.pos.z, vx: (this.rnd() - 0.5) * 12 + c.v.vel.x * 0.4, vy: 4 + this.rnd() * 6, vz: (this.rnd() - 0.5) * 12 + c.v.vel.z * 0.4, life: 6, s: 0.2 + this.rnd() * 0.35 });
     if (this.debris.length > 120) this.debris.splice(0, this.debris.length - 120);
@@ -460,6 +508,7 @@ export class ChaosSession {
     c.v.nitro = 1; c.v.damage = 0; for (const w of c.v.wheels) w.wear = 0;
     if (c.v.pul) { c.v.pul.integ = [1, 1]; c.v.pul.nitroF = c.v.pul.nitroR = 1; c.v.pul.stabBroken = false; }
     if (c.isPlayer) this.emit({ t: 'respawned' });
+    if (c.remote && this.netHost) { this.pev(c, { t: 'respawned' }); this.netHost.teleport(c); }
   }
   unstuck(c) { if (c.isPlayer) this.emit({ t: 'unstuck' }); const p = c.v.pos; this.resetAt(c, p.x + 3, p.z + 3, Math.atan2(c.v.fwd.x, c.v.fwd.z)); }
   manualRespawn() { const P = this.player; if (P.alive) this.unstuck(P); }
@@ -515,6 +564,7 @@ export class ChaosSession {
     }
     if (c.protectT > 0) c.protectT -= dt;
     this.score.tick(c, dt);
+    if (c.remote) return; // convidado: drift/saltos medidos no aparelho dele e enviados ao anfitrião
     // drift (todos pontuam; o do jogador alimenta o HUD)
     const d = c.isPlayer ? this.drift : (c.cd || (c.cd = new ChaosDrift()));
     const near = c.isPlayer ? this.nearList(c) : [];
@@ -548,7 +598,7 @@ export class ChaosSession {
         if (!c.alive || Math.hypot(s.x - c.v.pos.x, s.z - c.v.pos.z) > s.r + 2) continue;
         if (s.type === 'repair') { if (c.hp >= c.maxHp * 0.98) continue; c.repairT = 4; }
         else { if (c.weapons.every((w) => w.ammo >= w.def.cap)) continue; for (const w of c.weapons) w.refill(); }
-        s.t = 30; if (c.isPlayer) this.emit({ t: 'supply', type: s.type });
+        s.t = 30; if (c.isPlayer) this.emit({ t: 'supply', type: s.type }); this.pev(c, { t: 'supply', type: s.type });
         break;
       }
     }
@@ -569,7 +619,7 @@ export class ChaosSession {
       return;
     }
     this.eventT -= dt; if (this.eventT > 0 || this.state !== 'running') return;
-    const kinds = ['zone', 'leader', 'storm', 'race', 'convoy'], kind = kinds[(this.rnd() * kinds.length) | 0];
+    const kinds = this.netRole ? ['zone', 'leader', 'storm'] : ['zone', 'leader', 'storm', 'race', 'convoy'], kind = kinds[(this.rnd() * kinds.length) | 0];
     const ang = this.rnd() * 6.28, rad = 250 + this.rnd() * 450;
     const x = clamp(P.pos.x + Math.cos(ang) * rad, -1900, 1900), z = clamp(P.pos.z + Math.sin(ang) * rad, -1900, 1900);
     const order = this.ranking();
@@ -613,6 +663,113 @@ export class ChaosSession {
       // ataque telegrafado: aviso 2 s antes, depois uma rajada de foguetes no alvo
       if (!b.telegraph) { b.telegraph = 2; this.emit({ t: 'bossWarn' }); }
       else { b.telegraph -= dt; if (b.telegraph <= 0) { b.telegraph = 0; b.barrageT = ph === 3 ? 9 : 14; const T = b.ai?.target; if (T) for (let k = 0; k < 4; k++) this.proj.push({ owner: b, def: WEAPONS.rockets, x: b.v.pos.x, y: b.v.pos.y + 1.4, z: b.v.pos.z, vx: (T.v.pos.x - b.v.pos.x) * 0.6 + (k - 1.5) * 6, vy: 6, vz: (T.v.pos.z - b.v.pos.z) * 0.6, life: 3, target: T, style: false }); } }
+    }
+  }
+
+  // ---------------- online ----------------
+  // pose recebida de outro aparelho: guarda e corrige suavemente (teleporta em erro grande, ex.: reaparecimento)
+  applyRemoteState(c, p, q, vel, extra) {
+    const r = c.remote; if (!r) return;
+    r.last = { p, q, v: vel, rpm: extra?.rpm, gear: extra?.gear, thr: extra?.thr }; r.age = 0;
+    const v = c.v;
+    if (!r.init || Math.hypot(v.pos.x - p[0], v.pos.z - p[2]) > 12) { v.pos.set(p[0], p[1], p[2]); v.q.x = q[0]; v.q.y = q[1]; v.q.z = q[2]; v.q.w = q[3]; v.q.normalize?.(); r.init = true; v.updateFrame(); this.syncPrev(c); }
+    v.vel.set(vel[0], vel[1], vel[2]);
+  }
+  stepRemote(c, dt) {
+    const r = c.remote, v = c.v, m = r.last; if (!m) return;
+    r.age += dt;
+    const k = Math.min(1, dt * 8), lead = Math.min(r.age, 0.25);   // extrapola até 250 ms
+    const tx = m.p[0] + m.v[0] * lead, ty = m.p[1] + m.v[1] * lead, tz = m.p[2] + m.v[2] * lead;
+    v.pos.x += (tx - v.pos.x) * k + m.v[0] * dt * (1 - k); v.pos.y += (ty - v.pos.y) * k; v.pos.z += (tz - v.pos.z) * k + m.v[2] * dt * (1 - k);
+    const d = v.q.x * m.q[0] + v.q.y * m.q[1] + v.q.z * m.q[2] + v.q.w * m.q[3], sg = d < 0 ? -1 : 1;
+    const x = v.q.x + (sg * m.q[0] - v.q.x) * k, y = v.q.y + (sg * m.q[1] - v.q.y) * k, z = v.q.z + (sg * m.q[2] - v.q.z) * k, w = v.q.w + (sg * m.q[3] - v.q.w) * k, l = Math.hypot(x, y, z, w) || 1;
+    v.q.x = x / l; v.q.y = y / l; v.q.z = z / l; v.q.w = w / l;
+    v.speed = Math.hypot(m.v[0], m.v[2]); v.speedFwd = v.speed;
+    if (m.rpm) v.engine.rpm = m.rpm; if (m.thr != null) v.engine.throttle = m.thr; if (m.gear != null) v.gear = m.gear;
+    v.events.length = 0; v.updateFrame();
+  }
+  // convidado: só o próprio carro tem física aqui; o resto (dano, pontos, armas, IA, eventos) vem do anfitrião
+  guestStep(dt, input) {
+    this.tick++;
+    const P = this.player;
+    if (this.state === 'countdown') {
+      const b = Math.ceil(this.countdown); this.countdown -= dt; const a = Math.ceil(this.countdown);
+      if (a !== b && a > 0) this.emit({ t: 'count', n: a });
+      if (this.countdown <= 0 && this.hostRunning) { this.state = 'running'; this.emit({ t: 'go' }); }
+    }
+    const running = this.state === 'running';
+    if (running) this.time += dt;
+    const pi = P.v.input;
+    if (P.alive && this.state !== 'over') {
+      pi.throttle = input.throttle; pi.brake = input.brake; pi.steer = input.steer; pi.handbrake = input.handbrake; pi.clutch = input.clutch;
+      if (input.modePress) { if (running) P.v.requestMode(); input.modePress = false; }
+      if (input.drivePress) { if (running && P.v.pul) requestBurst(P.v); input.drivePress = false; }
+      if (P.v.pul) { if (input.nitroPress && running) pulsarNitroPress(P.v); input.nitroPress = false; pi.nitro = 0; }
+      else if (this.settings.nitroMode === 'hold') pi.nitro = input.nitro;
+      else { if (input.nitroPress) { this.nitroLatch = !this.nitroLatch && P.v.nitro > 0.02; input.nitroPress = false; } if (P.v.nitro <= 0.001) this.nitroLatch = false; pi.nitro = this.nitroLatch ? 1 : 0; }
+      if (!running) { pi.handbrake = 1; pi.throttle = Math.min(pi.throttle, 0.3); }
+      P.fire = [running && !!input.fire, running && !!input.fire2];
+      if (input.reloadPress) { this.netReload = (this.netReload || 0) + 1; input.reloadPress = false; this.emit({ t: 'reload' }); }
+      if (input.targetPress) { this.cycleTarget(); input.targetPress = false; }
+      P.aimYawIn = input.aimYaw ?? null;
+      // efeitos físicos do dano (zonas e EMP chegam do anfitrião)
+      const z = P.zones, eng = 1 - z.engine / ZONE_HP.engine;
+      if (P.v.pul) { P.v.pul.integ[0] = Math.min(P.v.pul.integ[0], 1 - eng * 0.75); P.v.pul.integ[1] = Math.min(P.v.pul.integ[1], 1 - (1 - z.rear / ZONE_HP.rear) * 0.75); P.v.pul.stabBroken = z.rear <= 0; }
+      else pi.throttle *= 1 - 0.45 * eng;
+      if (P.empT > 0) { P.empT -= dt; pi.throttle *= 0.8; P.v.assists.stability = 0; P.empOn = true; } else if (P.empOn) { P.empOn = false; P.v.assists.stability = this.settings.assists.stability; }
+      pi.steer = clamp(pi.steer + ((1 - z.left / ZONE_HP.left) - (1 - z.right / ZONE_HP.right)) * 0.08, -1, 1);
+      const wd = 1 - z.wheels / ZONE_HP.wheels; for (const w of P.v.wheels) w.wear = Math.max(w.wear, wd * 0.9);
+    } else { pi.throttle = 0; pi.brake = 1; pi.steer = 0; pi.nitro = 0; P.fire = [false, false]; }
+    P.v.step(dt);
+    if (P.alive) {
+      P.dist += Math.hypot(P.v.pos.x - P.prevPos.x, P.v.pos.z - P.prevPos.z);
+      if (P.v.flipTime > 3 || P.v.pos.y < this.arena.height(P.v.pos.x, P.v.pos.z) - 8) this.unstuck(P);
+    }
+    for (const c of this.cars) if (c !== P) { this.stepRemote(c, dt); if (!c.alive) c.deadT = (c.deadT || 0) + dt; }
+    if (!P.alive) P.deadT = (P.deadT || 0) + dt;
+    this.collideLocal();
+    for (const e of P.v.events) if (e.type === 'wall' && P.alive) {
+      if (e.impulse > 2500 && running) (this.netWalls ||= []).push([Math.round(e.impulse), +P.v.fwd.x.toFixed(2), +P.v.fwd.z.toFixed(2)]);
+      if (e.impulse > 1500) this.emit({ t: 'wall', impulse: e.impulse, x: e.x, y: e.y, z: e.z, player: true });
+    }
+    // mira (retículo e alvo enviado ao anfitrião) e torretas do próprio carro
+    if (P.alive && running) { const aim = this.aimFor(P); this.aimMounts(P, P.fire[0] || P.fire[1] ? aim : null); }
+    // projéteis do anfitrião seguem em linha reta entre os envios; rastros somem
+    for (const p of this.proj) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+    for (let i = this.tracers.length - 1; i >= 0; i--) { this.tracers[i].life -= dt; if (this.tracers[i].life <= 0) this.tracers.splice(i, 1); }
+    if (!running || !P.alive) return;
+    // drift, proximidade e saltos do próprio carro: medidos aqui, pontuados pelo anfitrião
+    const r = this.drift.update(P, dt, this.time, this.nearList(P));
+    const q = (this.netPts ||= []);
+    if (r.pts) q.push(['drift', r.pts]); if (r.prox) q.push(['prox', BASE.prox * r.prox]);
+    P.sc.driftMax = Math.max(P.sc.driftMax, this.drift.best);
+    if (this.drift.on && !P.v.nitroActive) P.v.nitro = Math.min(1, P.v.nitro + dt * 0.04);
+    const contacts = P.v.wheels.filter((w) => w.contact).length;
+    if (contacts === 0) P.airT += dt;
+    else { if (P.airT > 0.6 && contacts >= P.v.wheels.length / 2 && P.v.up.y > 0.85) { q.push(['jump', BASE.jump]); this.emit({ t: 'jump', air: P.airT }); } P.airT = 0; }
+    const e = this.arena.edgeDist(P.v.pos.x, P.v.pos.z); if (e < 0) this.emit({ t: 'edge' });
+  }
+  // convidado: colisão só do próprio carro contra os outros (que são posicionados pelo anfitrião)
+  collideLocal() {
+    const P = this.player, A = P.v; if (!P.alive) return;
+    for (const o of this.cars) {
+      if (o === P || !o.alive) continue;
+      const B = o.v, dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z;
+      if (dx * dx + dz * dz > 64 || Math.abs(B.pos.y - A.pos.y) > 2.5) continue;
+      const circles = (V) => { const r = V.rt.box.x * 0.95, L = V.rt.box.z - r * 0.6, z0 = V.rt.box.z0; return [-1, 0, 1].map((k) => ({ x: V.pos.x + V.fwd.x * (z0 + k * L), z: V.pos.z + V.fwd.z * (z0 + k * L), r })); };
+      const ca = circles(A), cb = circles(B); let done = false;
+      for (const p of ca) for (const q of cb) {
+        const ex = q.x - p.x, ez = q.z - p.z, d = Math.hypot(ex, ez), min = p.r + q.r;
+        if (d >= min || d < 1e-4) continue;
+        const nx = ex / d, nz = ez / d, pen = min - d, mA = A.rt.mass, mB = B.rt.mass, tot = mA + mB;
+        A.pos.x -= nx * pen * mB / tot; A.pos.z -= nz * pen * mB / tot;
+        const rv = (B.vel.x - A.vel.x) * nx + (B.vel.z - A.vel.z) * nz;
+        if (rv < 0 && !done) {
+          done = true; const j = -1.3 * rv / (1 / mA + 1 / mB);
+          A.vel.x -= j * nx / mA; A.vel.z -= j * nz / mA;
+          if (j > 2500) this.emit({ t: 'carhit', impulse: j, x: (p.x + q.x) / 2, y: A.pos.y, z: (p.z + q.z) / 2, player: true });
+        }
+      }
     }
   }
 

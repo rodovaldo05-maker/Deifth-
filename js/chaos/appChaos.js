@@ -7,6 +7,7 @@ import { ChaosSession, CHAOS_MODES } from './session.js';
 import { ChaosVisuals } from './visuals.js';
 import { ChaosUI } from './ui.js';
 import { ChaosMusic } from './music.js';
+import { ChaosHostNet, ChaosGuestNet } from './net.js';
 import { CAR_BY_ID } from '../data/cars.js';
 import { measureCached } from '../game/measure.js';
 import { addXP } from '../game/save.js';
@@ -42,10 +43,17 @@ export function installChaos(App) {
       this.chaosVis = new ChaosVisuals(sc, { lite: this.settings.lite, reduceFlash: !!this.settings.reduceMotion });
       // reseta suprimentos
       for (const s of this.chaosArena.supplies) s.t = 0;
+      const N = o.net || null; // online: { role: 'host'|'guest', session: NetSession, me, humans | roster, name }
       this.session = new ChaosSession({
-        scene: sc, arena: this.chaosArena, settings: this.settings, playerCar: car, playerCfg: cfg, mode: o.mode, duration: o.mode === 'free' ? 0 : o.duration,
+        scene: sc, arena: this.chaosArena, settings: this.settings, playerCar: car, playerCfg: N?.role === 'guest' ? (N.roster.find((r) => r.pid === N.me)?.cfg || cfg) : cfg, mode: o.mode, duration: o.mode === 'free' ? 0 : o.duration,
         count: this.settings.lite ? Math.min(o.count, 8) : o.count, difficulty: o.difficulty, loadout: o.loadout, events: o.events, seed: (Date.now() & 0xffff) + 1,
+        netRole: N?.role || null, humans: N?.humans, roster: N?.roster, me: N?.me, myName: N?.name,
       });
+      if (N?.role === 'host') {
+        new ChaosHostNet(this.session, N.session);
+        const { net: _n, ...opts } = o; void _n;
+        N.session.send({ t: 'cstart', roster: this.session.rosterList(), opts: { mode: opts.mode, duration: opts.duration, count: opts.count, difficulty: opts.difficulty, events: opts.events, music: true } });
+      } else if (N?.role === 'guest') new ChaosGuestNet(this.session, N.session);
       this.chaosOpts = o; this.raceOpts = { mode: 'chaos', car, cfg, returnTo: 'menu', chaos: true };
       // pré-carrega os setores ao redor do jogador antes de mostrar
       const pv = this.session.player.v;
@@ -96,11 +104,13 @@ export function installChaos(App) {
       if (inp.pressed('target')) inp.state.targetPress = true;
       if (inp.pressed('respawn')) S.manualRespawn();
     } else if (this.paused && inp.pressed('pause') && this.screen === 'race') this.setPaused(false);
-    const running = !this.paused && this.screen !== 'results';
+    // online: a partida não para na pausa (os outros continuam jogando)
+    const running = (!this.paused || !!S.netRole) && this.screen !== 'results';
     if (running && inp.pressed('nitro')) inp.state.nitroPress = true;
     if (running && inp.pressed('mode')) inp.state.modePress = true;
     if (running && inp.pressed('drive')) inp.state.drivePress = true; // PULSAR: Burst
     const alpha = running ? S.update(dt, inp.state) : S.acc / S.dt;
+    if (running) { S.netHost?.frame(dt); S.netGuest?.frame(dt); }
     if (running) this.handleChaosEvents(S);
     if (!this.session) return;
     S.render(alpha, running ? dt : 0, this.camera.position);
@@ -194,7 +204,10 @@ export function installChaos(App) {
     if (!sand) { s.profile.credits += credits; addXP(s, xp); s.stats.races++; if (win) s.stats.wins++; s.chaosBest = Math.max(s.chaosBest || 0, res.score); this.persist(); }
     $id('results-body').innerHTML = this.chaosUI.results(res, { credits, xp });
     $id('scr-results').classList.add('active'); this.screen = 'results';
-    $id('r-again').onclick = () => { $id('scr-results').classList.remove('active'); this.startChaos(this.chaosOpts); };
+    const N = this.chaosOpts?.net;
+    if (N?.role === 'guest') { $id('r-again').disabled = true; $id('r-again').textContent = 'Aguardando o anfitrião…'; }
+    // online: o anfitrião começa outra partida na mesma sala (convidados entram sozinhos)
+    $id('r-again').onclick = () => { $id('scr-results').classList.remove('active'); if (N?.role === 'host') this.chaosUI.hostStart(); else this.startChaos(this.chaosOpts); };
     $id('r-menu').onclick = () => { $id('scr-results').classList.remove('active'); this.endRace('menu'); };
     $id('r-chaos').onclick = () => { $id('scr-results').classList.remove('active'); this.endRace('chaos'); };
   };

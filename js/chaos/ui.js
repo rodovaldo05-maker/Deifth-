@@ -8,6 +8,7 @@ import { WEAPONS, PRIMARY, SECONDARY, validLoadout } from './weapons.js';
 import { CAT_NAMES } from './score.js';
 import { HALF } from './arena.js';
 import { CAR_BY_ID } from '../data/cars.js';
+import { toast } from '../ui/ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,13 +29,11 @@ export class ChaosUI {
     const el = $('#chaos-body');
     // duas modalidades de conexão: OFFLINE (você contra a IA, sem internet) e ONLINE (próxima etapa)
     const net = L.net || 'offline';
-    const tabs = `<div class="chaos-tabs"><button class="ctab ${net === 'offline' ? 'on' : ''}" data-net="offline"><b>OFFLINE</b><small>Você contra a IA · sem internet</small></button><button class="ctab ${net === 'online' ? 'on' : ''}" data-net="online"><b>ONLINE</b><small>Contra outros jogadores · em breve</small></button></div>`;
+    const tabs = `<div class="chaos-tabs"><button class="ctab ${net === 'offline' ? 'on' : ''}" data-net="offline"><b>OFFLINE</b><small>Você contra a IA · sem internet</small></button><button class="ctab ${net === 'online' ? 'on' : ''}" data-net="online"><b>ONLINE</b><small>Contra amigos · sala por código</small></button></div>`;
     if (net === 'online') {
-      el.innerHTML = tabs + `<div class="chaos-online"><h2>Rally Chaos Online</h2>
-        <p>O modo online é a próxima etapa. Ele vai usar as mesmas regras, armas, arena e pontuação do offline, com partidas entre jogadores em salas por código (como o Amistoso).</p>
-        <p class="muted">Enquanto isso, jogue o OFFLINE: todas as modalidades, eventos e o chefe funcionam sem internet.</p>
-        <button class="btn primary" data-net="offline">Ir para o Offline</button></div>`;
+      el.innerHTML = tabs + this.onlineHtml(L);
       el.querySelectorAll('[data-net]').forEach((b) => b.addEventListener('click', () => { L.net = b.dataset.net; app.persist(); this.renderSetup(); }));
+      this.wireOnline(L);
       return;
     }
     const chip = (name, val, cur, label) => `<button class="chip ${String(val) === String(cur) ? 'on' : ''}" data-k="${name}" data-v="${val}">${esc(label)}</button>`;
@@ -79,6 +78,106 @@ export class ChaosUI {
     $('#ch-w1').onchange = (e) => { L.loadout[0] = e.target.value; app.persist(); this.renderSetup(); };
     $('#ch-w2').onchange = (e) => { L.loadout[1] = e.target.value; app.persist(); this.renderSetup(); };
     $('#ch-go').onclick = () => app.startChaos({ ...L, loadout: [...L.loadout] });
+  }
+
+  // ---------------- online (sala por código) ----------------
+  // regras, carro e armas vêm da aba OFFLINE; o anfitrião decide as regras da sala; cada um usa o próprio carro/armas
+  onlineHtml(L) {
+    const app = this.app, N = app.chaosNet, name = (app.save.profile.name || 'PILOTO').toUpperCase();
+    const carName = (id) => { const c = CAR_BY_ID[id]; return c ? `${c.maker} ${c.name}` : id; };
+    const wName = (lo) => (lo || []).map((id) => WEAPONS[id]?.name || id).join(' + ');
+    const rules = (o) => `${esc(CHAOS_MODES[o.mode]?.name || o.mode)} · ${o.mode === 'free' || !o.duration ? 'sem limite' : fmt(o.duration)} · ${o.count} veículos · IA ${['fácil', 'normal', 'difícil', 'lenda'][o.difficulty] || 'normal'}${o.events ? ' · eventos' : ''}`;
+    const mine = `<p class="muted small">Você entra com <b>${esc(carName(L.car))}</b> · ${esc(wName(L.loadout))}. Troque carro, armas e regras na aba OFFLINE.</p>`;
+    const list = (players) => `<ul class="ch-players">${(players || []).map((p) => `<li><b>${esc(p.name)}</b>${p.pid === 'h' ? ' <small>(anfitrião)</small>' : ''}<span>${esc(carName(p.car))}${p.loadout ? ' · ' + esc(wName(p.loadout)) : ''}</span></li>`).join('')}</ul>`;
+    if (!N) return `<div class="chaos-online">
+        <h2>Rally Chaos Online</h2>
+        <p>Jogue com amigos na mesma arena, com as mesmas armas e regras. Quem cria a sala recebe um <b>código de 5 letras</b>; os amigos só digitam o código. As vagas que sobram são preenchidas pela IA.</p>
+        <label class="ch-name">Seu nome <input id="cho-name" maxlength="14" value="${esc(name)}"></label>
+        <p class="muted small">Regras da sala (se você criar): ${rules(L)}</p>${mine}
+        <div class="ch-online-actions"><button class="btn primary xl" id="cho-host">Criar sala</button>
+          <div class="ch-join"><input id="cho-code" class="net-code-in" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CÓDIGO"><button class="btn xl" id="cho-join">Entrar</button></div></div>
+        <p class="muted small" id="cho-st"></p>
+        <p class="muted small">Até 8 jogadores. O anfitrião processa a partida (IA, dano e pontos); cada um dirige o próprio carro no seu aparelho. Algumas redes 4G restritas podem não conectar — tente no mesmo Wi-Fi.</p></div>`;
+    const info = N.lobbyInfo || {};
+    if (N.role === 'host') return `<div class="chaos-online in-room">
+        <div class="net-code-box"><small>CÓDIGO DA SALA</small><b class="net-code">${esc(N.room || '…')}</b>
+          <div class="row"><button class="btn primary" id="cho-share">Enviar convite</button><button class="btn" id="cho-copy">Copiar código</button></div></div>
+        <p class="muted small">Regras: ${rules(L)}</p>${mine}
+        <div class="group-title">Jogadores (${N.players.length}/8)</div>${list(N.players)}
+        <div class="row ch-gobar"><button class="btn" id="cho-leave">Fechar sala</button><span class="spacer"></span><button class="btn action xl" id="cho-start" ${N.connected() < 1 ? 'disabled' : ''}>${N.connected() < 1 ? 'Aguardando amigos…' : 'Iniciar partida »'}</button></div></div>`;
+    return `<div class="chaos-online in-room">
+        <div class="net-code-box"><small>SALA</small><b class="net-code">${esc(N.joinCode || '')}</b></div>
+        ${info.chaos ? `<p class="muted small">Regras do anfitrião: ${rules(info)}</p>` : '<p class="err">Esta sala é de corrida (Amistoso), não de Rally Chaos. Peça o código certo ao anfitrião.</p>'}${mine}
+        <div class="group-title">Jogadores (${N.players.length}/8)</div>${list(N.players)}
+        <p class="muted" id="cho-st">${N.connected() ? 'Conectado! Aguardando o anfitrião iniciar a partida…' : 'Conexão encerrada.'}</p>
+        <div class="row ch-gobar"><button class="btn" id="cho-leave">Sair da sala</button></div></div>`;
+  }
+  wireOnline(L) {
+    const app = this.app, $$ = (s) => document.querySelector(s);
+    const rerender = () => { if (document.getElementById('scr-chaos')?.classList.contains('active') && (app.save.chaos?.net === 'online')) this.renderSetup(); };
+    const st = (t) => { const e = $$('#cho-st'); if (e) e.textContent = t; };
+    const leave = () => { try { app.chaosNet?.close(); } catch { /* */ } app.chaosNet = null; this.renderSetup(); };
+    const lobbyInfo = () => ({ chaos: true, mode: L.mode, duration: L.mode === 'free' ? 0 : L.duration, count: L.count, difficulty: L.difficulty, events: !!L.events });
+    const me = () => ({ car: L.car, cfg: app.save.owned[L.car], loadout: [...L.loadout] });
+    const listen = (N) => {
+      N.on((m, from) => {
+        if (app.chaosNet !== N) return;
+        if (m.t === 'lobby') rerender();
+        if (m.t === '_open') { if (N.role === 'host') { toast('Amigo entrou na sala!', 'ok'); app.audio?.ui?.('ok'); } else { const c = me(); N.send({ t: 'hello', name: N.name, ...c }); } rerender(); }
+        if (m.t === '_close') { if (N.role === 'guest' && from === 'h') { toast('A sala foi fechada pelo anfitrião', 'warn'); if (!app.session) { app.chaosNet = null; rerender(); } } else rerender(); }
+        if (m.t === 'cstart' && N.role === 'guest') {
+          const mine = m.roster.find((r) => r.pid === N.pid);
+          app.startChaos({ ...m.opts, car: mine?.car || L.car, loadout: mine?.lo || L.loadout, net: { role: 'guest', session: N, me: N.pid, roster: m.roster, name: N.name } });
+        }
+      });
+    };
+    const N = app.chaosNet;
+    if (!N) {
+      const nameOf = () => (($$('#cho-name')?.value || app.save.profile.name || 'PILOTO').toUpperCase().slice(0, 14));
+      const code = $$('#cho-code'); code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      $$('#cho-host').onclick = async () => {
+        $$('#cho-host').disabled = true; st('Criando sala…');
+        try {
+          const { NetSession } = await import('../net/p2p.js');
+          const net = new NetSession('host', nameOf()); app.chaosNet = net; listen(net);
+          net.setHostPlayer(L.car, app.save.owned[L.car]); net.players[0].loadout = [...L.loadout];
+          net.setLobby(lobbyInfo());
+          await net.hostRoom(); this.renderSetup();
+        } catch (e) { st(e.message); app.chaosNet?.close(); app.chaosNet = null; $$('#cho-host') && ($$('#cho-host').disabled = false); }
+      };
+      $$('#cho-join').onclick = async () => {
+        const c = code.value; if (c.length < 5) { st('Digite as 5 letras do código'); return; }
+        $$('#cho-join').disabled = true; st('Procurando a sala ' + c + '…');
+        try {
+          const { NetSession } = await import('../net/p2p.js');
+          const net = new NetSession('guest', nameOf()); net.joinCode = c; app.chaosNet = net; listen(net);
+          await net.joinRoom(c); this.renderSetup();
+        } catch (e) { st(e.message); app.chaosNet?.close(); app.chaosNet = null; const b = $$('#cho-join'); if (b) b.disabled = false; }
+      };
+      return;
+    }
+    $$('#cho-leave').onclick = leave;
+    if (N.role === 'host') {
+      // regras/carro podem ter mudado na aba OFFLINE
+      const p0 = N.players.find((p) => p.pid === 'h'); if (p0) { p0.car = L.car; p0.cfg = app.save.owned[L.car]; p0.loadout = [...L.loadout]; }
+      N.lobbyInfo = lobbyInfo();
+      const share = async () => {
+        const txt = `Bora jogar Rally Chaos no OVERDRIVE! Abra o jogo › Rally Chaos › ONLINE e digite o código: ${N.room}`;
+        try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+        navigator.clipboard?.writeText(txt).catch(() => {}); window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_system');
+      };
+      $$('#cho-share').onclick = share;
+      $$('#cho-copy').onclick = () => { navigator.clipboard?.writeText(N.room).catch(() => {}); toast('Código copiado: ' + N.room, 'ok'); };
+      $$('#cho-start').onclick = () => this.hostStart();
+    }
+  }
+  // anfitrião: começa (ou recomeça) a partida com quem está na sala
+  hostStart() {
+    const app = this.app, N = app.chaosNet, L = app.save.chaos; if (!N || N.role !== 'host') return;
+    if (N.connected() < 1) { toast('Ninguém na sala ainda', 'warn'); return; }
+    N.lobbyInfo = { chaos: true, mode: L.mode, duration: L.mode === 'free' ? 0 : L.duration, count: L.count, difficulty: L.difficulty, events: !!L.events };
+    const humans = N.players.filter((p) => p.pid !== 'h').slice(0, 7);
+    app.startChaos({ ...L, loadout: [...L.loadout], net: { role: 'host', session: N, me: 'h', humans, name: N.name } });
   }
 
   // ---------------- HUD ----------------

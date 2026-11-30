@@ -102,6 +102,13 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Rally Chaos ONLINE (v0.21)
+
+- Aba **ONLINE** do Rally Chaos: **Criar sala** gera um código de 5 letras (botão Enviar convite / Copiar); o amigo digita o código em **Entrar** e cai na sala. Até 8 jogadores; as vagas restantes viram IA. O anfitrião define as regras (as da aba OFFLINE: modalidade, duração, veículos, dificuldade, eventos) e toca **Iniciar partida**. Cada jogador usa o próprio carro e armas.
+- Funcionamento: o **anfitrião** processa a partida (IA, armas, projéteis, dano, pontos, eventos, chefe, reaparecimento); cada **convidado** dirige o próprio carro no aparelho dele (sem atraso na direção) e envia posição, gatilhos e mira ~20×/s; o anfitrião envia o estado de todos ~15×/s (≈ 18 kB/s com 8 carros). Drift/saltos medidos pelo convidado passam por teto no anfitrião.
+- Quem sai vira IA; se o anfitrião sair, a partida termina. No fim, o anfitrião toca **Jogar de novo** e todos entram na revanche. Online a partida não pausa. Eventos online: zona, caça ao líder e tempestade (corrida improvisada e comboio só no offline). Em equipes, os jogadores são distribuídos alternadamente entre os dois times.
+- HUD do Rally Chaos ajustado para celular deitado (telas baixas): botão FOGO ao lado dos pedais, armas abaixo do minimapa, nada sobreposto.
+
 ## Drift até 90° pelo volante (v0.20)
 
 - Com a assistência de drift em **Arcade** (padrão) ou **Iniciante**, o ângulo do drift agora segue o volante: centralizado ≈ 20–40°, metade ≈ 50–65°, **volante todo ≈ 80–90°** em baixa velocidade. O teto cai com a velocidade (≈ 60° a 100 km/h, ≈ 45° acima de 150 km/h) para o carro não atravessar de lado em alta.

@@ -177,7 +177,7 @@ A suíte tem 7 testes novos do Rally Chaos e passa inteira (206/206). Eles cobre
 
 ## Não implementado ou simplificado
 
-- **Multijogador:** ainda não. A aba ONLINE existe na tela do modo, mas está marcada "em breve". É a próxima etapa.
+- **Multijogador:** implementado na v0.21 (ver abaixo), em P2P com anfitrião autoritativo; não há servidor dedicado.
 - **Colisores:** são circulares no plano, em 3 círculos por carro, igual ao modo corrida. Não há colisores convexos compostos nem CCD dedicado. Rochas pequenas são só visuais; as rampas fazem parte do relevo, então rochas inclinadas não servem de rampa.
 - **Centro de massa:** a massa do equipamento atualiza massa e inércia, mas não a altura do centro de massa.
 - **Dano de suspensão:** aparece como puxada lateral da direção, sem alterar a geometria.
@@ -194,3 +194,14 @@ A suíte tem 7 testes novos do Rally Chaos e passa inteira (206/206). Eles cobre
 - **Pontos de referência** (`arena.js` `regionAt`, `arenaRender.js`): Arco do Caos, agulhas, Morro do Vigia, Cratera Gigante e Parque de Saltos, com faixa de região e marcas no minimapa. Vegetação mesclada por setor e rochas com ruído (menos facetadas).
 - Correção: o "VAI!" da contagem não sumia no Rally Chaos.
 - Testes: +1 (comboio). Suíte 214/214.
+
+## v0.21 — Modo ONLINE
+
+- **Arquivos:** `js/chaos/net.js` (ChaosHostNet / ChaosGuestNet), ganchos em `session.js` (`netRole`, `rosterList`, `buildFromRoster`, `guestStep`, `applyRemoteState`/`stepRemote`, `collideLocal`, `pev`, `netInbox`), aba e sala em `ui.js` (`onlineHtml`, `wireOnline`, `hostStart`), integração em `appChaos.js`. Canal e sala por código: `js/net/p2p.js` (o mesmo do Amistoso).
+- **Autoridade:** o anfitrião simula tudo, menos a física dos carros dos convidados. Cada convidado simula só o próprio carro e envia pose, gatilhos, mira, alvo, recarga, pontos de condução e batidas em rocha. Dano, acertos, destruições, assistências, eventos e reaparecimento são decididos no anfitrião.
+- **Mensagens:** `cstart` (lista de carros na mesma ordem para todos e posições iniciais), `cs` a 15 Hz (pose, vida e estado de todos os carros, placar, detalhes de cada jogador, projéteis, minas, suprimentos, evento, feed, efeitos e eventos pessoais), `ctp` (teleporte de reaparecimento) e `cst` do convidado a 20 Hz.
+- **Anti-trapaça básica:** pontos do convidado só nas categorias drift/proximidade/salto, com teto por item (60/150/200) e por segundo (700).
+- **Saídas:** convidado que sai vira IA; anfitrião que sai encerra a partida dos convidados.
+- **Medições:** em rede simulada, a pose do convidado no anfitrião ficou a 0,07 m da posição real (máximo). O tráfego anfitrião → convidado foi ≈ 18 kB/s com 8 carros. Num teste com dois navegadores e servidor de salas local, a sala, a entrada pelo código, a partida, os disparos, o fim e a revanche funcionaram.
+- **Testes:** +6 (rede em memória). Suíte 221/221.
+- **Limites:** sem previsão/rollback. Os carros dos outros aparecem com ~100–200 ms de atraso, então acertos dependem da posição vista pelo anfitrião. Colisão entre carros: cada lado empurra só o próprio carro. Não foi testado com celulares reais nem no servidor público de salas (este ambiente bloqueia WebSocket externo).

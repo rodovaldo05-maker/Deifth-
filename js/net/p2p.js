@@ -9,6 +9,7 @@
 //   st    {pid, p, q, v, rpm, thr, gear, lap} estado do carro, ~15 Hz (repassado pelo anfitrião)
 //   fin   {pid, time}                  chegada (repassada)
 //   bye   {pid}                        saiu
+// Rally Chaos online (js/chaos/net.js): cstart, cs, ctp (anfitrião → todos) e cst (convidado → anfitrião)
 const PREFIX = 'ovrd-v1-';
 let peerJsP = null;
 function loadPeerJs() {
@@ -163,7 +164,7 @@ export class NetSession {
     dc.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (this.role === 'host') {
-        if (m.t === 'hello') { const p = { pid: link.pid, name: String(m.name || 'CONVIDADO').slice(0, 14).toUpperCase(), car: m.car, cfg: m.cfg }; this.players = this.players.filter((x) => x.pid !== p.pid).concat(p); this.broadcastLobby(); }
+        if (m.t === 'hello') { const p = { pid: link.pid, name: String(m.name || 'CONVIDADO').slice(0, 14).toUpperCase(), car: m.car, cfg: m.cfg, loadout: Array.isArray(m.loadout) ? m.loadout.slice(0, 2).map(String) : undefined }; this.players = this.players.filter((x) => x.pid !== p.pid).concat(p); this.broadcastLobby(); }
         // repassa estado/chegada aos outros convidados
         if (m.t === 'st' || m.t === 'fin' || m.t === 'bye') for (const l of this.links) if (l !== link && l.open) l.dc.send(e.data);
       }
