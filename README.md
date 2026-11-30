@@ -102,6 +102,14 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
 
+## Drift até 90° pelo volante (v0.20)
+
+- Com a assistência de drift em **Arcade** (padrão) ou **Iniciante**, o ângulo do drift agora segue o volante: centralizado ≈ 20–40°, metade ≈ 50–65°, **volante todo ≈ 80–90°** em baixa velocidade. O teto cai com a velocidade (≈ 60° a 100 km/h, ≈ 45° acima de 150 km/h) para o carro não atravessar de lado em alta.
+- Quanto maior o ângulo, mais fechada a curva: o carro é puxado para dentro e mantém o embalo com o acelerador. Carros fracos de tração dianteira perdem velocidade e fazem um pivô.
+- Contraesterço tira do drift em ≈ 1 s. O controle usa o ângulo real (−180..180°), então o carro não passa de 90° nem roda.
+- Pontuação de drift: a cadeia não quebra de lado a 90°; os pontos continuam contando o ângulo até 75°.
+- Medições (Tempest Trovoada, 40 km/h, ângulo médio do drift / raio mínimo da curva): volante 0 → 42° / 21 m; metade → 65° / 10 m; todo → 81° / 6 m. Volta no Distrito Neon sem mudança (direção normal não foi afetada). No modo **Profissional** e na IA nada muda.
+
 ## Correção: telas cortadas no celular (v0.19.1)
 
 - Em celulares deitados (tela baixa), a tela do Rally Chaos cortava a parte de baixo e não rolava, então o botão **Entrar no Território do Caos** ficava inacessível. Agora a tela rola e o botão fica fixo no rodapé, sempre visível.

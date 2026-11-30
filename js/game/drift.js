@@ -17,14 +17,16 @@ export class DriftScorer {
     const kmh = v.speedFwd * 3.6;
     if (this.lastProgress !== null) { const d = progress - this.lastProgress; this.progRate += ((d / dt) - this.progRate) * Math.min(1, dt * 2); }
     this.lastProgress = progress;
-    const valid = kmh > 28 && deg > 11 && deg < 115 && v.contacts >= 2 && !wrongWay && this.progRate > 2.5;
+    // validade pela velocidade total (de lado a 90° a velocidade "para frente" é ~0 e a cadeia não deve quebrar);
+    // os pontos continuam pela velocidade para frente e ângulo até 75°, então ficar de lado não infla a pontuação
+    const valid = (v.speed ?? v.speedFwd) * 3.6 > 28 && kmh > -5 && deg > 11 && deg < 115 && v.contacts >= 2 && !wrongWay && this.progRate > 2.5;
     if (valid) {
       if (!this.active) { this.active = true; this.time = 0; this.events.push({ t: 'start' }); }
       this.idle = 0; this.time += dt;
       const sgn = Math.sign(v.beta);
       if (this.lastSign && sgn !== this.lastSign && this.time > 0.5) { this.mult = Math.min(8, this.mult + 0.5); this.transitions++; this.events.push({ t: 'transition' }); }
       this.lastSign = sgn;
-      let rate = (Math.min(deg, 75) - 8) * kmh / 10;
+      let rate = (Math.min(deg, 75) - 8) * Math.max(0, kmh) / 10;
       const prox = wallDist < 1.6 ? 1.5 : wallDist < 3 ? 1.2 : 1;
       if (prox > 1) { this.proximity += dt; if (this.proximity > 0.4 && !this._proxShown) { this._proxShown = true; this.events.push({ t: 'proximity' }); } } else this._proxShown = false;
       this.chain += rate * prox * dt;

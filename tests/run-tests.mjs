@@ -443,6 +443,27 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
 
 // ---------------------------------------------------------------- ECLIPSE (seis rodas, 6x4, Chaos Balance)
 {
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  t('DRIFT pelo volante (Arcade): ângulo cresce com o esterço, até ~90° com o volante todo em baixa velocidade, sem rodar; contraesterço sai em < 2 s', () => {
+    const drift = (id, kmh, steer) => {
+      const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.assists.driftAssist = 2; v.assists.stability = 2;
+      v.reset(0, v.rt.cgHeight + 0.02, 0, 0); const h = 1 / 120; let tt = 0, sum = 0, n = 0, maxReal = 0, rec = -1;
+      for (let i = 0; i < 120 * 12; i++) { const inp = v.input; inp.handbrake = 0; inp.nitro = 0;
+        if (tt < 5) { const e = kmh / 3.6 - v.speedFwd; inp.throttle = clamp(e * 0.5, 0, 1); inp.brake = clamp(-e * 0.3, 0, 1); inp.steer = 0; }
+        else if (tt < 5.35) { inp.throttle = 0.8; inp.brake = 0; inp.steer = 1; inp.handbrake = 1; }
+        else if (tt < 9) { inp.throttle = 0.8; inp.steer = steer; } else { inp.throttle = 0.6; inp.steer = -0.8; }
+        v.step(h); tt += h; ok(Number.isFinite(v.pos.x));
+        if (tt > 7 && tt < 9) { sum += Math.abs(v.beta); n++; maxReal = Math.max(maxReal, Math.abs(v.betaReal)); }
+        if (tt > 9 && rec < 0 && Math.abs(v.beta) < 0.2) rec = tt - 9; }
+      return { avg: sum / n * 57.3, maxReal: maxReal * 57.3, rec };
+    };
+    const a0 = drift('tempest_trovoada', 40, 0), a5 = drift('tempest_trovoada', 40, 0.5), a1 = drift('tempest_trovoada', 40, 1);
+    ok(a0.avg < a5.avg && a5.avg < a1.avg, `${a0.avg.toFixed(0)} < ${a5.avg.toFixed(0)} < ${a1.avg.toFixed(0)}`);
+    ok(a1.avg >= 75 && a1.maxReal <= 100, `volante todo: média ${a1.avg.toFixed(0)}°, máx real ${a1.maxReal.toFixed(0)}°`);
+    ok(a1.rec >= 0 && a1.rec < 2, 'saída ' + a1.rec.toFixed(2));
+    const k = drift('kaze_sora', 70, 1); ok(k.avg >= 75 && k.maxReal <= 100 && k.rec >= 0 && k.rec < 2, JSON.stringify(k));
+    const hi = drift('tempest_trovoada', 110, 1); ok(hi.avg < 80 && hi.maxReal <= 95, 'teto menor em alta ' + hi.avg.toFixed(0));
+  });
   const mkE = (id = 'eclipse_chaos', da = 2) => { const c = CAR_BY_ID[id]; const v = new Vehicle(buildRuntime(c, newBuildConfig(c)), new FlatWorld()); v.assists.driftAssist = da; v.reset(0, v.rt.cgHeight + 0.02, 0, 0); for (let i = 0; i < 120; i++) v.step(1 / 120); return v; };
   t('ECLIPSE: seis rodas em três eixos, contatos e cargas independentes; soma das cargas ≈ mg parado', () => {
     const v = mkE(); ok(v.wheels.length === 6 && v.rt.axleCount === 3);

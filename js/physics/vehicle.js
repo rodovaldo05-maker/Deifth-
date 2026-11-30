@@ -174,6 +174,9 @@ export class Vehicle {
     const vLocalZ = this.vel.dot(this.fwd), vLocalX = this.vel.dot(this.right);
     const speed = Math.hypot(vLocalZ, vLocalX);
     this.beta = speed > 2 ? Math.atan2(vLocalX, Math.abs(vLocalZ)) : 0;
+    // ângulo real entre o carro e a trajetória (−180..180°): não "dobra" em 90° como o beta, para o controle de drift
+    // saber que o carro passou de lado e segurar/voltar em vez de deixá-lo rodar
+    this.betaReal = speed > 2 ? Math.atan2(vLocalX, vLocalZ) : 0;
 
     // direção: intenção -> filtro -> ângulo alvo -> atuador
     // input.steer: +1 = direita do jogador. Referencial do corpo é destro com +x = ESQUERDA, z = frente,
@@ -335,7 +338,9 @@ export class Vehicle {
     const absB = Math.abs(this.beta);
     const hbOn = this.input.handbrake > 0.5;
     let df = 0;
-    if (da >= 2 && this.speedFwd > 6 && contacts >= 2) {
+    // de lado (β perto de 90°) a velocidade "para frente" cai a ~0: enquanto já está em drift vale a velocidade total
+    const vDrift = (this.driftFactor || 0) > 0.15 && this.gear >= 1 && Math.abs(this.betaReal || 0) < 2.4 ? Math.max(this.speedFwd, this.speed) : this.speedFwd;
+    if (da >= 2 && vDrift > ((this.driftFactor || 0) > 0.15 ? 3 : 6) && contacts >= 2) {
       // drift automático só até ~100–140 km/h; acima disso, só com intenção (freio de mão recente / contraesterço)
       const gate = (this.driftIntent || 0) > 0 ? 1 : 1 - smoothstep(22, 33, this.speedFwd);
       df = smoothstep(0.08, 0.22, absB) * gate;
@@ -688,39 +693,50 @@ export class Vehicle {
     this.yawRate = this.angVel.dot(up);
     const stab = this.assists.stability;
     const Iy = rt.inertia.y;
-    if (da >= 2 && this.speedFwd > 5 && contacts >= 2) {
-      const b = this.beta, sb = Math.sign(b) || 1;
+    if (da >= 2 && vDrift > (this.driftFactor > 0.15 ? 3 : 5) && contacts >= 2) {
+      const b = this.betaReal || 0, sb = Math.sign(b) || 1;
       // giro inicial no freio de mão (inclusive AWD): torque de guinada para o lado do esterço
       if (hbOn && Math.abs(this.input.steer) > 0.3 && Math.abs(b) < 0.5 && this.speedFwd > 8) {
         // esterço do jogador para a direita (+) => guinada para a direita = torque negativo em 'up' (+guinada vira p/ +x = esquerda)
         torque.addScaled(up, -Math.sign(this.input.steer) * Iy * (da >= 3 ? 3.2 : 2.6));
       }
       if (this.driftFactor > 0.15 || Math.abs(b) > 0.6) {
-        // controle de ângulo: neutro ~32°, para dentro da curva até ~55°, contraesterço total sai do drift
+        // controle de ângulo pelo VOLANTE: neutro ~29°; esterçar para dentro da curva abre o ângulo proporcionalmente,
+        // até 90° com o volante todo (curva fechada / pivô) em baixa velocidade; o teto cai com a velocidade
+        // (≈60° a 100 km/h, ≈45° acima de 150 km/h) para o carro não atravessar de lado em alta; contraesterço fecha (~11°)
         const c = clamp(-this.input.steer * sb, -1, 1); // >0 = contraesterço (esterço interno no mesmo sentido do deslize)
-        let mag = clamp(0.5 - 0.3 * c, 0.12, 0.7);       // ~29° neutro, ~40° para dentro, ~11° contraesterçando
-        if (this.chaos && c < -0.3 && this.thr > 0.6) mag = clamp(0.5 - 0.62 * c, 0.12, 1.15); // Eclipse: volante todo para dentro + acelerador leva a ângulos extremos
+        const vS = this.speed, maxDrift = vS < 14 ? 1.57 : vS < 28 ? lerp(1.57, 1.05, (vS - 14) / 14) : lerp(1.05, 0.79, smoothstep(28, 42, vS));
+        let mag = c >= 0 ? clamp(0.5 - 0.3 * c, 0.12, 0.5) : lerp(0.5, Math.max(0.5, maxDrift), Math.pow(-c, 1.25));
+        if (this.chaos && c < -0.3 && this.thr > 0.6) mag = Math.max(mag, clamp(0.5 - 0.62 * c, 0.12, 1.15)); // Eclipse: volante todo para dentro + acelerador leva a ângulos extremos
         if (this.thr < 0.25 && !hbOn) mag = 0;             // tirar o pé alinha o carro (recuperação)
         if (Math.abs(this.input.steer) < 0.12 && !hbOn && this.speedFwd > 31) mag = 0; // em alta, soltar o volante também sai do drift
         if (this.chaos && this.chaos.state === 'recovery' && Math.abs(this.input.steer) < 0.15) mag = 0; // ECLIPSE: na recuperação o Chaos Balance manda (alvo = alinhar)
+        // o alvo abre de forma gradual (≤ ~150°/s) para o giro não passar do ângulo pedido; fechar é imediato
+        const prevMag = this.driftMag ?? mag;
+        mag = mag > prevMag ? Math.min(mag, Math.max(prevMag, Math.abs(b)) + 2.6 * dt) : mag;
+        this.driftMag = mag;
         const target = sb * mag;
-        const dB = (b - (this.prevBeta ?? b)) / dt;
-        const K = da >= 3 ? 14 : 11, D = da >= 3 ? 3.6 : 3.0;
+        const dB = (b - (this.prevBeta ?? b)) / dt; // derivada do ângulo real (sem a dobra em 90°)
+        // amortecimento maior perto de 90°: segura a rotação para não atravessar além do pedido
+        const K = da >= 3 ? 14 : 11, D = (da >= 3 ? 3.6 : 3.0) * (1 + 1.6 * smoothstep(0.75, 1.3, Math.abs(b)));
         const tq = clamp(-Iy * K * (target - b) + Iy * D * dB, -Iy * 10, Iy * 10) * Math.max(this.driftFactor, smoothstep(0.6, 1.1, Math.abs(b)));
         torque.addScaled(up, tq);
         // trava de ângulo (~45°): evita o carro atravessar de lado e bater no muro
         // ECLIPSE (Chaos Balance): com comando coerente o limite arcade vai a 85° em baixa/média velocidade
-        const lockA = this.chaos ? Math.max(0.72, rt.chaos.maxBeta * 0.92 * lerp(1, 0.5, smoothstep(30, 60, this.speedFwd))) : 0.72;
+        // a trava acompanha o ângulo pedido pelo volante (até 90° + folga), nunca abaixo de ~41°
+        const lockA = Math.max(0.72, mag + 0.12, this.chaos ? rt.chaos.maxBeta * 0.92 * lerp(1, 0.5, smoothstep(30, 60, this.speedFwd)) : 0);
         if (Math.abs(b) > lockA) torque.addScaled(up, Math.sign(b) * Math.min((Math.abs(b) - lockA) * Iy * 14, Iy * 6));
         // mantém o embalo do drift (empuxo ao longo da velocidade proporcional ao acelerador)
         if (this.thr > 0.3 && speed > 3 && mag > 0) {
-          const k = rt.mass * G * (da >= 3 ? 0.3 : 0.22) * this.thr * this.driftFactor * clamp(Math.abs(b) / 0.4, 0, 1);
+          // de lado as rodas empurram quase perpendicular à trajetória: o embalo cresce com o ângulo (até ~3× a 90°)
+          // para a curva fechada não virar um pivô parado
+          const k = rt.mass * G * (da >= 3 ? 0.3 : 0.22) * this.thr * this.driftFactor * clamp(Math.abs(b) / 0.4, 0, 1) * (1 + 1.4 * smoothstep(0.7, 1.45, Math.abs(b)));
           force.addScaled(this.vel, k / speed);
         }
         // segura a trajetória: durante o drift a velocidade é puxada para o centro da curva (o carro desliza de
         // lado mas não "escorrega para fora" até o muro); proporcional ao fator de drift, limitado a ~0,2 g
         if (speed > 6 && Math.abs(this.yawRate) > 0.05) {
-          const kc = rt.mass * G * (da >= 3 ? 0.32 : 0.28) * this.driftFactor * clamp(Math.abs(b) / 0.35, 0, 1);
+          const kc = rt.mass * G * ((da >= 3 ? 0.32 : 0.28) + 0.75 * smoothstep(0.6, 1.4, Math.abs(b))) * this.driftFactor * clamp(Math.abs(b) / 0.35, 0, 1); // ângulo maior = curva mais fechada
           const sg = Math.sign(this.yawRate) / speed;
           force.x += this.vel.z * sg * kc; force.z += -this.vel.x * sg * kc;
         }
@@ -730,7 +746,7 @@ export class Vehicle {
     if (da === 1 && rt.drive !== 'RWD' && hbOn && Math.abs(this.input.steer) > 0.3 && Math.abs(this.beta) < 0.35 && this.speedFwd > 8 && contacts >= 2) {
       torque.addScaled(up, -Math.sign(this.input.steer) * Iy * 1.6);
     }
-    this.prevBeta = this.beta;
+    this.prevBeta = this.betaReal || 0;
     // ---- ESC: controle de estabilidade por guinada (age como frenagem seletiva + corte de acelerador) ----
     // Intenção de drift: freio de mão recente, ou contraesterço com acelerador abaixo de ~160 km/h.
     // Sem intenção de drift, o ângulo de deriva permitido cai com a velocidade e a guinada acompanha o volante.
