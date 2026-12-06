@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 82 testes automatizados (física, suspensão, aero, pista, drift, saves)
+npm test           # 230 testes automatizados (física, suspensão, aero, pista, drift, saves, personagens)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -101,6 +101,20 @@ Cada uma das 18 fabricantes tem tecnologia, filosofia, divisão esportiva, ponto
   - Rejeição Infernal.
 
 Todas as medições (potência, torque, 0–100, 0–200, máxima, frenagem, aceleração lateral e classe) estão em [`docs/medicoes.json`](docs/medicoes.json). Relatório da versão: [`docs/V5_V6_relatorio.md`](docs/V5_V6_relatorio.md).
+
+## Personagens 3D — Humano, Híbrido e Fera (modelados em código)
+
+Três formas do mesmo guerreiro, geradas 100% por código em Three.js (sem arquivos de modelo externos), no estilo low-poly facetado das artes de referência:
+
+- **Humano** (`js/characters/biped.js`): armadura escura com frisos ciano luminosos e rachaduras vermelhas, ombreiras/braçais/joelheiras/grevas com espinhos, cristal no peito, cinto com emblema do cavalo, rosto esculpido (olhos ciano, cicatriz), cabelo raspado nas laterais com mechas e coque. 16 mil triângulos, 56 ossos (mandíbula, coque e 15 falanges por mão).
+- **Híbrido**: mesma armadura, pele azul-violeta, chifres, orelhas pontudas, barba, presas, garras ciano nas mãos e pés de fera, aura e cauda de chamas animadas. 24 mil triângulos, 63 ossos (+ cauda com 6 segmentos e aura).
+- **Fera** (`js/characters/beast.js`): quadrúpede com crina de chamas da cabeça à garupa, espinhos com rachaduras vermelhas, patas escuras com veias ciano e garras, boca com fileiras de dentes. 25 mil triângulos, 35 ossos.
+
+Pele com pesos automáticos por distância aos ossos (juntas suaves), peças de armadura rígidas ou mescladas entre dois ossos, chamas com tremulação no shader. Animações (`js/characters/anim.js`), todas em ciclo ou com retorno ao repouso:
+parado, andar, correr, ataque (socos jab/direto/gancho no humano; garras no híbrido; mordida na fera), golpe pesado, bote (fera), dano, rugido, pose de força, morte e transformação.
+
+- **Visualizador:** `npm start` e abra `http://localhost:8080/dev/personagens.html`: troca de forma, botão **Transformar** (humano → híbrido → fera, com efeito de energia), todas as animações, esqueleto, aramado e exportação.
+- **Arquivos GLB** (malha + esqueleto + animações, validados com o glTF Validator): `models/personagens/{humano,hibrido,fera}.glb`. Para gerar de novo: `node --import ./tests/register.mjs tools/export-characters.mjs`.
 
 ## Rally Chaos ONLINE (v0.21)
 

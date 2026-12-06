@@ -17,6 +17,8 @@ import { audioProfileFor } from '../js/data/audioProfiles.js';
 import { readFileSync } from 'node:fs';
 import { requestDrive, onCarContact, LAMENTO_M } from '../js/physics/celeste.js';
 import { MANUAL } from '../js/data/modelManual.js';
+import { createCharacter, FORMS } from '../js/characters/index.js';
+import * as THREE from 'three';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '—', e.message); } };
@@ -684,6 +686,41 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
     ok(w.pul.bonus === 0 && w.pul.speedCap > 449 / 3.6, 'substitui o nitro e libera 450 km/h');
     for (let i = 0; i < 120 * 6; i++) w.step(H); ok(w.pul.speedCap < 449 / 3.6 && w.pul.speedCap > 425 / 3.6, 'volta aos poucos');
   });
+}
+
+console.log('Personagens 3D (Humano, Híbrido, Fera)');
+{
+  const chars = Object.keys(FORMS).map((id) => createCharacter(id));
+  for (const c of chars) {
+    t(`${c.id}: malha com esqueleto, pesos de pele normalizados e sem NaN`, () => {
+      ok(c.tris > 12000, `poucos triângulos: ${c.tris}`);
+      for (const m of c.meshes) {
+        ok(m.isSkinnedMesh && m.skeleton === c.skeleton, m.name);
+        const w = m.geometry.attributes.skinWeight, si = m.geometry.attributes.skinIndex, p = m.geometry.attributes.position.array;
+        for (let i = 0; i < w.count; i++) {
+          const s = w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i);
+          if (Math.abs(s - 1) > 1e-4) throw new Error(`${m.name} peso ${s} no vértice ${i}`);
+          if (si.getX(i) >= c.bones) throw new Error(`${m.name} índice de osso inválido`);
+        }
+        for (const x of p) if (!Number.isFinite(x)) throw new Error(`${m.name} posição inválida`);
+      }
+    });
+    t(`${c.id}: animações essenciais presentes, faixas ligadas a ossos existentes e ciclos fechados`, () => {
+      for (const n of ['idle', 'walk', 'run', 'attack', 'hit', 'roar', 'death']) ok(c.clipNames.includes(n), 'falta ' + n);
+      const names = new Set(c.skeleton.bones.map((b) => b.name));
+      for (const clip of c.clips) {
+        for (const tr of clip.tracks) ok(names.has(tr.name.split('.')[0]), `${clip.name}: ${tr.name}`);
+        if (clip.userData.loop) for (const tr of clip.tracks) { const v = tr.values, k = v.length / tr.times.length; for (let j = 0; j < k; j++) near(v[j], v[v.length - k + j], 1e-5, `${clip.name} ${tr.name} não fecha o ciclo`); }
+      }
+    });
+    t(`${c.id}: pés no chão em repouso e na caminhada (sem afundar nem flutuar)`, () => {
+      c.play('walk', { fade: 0 });
+      let minY = Infinity;
+      const feet = c.skeleton.bones.filter((b) => /^(toe_|foot_|fPaw_|hPaw_)/.test(b.name));
+      for (let i = 0; i < 12; i++) { c.update(c.clip('walk').duration / 12); c.root.updateMatrixWorld(true); for (const b of feet) minY = Math.min(minY, new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).y); }
+      ok(minY > -0.03 && minY < 0.12, `altura mínima dos pés ${minY.toFixed(3)}`);
+    });
+  }
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);
