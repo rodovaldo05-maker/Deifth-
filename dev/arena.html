@@ -100,14 +100,23 @@
   #poder.full{pointer-events:auto;cursor:pointer}
   @keyframes pulse{50%{filter:brightness(1.5) drop-shadow(0 0 10px #ffc830)}}
   /* ---- controles de toque ---- */
-  #pad{left:0;bottom:0;width:300px;height:300px;transform-origin:0 100%;pointer-events:auto}
-  .joy{position:absolute;left:34px;bottom:34px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(40,56,90,.55),rgba(14,20,40,.7));border:3px solid rgba(220,230,255,.55);box-shadow:inset 0 0 20px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4)}
-  .joy .ar{position:absolute;width:0;height:0;border:14px solid transparent;opacity:.85}
-  .joy .u{left:86px;top:8px;border-bottom:18px solid #e8eeff;border-top:0}
-  .joy .d{left:86px;bottom:8px;border-top:18px solid #e8eeff;border-bottom:0}
-  .joy .l{top:86px;left:8px;border-right:18px solid #e8eeff;border-left:0}
-  .joy .r{top:86px;right:8px;border-left:18px solid #e8eeff;border-right:0}
-  .knob{position:absolute;left:55px;top:55px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f4f6ff,#a8b2c8 60%,#6a7488);border:2px solid #dfe6ff;box-shadow:0 4px 10px rgba(0,0,0,.5)}
+  /* joystick flutuante: toque em qualquer ponto da metade esquerda; o anel aparece sob o dedo */
+  #jz{position:fixed;left:0;bottom:0;width:46vw;height:74vh;pointer-events:auto;z-index:1;touch-action:none}
+  .joy{position:fixed;width:calc(190px*var(--ts,1));height:calc(190px*var(--ts,1));margin:calc(-95px*var(--ts,1)) 0 0 calc(-95px*var(--ts,1));border-radius:50%;background:radial-gradient(circle,rgba(40,56,90,.5),rgba(14,20,40,.68));border:3px solid rgba(220,230,255,.55);box-shadow:inset 0 0 20px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4);pointer-events:none;z-index:2;opacity:.8;transition:opacity .15s}
+  .joy.on{opacity:1}
+  .joy .ar{position:absolute;width:0;height:0;border:calc(13px*var(--ts,1)) solid transparent;opacity:.85}
+  .joy .u{left:50%;top:4%;margin-left:calc(-13px*var(--ts,1));border-bottom:calc(17px*var(--ts,1)) solid #e8eeff;border-top:0}
+  .joy .d{left:50%;bottom:4%;margin-left:calc(-13px*var(--ts,1));border-top:calc(17px*var(--ts,1)) solid #e8eeff;border-bottom:0}
+  .joy .l{top:50%;left:4%;margin-top:calc(-13px*var(--ts,1));border-right:calc(17px*var(--ts,1)) solid #e8eeff;border-left:0}
+  .joy .r{top:50%;right:4%;margin-top:calc(-13px*var(--ts,1));border-left:calc(17px*var(--ts,1)) solid #e8eeff;border-right:0}
+  .knob{position:absolute;left:27%;top:27%;width:46%;height:46%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f4f6ff,#a8b2c8 60%,#6a7488);border:2px solid #dfe6ff;box-shadow:0 4px 10px rgba(0,0,0,.5)}
+  .joy .lb{position:absolute;left:0;right:0;top:100%;margin-top:4px;text-align:center;font:800 calc(12px*var(--ts,1))/1.1 "Trebuchet MS",sans-serif;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
+  .bt.v3{display:none}
+  body.v3d .bt.v3{display:block}
+  .bt.small{width:84px;height:84px;margin:-42px 0 0 -42px}
+  .bt.small svg{width:34px;height:34px}
+  .bt.small span{font-size:12px}
+  #bars{z-index:3}
   #btns{right:0;bottom:0;width:470px;height:420px;transform-origin:100% 100%}
   .bt{position:absolute;width:104px;height:104px;margin:-52px 0 0 -52px;border-radius:50%;pointer-events:auto;padding:4px;box-sizing:border-box;background:var(--gold);box-shadow:0 5px 10px rgba(0,0,0,.45);cursor:pointer}
   .bt>div{width:100%;height:100%;border-radius:50%;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -6px 12px rgba(0,0,0,.45),inset 0 6px 10px rgba(255,255,255,.25);position:relative;overflow:hidden}
@@ -120,6 +129,10 @@
   .bt.ready>div:after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 18px 4px var(--glow);animation:pulse 1s infinite}
   .bt .cd{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(0,0,0,.55) var(--p,0%),transparent 0)}
   #bF{width:150px;height:150px;margin:-75px 0 0 -75px}
+  .bt img.fr{width:60px;height:60px;margin-top:-8px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+  .ic img.fr{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  .card{position:relative}
+  .card .fb{position:absolute;right:6px;top:6px;width:40px;height:40px;background:none;margin:0;border-radius:0;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
   #bF img{width:96px;height:72px;object-fit:contain;margin-top:-10px;filter:drop-shadow(0 0 6px #ff3030)}
   #bF span{font-size:21px}
   /* ---- anúncios ---- */
@@ -200,7 +213,7 @@
     <div class="rb" id="furia"><div class="ic"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#2a0c48" stroke="#e0a0ff" stroke-width="3"/><path d="M14 40c4-14 10-22 20-24l-3 7 8-5 1 8 7-2-4 8c4 2 6 6 5 10-6-4-12-4-18-2-6 2-10 2-16 0z" fill="#d080ff" stroke="#f8e0ff" stroke-width="1.5"/><circle cx="36" cy="30" r="2.6" fill="#fff"/></svg></div><div class="lb ol">FÚRIA</div><div class="bw"><div class="bb"><i></i></div></div><div class="pc ol">0%</div></div>
     <div class="rb" id="poder"><div class="ic"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#4a2404" stroke="#ffd860" stroke-width="3"/><path d="M32 18a14 14 0 1 1-13 18" fill="none" stroke="#ffe080" stroke-width="5" stroke-linecap="round"/><path d="M32 26a6 6 0 1 1-6 6" fill="none" stroke="#ffe080" stroke-width="4" stroke-linecap="round"/><path d="M33 17c3-6 9-7 12-5-3 4-7 6-12 5z" fill="#ffd040"/></svg></div><div class="lb ol">PODER DA FRUTA<small>(Despertar)</small></div><div class="bw"><div class="bb"><i></i></div></div><div class="pc ol">0%</div></div>
   </div>
-  <div class="grp" id="pad"><div class="joy" id="joy"><i class="ar u"></i><i class="ar d"></i><i class="ar l"></i><i class="ar r"></i><div class="knob" id="knob"></div></div></div>
+  <div id="jz"></div><div class="joy" id="joy"><i class="ar u"></i><i class="ar d"></i><i class="ar l"></i><i class="ar r"></i><div class="knob" id="knob"></div><div class="lb ol" id="joyLb"></div></div>
   <div class="grp" id="btns"></div>
   <div class="note ol" id="n1"></div><div class="note ol" id="n2"></div>
 </div>
@@ -212,6 +225,7 @@
     <div class="logo bigLogo"><span class="a">FRUTO</span><span class="b">PERDIDO</span></div>
     <h2>Seu lutador</h2><div class="row" id="selP1"></div>
     <h2>Oponente</h2><div class="row" id="selP2"></div>
+    <h2>Arena</h2><div class="row" id="selView"></div>
     <h2>Modo</h2><div class="row" id="selMode"></div>
     <h2 id="lvlH">Dificuldade</h2><div class="row" id="selLvl"></div>
     <button class="go" id="fight">LUTAR!</button><br>
@@ -271,7 +285,7 @@ composer.addPass(new RenderPass(scene, cam));
 const bloom = new UnrealBloomPass(new THREE.Vector2(W0 / 2, H0 / 2), 0.28, 0.4, 0.9);
 composer.addPass(bloom); composer.addPass(new OutputPass());
 const vfx = new FxSystem(scene, cam, { quality: LOW ? 0.6 : 1 });
-const stage = new Stage(scene, { renderer: r, fx: vfx, quality: LOW ? 0.6 : 1 });
+const stage = new Stage(scene, { renderer: r, fx: vfx, quality: LOW ? 0.6 : 1, simple: !q.has('mapaCompleto') }); // mapa simples por padrão
 const sfx = new Sfx();
 addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 addEventListener('keydown', () => sfx.unlock(), { capture: true });
@@ -280,15 +294,19 @@ function resize() {
   r.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
   // HUD em grupos ancorados: escala pela menor razão entre a tela e 1280×720
   const s = Math.max(0.42, Math.min(1.5, Math.min(w / 1280, h / 720)));
-  for (const id of ['P1', 'P2', 'top', 'info', 'bars', 'pad', 'btns']) $(id).style.transform = `scale(${s})`;
-  $('bars').style.transform = `scale(${s})`;
-  document.documentElement.style.setProperty('--s', s);
+  for (const id of ['P1', 'P2', 'top', 'info', 'bars']) $(id).style.transform = `scale(${s})`;
+  const ts = Math.max(0.66, Math.min(1.4, s * 1.12)); // controles de toque nunca pequenos demais no celular
+  $('btns').style.transform = `scale(${ts})`;
+  document.documentElement.style.setProperty('--s', s); document.documentElement.style.setProperty('--ts', ts);
+  joyHome();
   $('rot').classList.toggle('need', h > w);
 }
 addEventListener('resize', resize);
 
 // ------------------------------------------------------------------ estado
-const sel = { p1: q.get('ch') || 'besta', p2: q.get('op') || 'cavalo', mode: q.get('mode') || 'ia', lvl: q.get('lvl') || 'normal', dummy: 'parado' };
+const sel = { p1: q.get('ch') || 'besta', p2: q.get('op') || 'cavalo', mode: q.get('mode') || 'ia', lvl: q.get('lvl') || 'normal', dummy: 'parado', view: q.get('view') === 'lado' ? 'lado' : '3d' };
+const V3 = () => sel.view === '3d';
+const FRUIT = (ch) => '../assets/frutas/' + ch + '.png'; // artes das frutas (cavalo azul, tigre branco/preto/dourado, besta vermelha/branca)
 const pool = new Map(); // modelos e animações cozidas reaproveitados entre partidas
 let match = null, ais = [null, null], paused = false, portraits = {}, demo = q.has('demo');
 const pads = [new Pad(), new Pad()];
@@ -356,7 +374,7 @@ function opts(el, list, key, onPick) {
   el.innerHTML = '';
   for (const [id, label, sub] of list) {
     const b = document.createElement('button'); b.className = (sub !== undefined ? 'card' : 'opt') + (sel[key] === id ? ' on' : '');
-    b.innerHTML = sub !== undefined ? `<img data-th="${key}:${id}" alt=""${key === 'p2' ? ' style="transform:scaleX(-1)"' : ''}>${label}<small>${sub}</small>` : label;
+    b.innerHTML = sub !== undefined ? `<img data-th="${key}:${id}" alt=""${key === 'p2' ? ' style="transform:scaleX(-1)"' : ''}><img class="fb" src="${FRUIT(id)}" alt="">${label}<small>${sub}</small>` : label;
     b.onclick = () => { sel[key] = id; sfx.play('ui', { vol: 0.5 }); onPick?.(); buildMenu(); };
     el.appendChild(b);
   }
@@ -364,14 +382,21 @@ function opts(el, list, key, onPick) {
 function buildMenu() {
   opts($('selP1'), Object.entries(CH).map(([id, c]) => [id, c.nome, c.sub]), 'p1');
   opts($('selP2'), Object.entries(CH).map(([id, c]) => [id, c.nome, c.sub]), 'p2');
+  opts($('selView'), [['3d', 'Terceira pessoa (livre)'], ['lado', 'Vista lateral']], 'view', () => applyView());
   opts($('selMode'), [['ia', 'Contra a IA'], ['treino', 'Treino']], 'mode');
   opts($('selLvl'), [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']], 'lvl');
   $('selLvl').style.display = $('lvlH').style.display = sel.mode === 'treino' ? 'none' : '';
   for (const img of document.querySelectorAll('img[data-th]')) { const id = img.dataset.th.split(':')[1]; if (thumbs[id]) img.src = thumbs[id]; else img.style.visibility = 'hidden'; }
   opts($('selDummy'), [['parado', 'Parado'], ['defende', 'Defende'], ['luta', 'Luta (IA normal)']], 'dummy', () => setupAI());
 }
-const KEYS = `<b>D</b>/<b>→</b> avançar · <b>A</b>/<b>←</b> recuar · <b>W</b>/<b>↑</b> pular · <b>S</b>/<b>↓</b> agachar<br><b>J</b> Ataque (socos) · <b>K</b> Forte (chutes) · <b>L</b> Especial (direção + L; segurar = carregado)<br><b>Espaço</b> Dash · <b>H</b>/<b>Shift</b> Defesa (no tempo certo = aparada) · <b>U</b> Transformar (segurar = reverter)<br><b>I</b> Despertar (Poder da Fruta cheio) · <b>O</b> Golpe Fatal (vida do rival ≤ 15% e Fúria ≥ 75%) · <b>Esc</b> pausa`;
-$('keys').innerHTML = $('keys2').innerHTML = KEYS;
+const KEYS3 = `<b>Arena em terceira pessoa</b> — <b>W</b>/<b>↑</b> avançar · <b>S</b>/<b>↓</b> recuar · <b>A</b>/<b>D</b> (<b>←</b>/<b>→</b>) andar de lado, circulando o rival<br><b>Espaço</b> pular · <b>C</b> agachar · <b>J</b> Ataque · <b>K</b> Forte · <b>L</b> Especial (direção + L) · <b>Q</b> Dash · <b>H</b>/<b>Shift</b> Defesa<br><b>U</b> Transformar · <b>I</b> Despertar · <b>O</b> Golpe Fatal · <b>Esc</b> pausa · no celular: joystick em qualquer ponto da esquerda; PULAR e AGACHAR nos botões`;
+const KEYS = `<b>Arena lateral</b> — <b>D</b>/<b>→</b> e <b>A</b>/<b>←</b> andar na tela · <b>W</b>/<b>↑</b> pular · <b>S</b>/<b>↓</b> agachar<br><b>J</b> Ataque (socos) · <b>K</b> Forte (chutes) · <b>L</b> Especial (direção + L; segurar = carregado)<br><b>Espaço</b> Dash · <b>H</b>/<b>Shift</b> Defesa (no tempo certo = aparada) · <b>U</b> Transformar (segurar = reverter)<br><b>I</b> Despertar (Poder da Fruta cheio) · <b>O</b> Golpe Fatal (vida do rival ≤ 15% e Fúria ≥ 75%) · <b>Esc</b> pausa`;
+function applyView() {
+  document.body.classList.toggle('v3d', V3());
+  $('keys').innerHTML = $('keys2').innerHTML = V3() ? KEYS3 : KEYS;
+  $('joyLb').textContent = V3() ? 'andar · circular' : '◀ ▶ andar · ▲ pular · ▼ agachar';
+}
+applyView();
 
 // ------------------------------------------------------------------ partida
 async function startMatch({ again = false } = {}) {
@@ -382,7 +407,7 @@ async function startMatch({ again = false } = {}) {
     match?.dispose(); match = null;
     $('load').classList.remove('hide');
     await new Promise((res) => setTimeout(res, 30));
-    const m = new Match({ scene, fx: vfx, sfx, p1: { ch: sel.p1, pad: pads[0], name: 'JOGADOR 1' }, p2: { ch: sel.p2, pad: pads[1], name: 'JOGADOR 2' }, training, pool });
+    const m = new Match({ scene, fx: vfx, sfx, p1: { ch: sel.p1, pad: pads[0], name: 'JOGADOR 1' }, p2: { ch: sel.p2, pad: pads[1], name: 'JOGADOR 2' }, training, pool, free: V3() });
     const gen = m.warm(); let n = 0, done = false;
     while (!done) {
       const t0 = performance.now();
@@ -395,7 +420,7 @@ async function startMatch({ again = false } = {}) {
     match = m; bindMatch(m);
     $('load').classList.add('hide');
   }
-  match.training = training; match.wins = [0, 0]; match.round = 1; match.state = 'intro';
+  match.training = training; match.free = V3(); match.wins = [0, 0]; match.round = 1; match.state = 'intro'; applyView();
   setupAI(); match.resetRound();
   for (const p of pads) p.clear();
   paused = false; $('hud').classList.remove('off'); $('pauseM').classList.add('hide');
@@ -458,7 +483,8 @@ function refreshStatic() {
   for (const f of match.f) hudEl[f.side].sty.textContent = STYLE[f.ch];
   $('fruta').textContent = GUIDE_CHARS[match.f[0].ch].nome; $('estilo').textContent = STYLE[match.f[0].ch];
   const acc = '#' + new THREE.Color(CHARACTERS[match.f[0].ch].accent).getHexString();
-  $('fruitIc').innerHTML = `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="11" fill="none" stroke="${acc}" stroke-width="2.6"/><path d="M16 17m-1 0a1 1 0 1 1 2 0a3 3 0 1 1-6 0a5 5 0 1 1 10 0a7 7 0 1 1-14 0" fill="none" stroke="${acc}" stroke-width="2"/><path d="M17 6c2-3 6-3 7-2-2 2-4 3-7 2z" fill="${acc}"/></svg>`;
+  $('fruitIc').innerHTML = `<img class="fr" src="${FRUIT(match.f[0].ch)}" alt="">`; void acc; // arte da fruta do lutador
+  $('bTimg').src = FRUIT(match.f[0].ch); $('poder').querySelector('.ic').innerHTML = `<img class="fr" src="${FRUIT(match.f[0].ch)}" alt="">`;
   const P = portraits[sel.p1 + '/' + sel.p2]; if (P) { $('bFimg').src = P.fatal; }
   for (const h of hudEl) h.form = null;
 }
@@ -493,71 +519,99 @@ function hud(dt) {
   $('bS').querySelector('.cd').style.setProperty('--p', Math.round(cd * 100) + '%');
   // notas acima dos lutadores
   for (const f of match.f) {
-    const el = $(f.side ? 'n2' : 'n1'), p = new THREE.Vector3(f.x, f.y + (f.quad ? 2.5 : 2.35), 0).project(cam);
+    const w = match.toWorld(f.x, f.z), el = $(f.side ? 'n2' : 'n1'), p = new THREE.Vector3(w.x, f.y + (f.quad ? 2.5 : 2.35), w.z).project(cam);
     el.style.left = ((p.x + 1) / 2) * innerWidth + 'px'; el.style.top = ((1 - p.y) / 2) * innerHeight + 'px'; el.style.transform = 'translate(-50%,-100%)';
   }
 }
 
 // ------------------------------------------------------------------ entrada: teclado
-const KB = { KeyJ: 'a', KeyK: 'f', KeyL: 's', Space: 'dash', KeyH: 'g', ShiftLeft: 'g', ShiftRight: 'g', KeyU: 'form', KeyI: 'aw', KeyO: 'fatal' };
+const KB = { KeyJ: 'a', KeyK: 'f', KeyL: 's', Space: 'dash', KeyH: 'g', ShiftLeft: 'g', ShiftRight: 'g', KeyU: 'form', KeyI: 'aw', KeyO: 'fatal' }; // arena lateral
+const KB3 = { KeyJ: 'a', KeyK: 'f', KeyL: 's', KeyQ: 'dash', KeyE: 'dash', KeyH: 'g', ShiftLeft: 'g', ShiftRight: 'g', KeyU: 'form', KeyI: 'aw', KeyO: 'fatal' }; // terceira pessoa (Espaço pula)
+const kbm = () => (V3() ? KB3 : KB);
 const held = new Set(), src = { kb: new Set(), touch: new Set() };
 function btn(n, down, from) { const s = src[from]; if (down) s.add(n); else s.delete(n); pads[0].set(n, src.kb.has(n) || src.touch.has(n)); }
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
   if (e.repeat) return; held.add(e.code);
-  if (KB[e.code]) { btn(KB[e.code], true, 'kb'); e.preventDefault(); }
+  const n = kbm()[e.code]; if (n) { btn(n, true, 'kb'); e.preventDefault(); }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 });
-addEventListener('keyup', (e) => { held.delete(e.code); if (KB[e.code]) btn(KB[e.code], false, 'kb'); });
+addEventListener('keyup', (e) => { held.delete(e.code); for (const M of [KB, KB3]) if (M[e.code]) btn(M[e.code], false, 'kb'); });
 addEventListener('blur', () => { held.clear(); for (const n of [...src.kb]) btn(n, false, 'kb'); });
-// joystick de toque
-const joy = { id: null, x: 0, y: 0 };
-const jEl = $('joy'), kEl = $('knob');
+// joystick de toque flutuante: o anel nasce sob o dedo em qualquer ponto da metade esquerda e o segue
+const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0, hx: 0, hy: 0 };
+const jEl = $('joy'), kEl = $('knob'), jz = $('jz');
+const TSv = () => parseFloat(document.documentElement.style.getPropertyValue('--ts')) || 1;
+function placeJoy(x, y) { joy.cx = x; joy.cy = y; jEl.style.left = x + 'px'; jEl.style.top = y + 'px'; }
+function joyHome() { const ts = TSv(), R = 95 * ts, h = +q.get('h') || innerHeight; joy.hx = 40 * ts + R; joy.hy = h - 40 * ts - R; if (joy.id == null) placeJoy(joy.hx, joy.hy); }
 function joyMove(e) {
-  const b = jEl.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2, R = b.width / 2;
-  let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R; const L = Math.hypot(dx, dy); if (L > 1) { dx /= L; dy /= L; }
-  joy.x = Math.abs(dx) < 0.25 ? 0 : dx; joy.y = Math.abs(dy) < 0.3 ? 0 : -dy;
-  kEl.style.transform = `translate(${dx * 55}px,${dy * 55}px)`;
+  const R = 95 * TSv();
+  let dx = (e.clientX - joy.cx) / R, dy = (e.clientY - joy.cy) / R; const L = Math.hypot(dx, dy);
+  if (L > 1) { const ex = (L - 1) * R; placeJoy(joy.cx + (dx / L) * ex, joy.cy + (dy / L) * ex); dx /= L; dy /= L; } // o anel acompanha o dedo
+  const m = Math.hypot(dx, dy), dead = 0.2, k = m < dead ? 0 : (m - dead) / (1 - dead) / m;
+  joy.x = dx * k; joy.y = -dy * k;
+  kEl.style.transform = `translate(${dx * R * 0.62}px,${dy * R * 0.62}px)`;
 }
-jEl.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; jEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
-jEl.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
-const joyEnd = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; kEl.style.transform = ''; };
-jEl.addEventListener('pointerup', joyEnd); jEl.addEventListener('pointercancel', joyEnd);
+jz.addEventListener('pointerdown', (e) => { if (joy.id != null) return; joy.id = e.pointerId; try { jz.setPointerCapture(e.pointerId); } catch {} placeJoy(e.clientX, e.clientY); jEl.classList.add('on'); joyMove(e); e.preventDefault(); });
+jz.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) { joyMove(e); e.preventDefault(); } });
+function joyEnd(e) { if (e && e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; kEl.style.transform = ''; jEl.classList.remove('on'); placeJoy(joy.hx, joy.hy); }
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) jz.addEventListener(ev, joyEnd);
 // botões redondos (posições da referência, em 1280×720 a partir do canto inferior direito)
 const ICON = {
   shield: '<svg viewBox="0 0 48 48"><path d="M24 4l16 6v12c0 11-7 18-16 22C15 40 8 33 8 22V10z" fill="#c8d4ec" stroke="#fff" stroke-width="2"/><path d="M24 9l11 4v9c0 8-5 13-11 16z" fill="#8a9ac0"/></svg>',
   fruit: '<svg viewBox="0 0 48 48"><circle cx="24" cy="27" r="15" fill="#ffc830" stroke="#fff4b0" stroke-width="2"/><path d="M24 27m-1 0a1.5 1.5 0 1 1 3 0a4 4 0 1 1-8 0a7 7 0 1 1 14 0a10 10 0 1 1-20 0" fill="none" stroke="#a05a08" stroke-width="2.2"/><path d="M25 12c3-6 9-6 11-4-3 3-7 5-11 4z" fill="#ffe080"/></svg>',
   dash: '<svg viewBox="0 0 48 48"><circle cx="31" cy="9" r="4.5" fill="#e8fffa"/><path d="M28 15l-8 4-4 8m12-12l-3 11 7 5 2 10m-6-15l-5 8-9 2" fill="none" stroke="#e8fffa" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h9M2 27h8M5 34h8" stroke="#8af0e0" stroke-width="2.6" stroke-linecap="round"/></svg>',
   swirl: '<svg viewBox="0 0 48 48"><circle cx="24" cy="26" r="16" fill="#b060ff" stroke="#f0d0ff" stroke-width="2"/><path d="M24 26m-1 0a1.5 1.5 0 1 1 3 0a4 4 0 1 1-8 0a7 7 0 1 1 14 0a10 10 0 1 1-20 0" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M25 10c3-6 9-6 11-4-3 3-7 5-11 4z" fill="#f0d0ff"/></svg>',
+  up: '<svg viewBox="0 0 48 48"><path d="M24 6L42 28H31v14H17V28H6z" fill="#d8ffe6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>',
+  down: '<svg viewBox="0 0 48 48"><path d="M24 42L42 20H31V6H17v14H6z" fill="#d8e6ff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>',
   kick: '<svg viewBox="0 0 48 48"><circle cx="14" cy="8" r="4.5" fill="#fff2e0"/><path d="M15 14l2 12 4 6 3 12M17 26l9-6 18-6M15 16l-7 6" fill="none" stroke="#fff2e0" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   fist: '<svg viewBox="0 0 48 48"><path d="M12 22v-6a3 3 0 0 1 6 0v3-6a3 3 0 0 1 6 0v6-5a3 3 0 0 1 6 0v6-3a3 3 0 0 1 6 0v11c0 7-4 12-11 12h-2c-6 0-9-3-11-7l-3-6a3 3 0 0 1 5-3z" fill="#bcd8ff" stroke="#fff" stroke-width="1.8"/></svg>',
 };
 const BTN = [
   ['bG', 'g', 212, 380, 'DEFESA', '', ICON.shield, 'radial-gradient(circle at 50% 35%,#3a4c70,#101a30 70%)', '#9fc8ff'],
-  ['bT', 'form', 90, 380, 'TRANSFORMAR', '', ICON.fruit, 'radial-gradient(circle at 50% 35%,#ffb12a,#a04a06 70%)', '#ffe080'],
+  ['bT', 'form', 90, 380, 'TRANSFORMAR', '', '<img class="fr" id="bTimg" alt="">', 'radial-gradient(circle at 50% 35%,#ffb12a,#a04a06 70%)', '#ffe080'],
   ['bD', 'dash', 312, 257, 'DASH', '', ICON.dash, 'radial-gradient(circle at 50% 35%,#24706c,#0a2a2e 70%)', '#8af0e0'],
   ['bS', 's', 197, 257, 'ESPECIAL', '', ICON.swirl, 'radial-gradient(circle at 50% 35%,#8a3ad8,#2a0c50 70%)', '#e0a0ff'],
   ['bK', 'f', 77, 261, 'FORTE', '(Chutes)', ICON.kick, 'radial-gradient(circle at 50% 35%,#c8622a,#4a1a08 70%)', '#ffc890'],
   ['bA', 'a', 260, 127, 'ATAQUE', '(Socos)', ICON.fist, 'radial-gradient(circle at 50% 35%,#2d6fd8,#0c2a66 70%)', '#a8d0ff'],
   ['bF', 'fatal', 101, 116, 'GOLPE<br>FATAL', '', '<img id="bFimg" alt="">', 'radial-gradient(circle at 50% 35%,#e8303a,#5a0608 70%)', '#ff6060'],
+  ['bJ', 'jump', 412, 238, 'PULAR', '', ICON.up, 'radial-gradient(circle at 50% 35%,#3a9a64,#0c3a22 70%)', '#a8ffc8', 'v3 small'], // só na arena em terceira pessoa
+  ['bC', 'crouch', 412, 122, 'AGACHAR', '', ICON.down, 'radial-gradient(circle at 50% 35%,#4a6aa8,#101e40 70%)', '#a8c8ff', 'v3 small'],
 ];
-for (const [id, n, rx, by, label, sub, icon, bg, glow] of BTN) {
-  const b = document.createElement('div'); b.className = 'bt'; b.id = id; b.style.left = 470 - rx + 'px'; b.style.top = 420 - by + 'px';
+const TB = []; // botões de toque: cada dedo é solto mesmo se o sistema perder o evento
+function tbRelease(id) { for (const T of TB) if (T.ids.delete(id) && !T.ids.size) { T.b.classList.remove('dn'); btn(T.n, false, 'touch'); } }
+function tbReleaseAll() { for (const T of TB) { T.ids.clear(); T.b.classList.remove('dn'); btn(T.n, false, 'touch'); } }
+addEventListener('pointerup', (e) => tbRelease(e.pointerId), true); addEventListener('pointercancel', (e) => tbRelease(e.pointerId), true);
+addEventListener('blur', tbReleaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) { tbReleaseAll(); joyEnd(); } });
+for (const [id, n, rx, by, label, sub, icon, bg, glow, cls] of BTN) {
+  const b = document.createElement('div'); b.className = 'bt' + (cls ? ' ' + cls : ''); b.id = id; b.style.left = 470 - rx + 'px'; b.style.top = 420 - by + 'px';
   b.style.setProperty('--bg', bg); b.style.setProperty('--glow', glow);
   b.innerHTML = `<div>${icon}<span class="ol">${label}</span>${sub ? `<small class="ol">${sub}</small>` : ''}${id === 'bS' ? '<i class="cd"></i>' : ''}</div>`;
-  const ids = new Set();
-  b.addEventListener('pointerdown', (e) => { ids.add(e.pointerId); b.setPointerCapture(e.pointerId); b.classList.add('dn'); btn(n, true, 'touch'); e.preventDefault(); });
-  const up = (e) => { if (!ids.delete(e.pointerId)) return; if (!ids.size) { b.classList.remove('dn'); btn(n, false, 'touch'); } };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  const ids = new Set(); TB.push({ b, n, ids });
+  b.addEventListener('pointerdown', (e) => { ids.add(e.pointerId); try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('dn'); btn(n, true, 'touch'); e.preventDefault(); });
+  b.addEventListener('lostpointercapture', (e) => tbRelease(e.pointerId));
   $('btns').appendChild(b);
 }
 $('poder').addEventListener('pointerdown', (e) => { if (!$('poder').classList.contains('full')) return; btn('aw', true, 'touch'); setTimeout(() => btn('aw', false, 'touch'), 80); e.preventDefault(); });
 function readInput() {
-  const p = pads[0], k = (...c) => c.some((x) => held.has(x));
-  const kx = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), ky = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
-  // direção relativa ao lutador (câmera de costas): direita = avançar contra o adversário
+  const p = pads[0], k = (...c) => c.some((x) => held.has(x)), cl = (v) => Math.max(-1, Math.min(1, v));
   const face = match ? match.f[0].face || 1 : 1;
-  p.x = Math.max(-1, Math.min(1, kx + joy.x)) * face; p.y = Math.max(-1, Math.min(1, ky + joy.y));
+  if (V3()) { // terceira pessoa: frente = em direção ao rival, lados = circular; pular e agachar em botões próprios
+    const fwd = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0) + joy.y;
+    const lat = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + joy.x;
+    p.x = cl(fwd) * face; p.z = cl(lat);
+    p.y = (k('Space') || src.touch.has('jump') ? 1 : 0) - (k('KeyC', 'ControlLeft', 'ControlRight') || src.touch.has('crouch') ? 1 : 0);
+  } else { // lateral: direções da tela; o joystick vira 8 direções com faixas largas na horizontal (andar sem pular sem querer)
+    let jx = 0, jy = 0; const m = Math.hypot(joy.x, joy.y);
+    if (m > 0.3) {
+      const a = Math.abs(Math.atan2(joy.y, joy.x) * 180 / Math.PI);
+      if (a <= 32 || a >= 148) jx = Math.sign(joy.x);
+      else if (a >= 62 && a <= 118) jy = Math.sign(joy.y);
+      else { jx = Math.sign(joy.x); jy = Math.sign(joy.y); }
+    }
+    const kx = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), ky = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
+    p.x = cl(kx + jx); p.y = cl(ky + jy); p.z = 0;
+  }
   const up = p.y > 0.6; if (up !== p.down('up')) p.set('up', up);
 }
 
@@ -577,7 +631,7 @@ $('fight').onclick = () => { sfx.unlock(); sfx.play('gongo', { vol: 0.5 }); star
 $('skip').onclick = () => match?.skipFatal();
 $('oShake').onchange = (e) => (vfx.shakeK = e.target.checked ? 1 : 0);
 $('oLow').onchange = (e) => { vfx.q = e.target.checked ? 0.45 : LOW ? 0.6 : 1; stage.q = vfx.q; bloom.strength = e.target.checked ? 0.18 : 0.28; };
-$('oBtns').onchange = (e) => { $('pad').style.display = $('btns').style.display = e.target.checked ? '' : 'none'; };
+$('oBtns').onchange = (e) => { $('jz').style.display = $('joy').style.display = $('btns').style.display = e.target.checked ? '' : 'none'; };
 $('oVol').oninput = (e) => sfx.setVolume?.('master', +e.target.value);
 function toMenu() { $('endM').classList.add('hide'); $('menu').classList.remove('hide'); $('hud').classList.add('off'); $('fatalBar').style.display = 'none'; buildMenu(); }
 if (!matchMedia('(pointer:coarse)').matches && !q.has('touch')) { $('oBtns').checked = true; }
@@ -600,6 +654,11 @@ function updateCam(dt, snap = false) {
   } else if (match.fatal) { // cena do golpe fatal: câmera cinematográfica lateral
     const { A, T } = match.fatal, cx = (A.x + T.x) / 2, s = A.fatalSeq.t, az = 0.45 + Math.sin(s / 160) * 0.35;
     tp = new THREE.Vector3(cx + Math.sin(az) * 9.5, 2.4 + Math.sin(s / 90) * 0.4, Math.cos(az) * 9.5); tl = new THREE.Vector3(cx, 1.3, 0); fov = 36;
+  } else if (!V3()) { // arena lateral: câmera de lado, enquadra os dois
+    const [a, b] = match.f, cx = (a.x + b.x) / 2, gap = Math.abs(b.x - a.x), hy = Math.max(a.y, b.y), quad = a.quad || b.quad;
+    const asp = Math.max(0.6, Math.min(1, cam.aspect / 1.78)), dist = Math.min(13, ((quad ? 7.2 : 6.2) + gap * 0.55) / asp);
+    tp = new THREE.Vector3(cx, 2.0 + hy * 0.35 + Math.max(0, dist - 8) * 0.22, dist); tl = new THREE.Vector3(cx, (quad ? 1.35 : 1.2) + hy * 0.45, 0); fov = 40;
+    if (camIntro > 0) { const e = 1 - camIntro ** 3; tp.lerp(new THREE.Vector3(cx, 5.5, dist + 5), 1 - e); camIntro = Math.max(0, camIntro - dt / 1.6); }
   } else {
     const [a, b] = match.f, dir = b.x >= a.x ? 1 : -1, gap = Math.abs(b.x - a.x), hy = Math.max(a.y, b.y);
     const asp = Math.max(0.62, Math.min(1, cam.aspect / 1.78));
@@ -612,6 +671,7 @@ function updateCam(dt, snap = false) {
       camIntro = Math.max(0, camIntro - dt / 1.6);
     }
   }
+  if (match) { const w = match.toWorld(tp.x, tp.z), wl = match.toWorld(tl.x, tl.z); tp.x = w.x; tp.z = w.z; tl.x = wl.x; tl.z = wl.z; } // linha da luta → mundo
   const k = snap ? 1 : 1 - Math.exp(-dt * (match?.fatal ? 2.2 : 4.5));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (Math.abs(cam.fov - fov) > 0.01) { cam.fov += (fov - cam.fov) * (snap ? 1 : k); cam.updateProjectionMatrix(); }

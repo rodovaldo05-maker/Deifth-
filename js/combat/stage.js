@@ -242,7 +242,8 @@ function column(h, r0, seed) {
 
 // ---------------------------------------------------------------- cenário
 export class Stage {
-  constructor(scene, { renderer, fx = null, quality = 1 } = {}) {
+  constructor(scene, { renderer, fx = null, quality = 1, simple = false } = {}) {
+    this.simple = simple; // mapa simples: plataforma, selo, borda baixa, céu e nuvens
     this.scene = scene; this.fx = fx; this.q = quality; this.t = 0; this.anim = [];
     const root = (this.root = new THREE.Group()); root.name = 'arena'; scene.add(root);
     const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0, ...o });
@@ -264,8 +265,8 @@ export class Stage {
     root.add(new THREE.HemisphereLight(0xcfe4ff, 0x8a7c68, 1.25));
 
     this.buildPlatform();
-    this.buildBackdrop();
-    this.buildFar();
+    if (simple) this.buildClouds(10);
+    else { this.buildBackdrop(); this.buildFar(); }
   }
 
   // ---------------------------------------------------------------- plataforma (simétrica: a câmera olha ao longo da linha da luta)
@@ -276,13 +277,24 @@ export class Stage {
     floor.receiveShadow = true; root.add(floor);
     // a arena é uma plataforma suspensa: laje grossa e rocha embaixo
     const under = [tinted(new THREE.BoxGeometry(PX * 2, 3, PZ * 2), 0x6e7280, 0.08, 6)]; under[0].translate(0, -1.51, 0);
-    const rk = rockMass({ rTop: 18, rBot: 2.5, h: 22, seed: 61, rough: 0.22 }); rk.scale(1, 1, 0.62); rk.translate(0, -14, 0); under.push(rk);
+    if (!this.simple) { const rk = rockMass({ rTop: 18, rBot: 2.5, h: 22, seed: 61, rough: 0.22 }); rk.scale(1, 1, 0.62); rk.translate(0, -14, 0); under.push(rk); }
     root.add(new THREE.Mesh(merge(under), this.mat.rock));
     // selo dourado gravado no centro
     const seal = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 9.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sealTexture(), transparent: true, metalness: 0.85, roughness: 0.32, emissive: 0x7a5414, emissiveIntensity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     seal.material.emissiveMap = seal.material.map; seal.position.set(0, 0.004, 0); seal.receiveShadow = true; seal.renderOrder = 1; root.add(seal);
     this.seal = seal;
 
+    this.banners = []; this.braziers = []; this.falls = [];
+    this.fireCol = { edge: new THREE.Color(0xff3a08), body: new THREE.Color(0xff8c1e), core: new THREE.Color(0xfff0b8), ember: new THREE.Color(0xffb040) };
+    if (this.simple) { // borda baixa contínua com friso dourado: limpa e leve
+      const BX = 15.6, BZ = 8.7, parts = [];
+      for (const [x, z, L, ry] of [[0, -BZ, BX * 2 + 0.6, 0], [0, BZ, BX * 2 + 0.6, 0], [-BX, 0, BZ * 2, Math.PI / 2], [BX, 0, BZ * 2, Math.PI / 2]]) {
+        parts.push(at(tinted(new THREE.BoxGeometry(L, 0.42, 0.6), 0x8b8e98, 0.04, 1), x, 0.21, z, ry));
+        parts.push(at(tinted(new THREE.BoxGeometry(L, 0.06, 0.64), 0xc8a050, 0.02, 2), x, 0.45, z, ry));
+      }
+      const m = new THREE.Mesh(merge(parts), this.mat.stone); m.castShadow = m.receiveShadow = true; root.add(m);
+      return;
+    }
     // balaustrada nos quatro lados
     const WX = 15.6, WZ = 8.7, parts = [], posts = [], inst = [];
     const wall = (x0, z0, x1, z1) => {
@@ -334,6 +346,17 @@ export class Stage {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBrazier(sx * 13.4, 0, sz * 6.6, 1.15, true);
     for (const sx of [-1, 1]) { addBrazier(sx * WX, 1.37, 0, 0.6, false); addBrazier(sx * 3.2, 1.37, -WZ, 0.6, false); addBrazier(sx * 3.2, 1.37, WZ, 0.6, false); }
     this.fireCol = { edge: new THREE.Color(0xff3a08), body: new THREE.Color(0xff8c1e), core: new THREE.Color(0xfff0b8), ember: new THREE.Color(0xffb040) };
+  }
+
+  /** só nuvens em volta e abaixo (mapa simples) */
+  buildClouds(n) {
+    const r = rnd(505), ct = [cloudTexture(1), cloudTexture(2), cloudTexture(3)];
+    this.clouds = [];
+    for (let i = 0; i < n; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ct[i % 3], transparent: true, opacity: 0.85, depthWrite: false }));
+      const a = (i / n) * 6.28 + r() * 0.4, d = 90 + r() * 120, y = i % 3 === 0 ? -18 - r() * 10 : 10 + r() * 30, w = 34 + r() * 40;
+      s.position.set(Math.cos(a) * d, y, Math.sin(a) * d); s.scale.set(w, w * 0.45, 1); this.root.add(s); this.clouds.push(s);
+    }
   }
 
   // ---------------------------------------------------------------- falésias, ruínas e cachoeiras em volta (360°)
@@ -421,10 +444,10 @@ export class Stage {
       for (let i = 0; i < P.count; i++) { const y = -B[i * 3 + 1] / 3.4; P.setZ(i, B[i * 3 + 2] + Math.sin(t * 1.8 + y * 3.2 + b.ph + B[i * 3] * 1.5) * 0.09 * y); }
       P.needsUpdate = true;
     }
-    this.rings[0].rotation.z = t * 0.05; this.rings[1].rotation.z = -t * 0.03;
-    const sp = this.sparks.geometry.attributes.position, C = this.sparkC;
-    for (let i = 0; i < this.sparkA.length; i++) { const a = this.sparkA[i] + t * (0.05 + (i % 7) * 0.008), R = 18.5 + Math.sin(i * 1.7 + t) * 1.6; const x = Math.cos(a) * R, z = Math.sin(a) * R; sp.setXYZ(i, C.x + x, C.y + Math.sin(i * 3.1 + t * 0.8) * 0.8 + x * 0.16, C.z + z); }
-    sp.needsUpdate = true;
+    if (this.rings) { this.rings[0].rotation.z = t * 0.05; this.rings[1].rotation.z = -t * 0.03; }
+    const sp = this.sparks?.geometry.attributes.position, C = this.sparkC;
+    if (sp) for (let i = 0; i < this.sparkA.length; i++) { const a = this.sparkA[i] + t * (0.05 + (i % 7) * 0.008), R = 18.5 + Math.sin(i * 1.7 + t) * 1.6; const x = Math.cos(a) * R, z = Math.sin(a) * R; sp.setXYZ(i, C.x + x, C.y + Math.sin(i * 3.1 + t * 0.8) * 0.8 + x * 0.16, C.z + z); }
+    if (sp) sp.needsUpdate = true;
     for (const c of this.clouds) { c.position.x += dt * 0.6; if (c.position.x > 220) c.position.x = -220; }
     // fogo: chamas e brasas no sistema de efeitos (aditivo, com bloom)
     const fx = this.fx; if (!fx || dt <= 0) return;

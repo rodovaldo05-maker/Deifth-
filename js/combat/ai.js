@@ -32,11 +32,19 @@ export function moveReach(f, m) {
 export class AI {
   constructor(me, level = 'normal', seed = 7) {
     this.me = me; this.setLevel(level); this.r = rng(seed);
-    this.hist = []; this.taps = []; this.hold = null; this.plan = null; this.wait = 0; this.guardT = 0; this.lastSeen = null;
+    this.hist = []; this.taps = []; this.hold = null; this.plan = null; this.wait = 0; this.guardT = 0; this.lastSeen = null; this.sT = 0; this.sDir = 0;
   }
   setLevel(level) { this.level = level; this.L = AI_LEVELS[level] ?? null; }
   /** chamado uma vez por tick ANTES de match.step() */
-  update(match) {
+  update(match) { this.think(match); this.strafe(match); }
+  /** arena livre: circula o adversário em trechos curtos (passo lateral), sem atrapalhar golpes e defesa */
+  strafe(match) {
+    const me = this.me, p = me.pad;
+    if (!match.free || !this.L || match.state !== 'fight' || match.fatal || me.st !== 'neutral' || this.hold) { p.z = 0; return; }
+    if (--this.sT > 0) { p.z = this.sDir; return; }
+    const r = this.r; this.sT = 24 + Math.floor(r() * 50); this.sDir = r() < 0.5 ? 0 : r() < 0.5 ? -1 : 1; p.z = this.sDir;
+  }
+  think(match) {
     const me = this.me, p = me.pad, opp = me.opp;
     // solta toques do tick anterior
     for (const n of this.taps) p.set(n, false);
