@@ -461,18 +461,41 @@ export function buildBestaBiped(form = 'humano', mats = makeMaterials('besta')) 
 }
 
 // =============================================================================================
-// FORMA COMPLETA (quadrúpede leonino)
+// FORMA COMPLETA (quadrúpede leonino, robusto e blindado)
 // =============================================================================================
-/** esqueleto da fera com cabeça mais baixa e à frente (leão), mandíbula e cauda longas */
+/** quaternion de uma base com normal n (eixo Z local) e "cima" aproximado up (eixo Y local) */
+function basisQ(n, up) {
+  const z = n.clone().normalize();
+  const x = v3().crossVectors(up, z).normalize();
+  const y = v3().crossVectors(z, x);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
+/** caminho suave (Catmull-Rom) amostrado em n+1 pontos */
+const smoothPath = (pts, n) => new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5).getPoints(n);
+
+/** esqueleto da fera: cabeça baixa e à frente (leão), postura larga, cauda que sobe e se enrola */
 export function bestaBeastBones() {
   const over = {
     neck1: { p: [0, 1.32, 0.5] }, neck2: { p: [0, 1.5, 0.66] }, neck3: { p: [0, 1.66, 0.8] },
     head: { p: [0, 1.78, 0.9], tail: [0, 1.74, 1.26] },
     jaw: { p: [0, 1.735, 0.88], tail: [0, 1.66, 1.2] },
-    earL: { p: [0.135, 1.93, 0.86], tail: [0.2, 2.03, 0.82] }, earR: { p: [-0.135, 1.93, 0.86], tail: [-0.2, 2.03, 0.82] },
+    earL: { p: [0.16, 1.93, 0.84], tail: [0.24, 2.03, 0.8] }, earR: { p: [-0.16, 1.93, 0.84], tail: [-0.24, 2.03, 0.8] },
     mane1: { p: [0, 1.74, 0.66], tail: [0, 2.0, 0.48] }, mane2: { p: [0, 1.54, 0.44], tail: [0, 1.82, 0.2] },
-    tail1: { p: [0, 1.17, -0.9] }, tail2: { p: [0, 1.0, -1.18] }, tail3: { p: [0, 0.8, -1.4], tail: [0, 0.76, -1.66] },
+    tail1: { p: [0, 1.15, -0.9] }, tail2: { p: [0, 1.3, -1.36] }, tail3: { p: [0, 1.7, -1.57], tail: [0, 2.0, -0.98] },
   };
+  for (const [s, S] of SIDES) {
+    Object.assign(over, {
+      ['fUpper_' + S]: { p: [s * 0.3, 1.14, 0.4] },
+      ['fLower_' + S]: { p: [s * 0.34, 0.72, 0.33] },
+      ['fWrist_' + S]: { p: [s * 0.36, 0.32, 0.38] },
+      ['fPaw_' + S]: { p: [s * 0.37, 0.1, 0.44], tail: [s * 0.375, 0.03, 0.66] },
+      ['hThigh_' + S]: { p: [s * 0.29, 1.08, -0.6] },
+      ['hShin_' + S]: { p: [s * 0.34, 0.7, -0.42] },
+      ['hHock_' + S]: { p: [s * 0.36, 0.4, -0.76] },
+      ['hPaw_' + S]: { p: [s * 0.37, 0.1, -0.68], tail: [s * 0.375, 0.03, -0.48] },
+    });
+  }
   return beastBones().map((d) => (over[d.name] ? { ...d, ...over[d.name] } : d));
 }
 
@@ -480,41 +503,63 @@ export function buildBestaBeast(mats = makeMaterials('besta')) {
   const rig = new Rig(bestaBeastBones());
   const B = new Builder(rig);
   const rand = rng(4321);
-  const bodyCol = yGradient([[0.74, P.furShade], [0.95, P.furMid], [1.2, P.fur], [1.45, 0xffffff]]);
+  const bodyCol = yGradient([[0.7, P.furShade], [0.95, P.furMid], [1.2, P.fur], [1.5, 0xffffff]]);
   const legCol = yGradient([[0.1, P.furShade], [0.45, P.furMid], [0.8, P.fur], [1.3, 0xffffff]]);
   const furTip = (base, L) => distGrad(base, L, [[0, P.furShade], [0.45, P.fur], [1, 0xffffff]]);
+  const redTip = (base, L) => distGrad(base, L, [[0, P.furShade], [0.4, P.fur], [0.62, P.red], [1, P.redBright]]);
+  const redBlade = (base, L) => distGrad(base, L, [[0, P.redDark], [0.35, P.red], [1, P.redBright]]);
   const SX = [[1, 'L'], [-1, 'R']];
+  const XN = v3(1, 0, 0);
 
-  // ---------------- corpo: peito largo, cintura recolhida ----------------
-  const bodyRings = [[-0.98, 1.15, 0.11, 0.11], [-0.88, 1.14, 0.22, 0.21], [-0.72, 1.1, 0.29, 0.27], [-0.52, 1.07, 0.3, 0.28], [-0.3, 1.06, 0.265, 0.25], [-0.05, 1.08, 0.31, 0.29], [0.18, 1.1, 0.37, 0.33], [0.38, 1.1, 0.4, 0.34], [0.55, 1.08, 0.36, 0.29], [0.68, 1.05, 0.25, 0.21], [0.74, 1.03, 0.1, 0.1]];
+  /** placa de armadura branca com friso vermelho embutido (e losango vermelho opcional no centro) */
+  const aplate = (outline, pos, n, up, skin, { bend = 0.3, thick = 0.022, col = P.white, trim = P.red, tw = 0.028, diamond = 0 } = {}) => {
+    const q = basisQ(n, up);
+    const pn = panel(outline, { thick, bend, pos, q, bevel: 0.007 });
+    B.add(pn, 'paint', skin, col, 0.035);
+    const N = 64;
+    const uv = Array.from({ length: N + 1 }, (_, i) => { const [u, v] = pn.edge(i / N); return [lerp(u, 0.5, 0.075), lerp(v, 0.5, 0.075)]; });
+    B.add(ribbon(pn.surf, uv, { w: tw, h: 0.008 }), 'paint', skin, trim, 0.03);
+    if (diamond) {
+      const c = pn.surf(0.5, 0.5);
+      B.add(panel([[0, diamond * 1.45], [diamond, 0], [0, -diamond * 1.45], [-diamond, 0]], { thick: 0.012, pos: c.p.clone().addScaledVector(c.n, 0.005), q: basisQ(c.n, up), bevel: 0.004 }), 'paint', skin, trim, 0.03);
+    }
+    return pn;
+  };
+  /** espinho vermelho em lâmina, fino em X (fica no plano sagital) ou contra a normal dada */
+  const blade = (base, dir, L, w, skin, nrm = XN, flat = 0.38) =>
+    B.add(tuft(base, dir, L, w, nrm, { segs: 3, flat, droop: 0.04, k: Math.floor(base.x * 977 + base.y * 131 + base.z * 71) }), 'paint', skin, redBlade(base, L), 0.04);
+
+  // ---------------- corpo: peito largo e fundo, cintura recolhida, garupa forte ----------------
+  const bodyRings = [[-1.0, 1.15, 0.05, 0.05], [-0.95, 1.15, 0.15, 0.15], [-0.86, 1.14, 0.235, 0.235], [-0.72, 1.1, 0.29, 0.29], [-0.52, 1.07, 0.3, 0.3], [-0.3, 1.06, 0.27, 0.26], [-0.05, 1.08, 0.32, 0.31], [0.18, 1.1, 0.38, 0.35], [0.38, 1.1, 0.41, 0.36], [0.55, 1.08, 0.37, 0.31], [0.68, 1.05, 0.26, 0.22], [0.74, 1.03, 0.1, 0.1]];
   const bpath = bodyRings.map(([z, y]) => v3(0, y, z));
-  const body = tube(bpath, bodyRings.map((r) => [r[2] * 1.1, r[3] * 1.12]), {
-    n: 16, up: v3(0, 1, 0), jit: 0.012, k: 3,
-    shape: (t, i) => 1 - (i >= 3 && i <= 5 ? 0.12 * gauss(adiff(t, Math.PI), 0, 0.7) : 0) + (i >= 6 && i <= 8 ? 0.06 * gauss(adiff(t, Math.PI), 0, 0.9) : 0),
+  const body = tube(bpath, bodyRings.map((r) => [r[2] * 1.12, r[3] * lerp(1.16, 1.38, smooth(-0.6, 0.2, r[0]))]), {
+    n: 18, up: v3(0, 1, 0), jit: 0.012, k: 3, apex0: 0.025,
+    shape: (t, i) => 1 - (i >= 4 && i <= 6 ? 0.12 * gauss(adiff(t, Math.PI), 0, 0.7) : 0) + (i >= 7 && i <= 9 ? 0.06 * gauss(adiff(t, Math.PI), 0, 0.9) : 0),
   });
   const bodySkin = { auto: ['tail1', 'hips', 'spine1', 'spine2', 'chest', 'neck1'], soft: 0.08 };
   B.add(body, 'fur', bodySkin, bodyCol, 0.07);
   const bv = (z) => { for (let i = 0; i < bodyRings.length - 1; i++) if (z <= bodyRings[i + 1][0]) return (i + (z - bodyRings[i][0]) / (bodyRings[i + 1][0] - bodyRings[i][0])) / (bodyRings.length - 1); return 1; };
   for (const [s, S] of SX) { // ombros e coxas musculosos
-    B.add(blob(v3(s * 0.21, 1.03, 0.4), [0.17, 0.31, 0.21], { detail: 2, jit: 0.012, k: 10 + s }), 'fur', { auto: ['chest', 'fUpper_' + S], soft: 0.08 }, bodyCol, 0.07);
-    B.add(blob(v3(s * 0.2, 1.02, -0.6), [0.17, 0.29, 0.25], { detail: 2, jit: 0.012, k: 20 + s }), 'fur', { auto: ['hips', 'hThigh_' + S], soft: 0.08 }, bodyCol, 0.07);
+    B.add(blob(v3(s * 0.3, 1.03, 0.4), [0.2, 0.34, 0.25], { detail: 2, jit: 0.014, k: 10 + s }), 'fur', { auto: ['chest', 'fUpper_' + S], soft: 0.08 }, bodyCol, 0.07);
+    B.add(blob(v3(s * 0.29, 1.0, -0.6), [0.2, 0.32, 0.29], { detail: 2, jit: 0.014, k: 20 + s }), 'fur', { auto: ['hips', 'hThigh_' + S], soft: 0.08 }, bodyCol, 0.07);
   }
-  for (let i = 0; i < 16; i++) { // franja de pelo sob a barriga
-    const z = lerp(-0.4, 0.5, i / 15), u = 0.5 + (i % 2 ? 0.05 : -0.05);
+  for (let i = 0; i < 20; i++) { // franja de pelo sob a barriga
+    const z = lerp(-0.42, 0.52, i / 19), u = 0.5 + (i % 2 ? 0.06 : -0.06);
     const sp = body.surf(u, bv(z));
-    const base = sp.p.clone().addScaledVector(sp.n, -0.01), L = 0.08 + 0.04 * rand();
-    B.add(tuft(base, v3(0, -1, -0.35), L, 0.04, sp.n, { k: i + 600 }), 'fur', bodySkin, furTip(base, L), 0.08);
+    const base = sp.p.clone().addScaledVector(sp.n, -0.01), L = 0.1 + 0.05 * rand();
+    B.add(tuft(base, v3((u - 0.5) * 3, -1, -0.35), L, 0.045, sp.n, { k: i + 600 }), 'fur', bodySkin, furTip(base, L), 0.08);
   }
 
   // ---------------- pescoço curto e grosso ----------------
   const npath = [v3(0, 1.2, 0.36), v3(0, 1.38, 0.52), v3(0, 1.54, 0.66), v3(0, 1.68, 0.78), v3(0, 1.79, 0.85)];
-  const neck = tube(npath, [[0.37, 0.32], [0.32, 0.29], [0.27, 0.25], [0.22, 0.2], [0.18, 0.17]], { n: 14, up: v3(0, 0, 1), jit: 0.01, k: 40 });
+  const neck = tube(npath, [[0.4, 0.4], [0.35, 0.35], [0.3, 0.3], [0.24, 0.24], [0.19, 0.2]], { n: 14, up: v3(0, 0, 1), jit: 0.01, k: 40 });
   const neckSkin = { auto: ['chest', 'neck1', 'neck2', 'neck3', 'head'], soft: 0.06 };
   B.add(neck, 'fur', neckSkin, bodyCol, 0.07);
 
-  // ---------------- cabeça leonina, mandíbula aberta ----------------
+  // ---------------- cabeça leonina larga, mandíbula aberta ----------------
+  const W = 1.18; // largura extra da cabeça (leão)
   const hpath = [v3(0, 1.84, 0.74), v3(0, 1.88, 0.86), v3(0, 1.85, 1.0), v3(0, 1.79, 1.12), v3(0, 1.75, 1.21), v3(0, 1.735, 1.255)];
-  const skull = tube(hpath, [[0.15, 0.15], [0.17, 0.19], [0.14, 0.165], [0.105, 0.13], [0.08, 0.1], [0.045, 0.052]], {
+  const skull = tube(hpath, [[0.15, 0.15], [0.17, 0.19], [0.14, 0.165], [0.105, 0.13], [0.08, 0.1], [0.045, 0.052]].map(([a, b]) => [a, b * W]), {
     n: 14, up: v3(0, 1, 0), jit: 0.005, k: 50, apex1: 0.012,
     offset: (p, t, i) => { const c = hpath[i]; const cy = c.y - 0.04; if (p.y < cy && i >= 2) p.y = cy + (p.y - cy) * 0.25; },
     shape: (t, i) => 1 + (i === 2 ? 0.1 * (gauss(adiff(t, 0.95), 0, 0.35) + gauss(adiff(t, -0.95), 0, 0.35)) : 0) + (i === 1 ? 0.05 * gauss(adiff(t, 0), 0, 0.5) : 0),
@@ -523,63 +568,80 @@ export function buildBestaBeast(mats = makeMaterials('besta')) {
   const piv = rig.head('jaw'), OPEN = 0.26;
   const openJ = (p) => p.sub(piv).applyAxisAngle(v3(1, 0, 0), OPEN).add(piv);
   const jpath = [v3(0, 1.7, 0.9), v3(0, 1.7, 1.02), v3(0, 1.68, 1.12), v3(0, 1.675, 1.19), v3(0, 1.68, 1.23)];
-  const jawT = tube(jpath, [[0.075, 0.12], [0.06, 0.11], [0.05, 0.085], [0.035, 0.06], [0.015, 0.025]], { n: 12, up: v3(0, 1, 0), jit: 0.004, k: 60, apex1: 0.008 });
+  const jr = [[0.075, 0.12], [0.06, 0.11], [0.05, 0.085], [0.035, 0.06], [0.015, 0.025]].map(([a, b]) => [a, b * W]);
+  const jawT = tube(jpath, jr, { n: 12, up: v3(0, 1, 0), jit: 0.004, k: 60, apex1: 0.008 });
   B.add(sculpt(jawT.soup.geometry(), openJ), 'fur', 'jaw', yGradient([[1.55, P.furShade], [1.7, P.furMid]]), 0.07);
-  B.add(blob(v3(0, 1.69, 1.0), [0.09, 0.05, 0.17], { detail: 1 }), 'skin', [['head', 0.5], ['jaw', 0.5]], P.mouth, 0);
-  B.add(sculpt(blob(v3(0, 1.695, 1.06), [0.062, 0.018, 0.12], { detail: 1 }).geo, openJ), 'skin', 'jaw', 0x9c1a33, 0.04); // língua
+  B.add(blob(v3(0, 1.69, 1.0), [0.09 * W, 0.05, 0.17], { detail: 1 }), 'skin', [['head', 0.5], ['jaw', 0.5]], P.mouth, 0);
+  B.add(sculpt(blob(v3(0, 1.695, 1.06), [0.062 * W, 0.018, 0.12], { detail: 1 }).geo, openJ), 'skin', 'jaw', 0x9c1a33, 0.04); // língua
   { // presas e dentes: superiores na borda achatada do crânio, inferiores na borda da mandíbula aberta
-    const tab = [[0.96, 1.795, 0.15], [1.04, 1.77, 0.142], [1.12, 1.738, 0.118], [1.18, 1.716, 0.098], [1.24, 1.7, 0.06]];
+    const tab = [[0.96, 1.795, 0.15], [1.04, 1.77, 0.142], [1.12, 1.738, 0.118], [1.18, 1.716, 0.098], [1.24, 1.7, 0.06]].map(([z, y, h]) => [z, y, h * W]);
     const at = (z, k) => { for (let i = 0; i < tab.length - 1; i++) if (z <= tab[i + 1][0]) { const f = (z - tab[i][0]) / (tab[i + 1][0] - tab[i][0]); return lerp(tab[i][k], tab[i + 1][k], f); } return tab[tab.length - 1][k]; };
-    const jr = [[0.075, 0.12], [0.06, 0.11], [0.05, 0.085], [0.035, 0.06], [0.015, 0.025]];
     const jAt = (z) => { for (let i = 0; i < jpath.length - 1; i++) if (z <= jpath[i + 1].z) { const f = (z - jpath[i].z) / (jpath[i + 1].z - jpath[i].z); return [lerp(jpath[i].y, jpath[i + 1].y, f), lerp(jr[i][0], jr[i + 1][0], f), lerp(jr[i][1], jr[i + 1][1], f)]; } return [jpath[4].y, jr[4][0], jr[4][1]]; };
     const ld = v3(0, 1, 0.08).applyAxisAngle(v3(1, 0, 0), OPEN);
     for (const [s] of SX) for (let i = 0; i < 7; i++) {
       const z = lerp(0.97, 1.22, i / 6), fang = i === 5;
       const ub = v3(s * (at(z, 2) - 0.024), at(z, 1) + 0.006, z);
-      const L = fang ? 0.09 : 0.026 + 0.01 * rand();
-      B.add(horn(ub, v3(s * 0.06, -1, fang ? 0.12 : 0.05), L, fang ? 0.02 : 0.011, { n: 4, segs: fang ? 3 : 1, bend: v3(0, 0, fang ? -0.012 : 0) }), 'bone', 'head', distGrad(ub, L, [[0, P.ivoryDark], [0.4, P.teeth], [1, 0xffffff]]), 0.03);
+      const L = fang ? 0.1 : 0.026 + 0.01 * rand();
+      B.add(horn(ub, v3(s * 0.06, -1, fang ? 0.12 : 0.05), L, fang ? 0.022 : 0.011, { n: 4, segs: fang ? 3 : 1, bend: v3(0, 0, fang ? -0.012 : 0) }), 'bone', 'head', distGrad(ub, L, [[0, P.ivoryDark], [0.4, P.teeth], [1, 0xffffff]]), 0.03);
       const [yc, vr, hw] = jAt(z - 0.01);
       const lb = openJ(v3(s * hw * 0.7, yc + vr * 0.6, z - 0.01));
-      const lf = i === 4, LL = lf ? 0.07 : 0.022 + 0.008 * rand();
-      B.add(horn(lb, ld.clone().add(v3(s * 0.06, 0, 0)), LL, lf ? 0.017 : 0.01, { n: 4, segs: lf ? 3 : 1, bend: v3(0, 0, -0.008) }), 'bone', 'jaw', distGrad(lb, LL, [[0, P.ivoryDark], [0.4, P.teeth], [1, 0xffffff]]), 0.03);
+      const lf = i === 4, LL = lf ? 0.075 : 0.022 + 0.008 * rand();
+      B.add(horn(lb, ld.clone().add(v3(s * 0.06, 0, 0)), LL, lf ? 0.018 : 0.01, { n: 4, segs: lf ? 3 : 1, bend: v3(0, 0, -0.008) }), 'bone', 'jaw', distGrad(lb, LL, [[0, P.ivoryDark], [0.4, P.teeth], [1, 0xffffff]]), 0.03);
     }
   }
-  B.add(blob(v3(0, 1.775, 1.25), [0.05, 0.028, 0.034], { detail: 1, jit: 0.002 }), 'skin', 'head', 0x2a1c20, 0.03); // focinho
+  B.add(blob(v3(0, 1.775, 1.25), [0.056, 0.03, 0.036], { detail: 1, jit: 0.002 }), 'skin', 'head', 0x2a1c20, 0.03); // focinho
 
-  // máscara vermelha e branca
+  // máscara: placa de diamante branca com borda vermelha na testa, cana do nariz branca contornada de vermelho
   const sk = (u, v, w, w1, col, h = 0.009) => B.add(ribbon(skull.surf, typeof u === 'number' ? uvLine(u, v[0], u, v[1], 14) : u, { w, w1: w1 ?? w, h, lift: -0.002 }), 'paint', 'head', col, 0.035);
-  sk(0, [0.3, 0.93], 0.11, 0.05, P.red, 0.012); // placa do focinho
+  sk(0, [0.5, 0.93], 0.085, 0.05, P.red, 0.011); // base vermelha da cana do nariz
+  sk(0, [0.53, 0.9], 0.05, 0.026, P.white, 0.016);
+  const DT = 0.07, DM = 0.3, DB = 0.56, DU = 0.068; // diamante: topo, meio, base (v) e meia-largura (u)
+  sk(uvLine(0, DT, 0, DM, 8), null, 0.025, 0.17, P.white, 0.018);
+  sk(uvLine(0, DM, 0, DB, 10), null, 0.17, 0.03, P.white, 0.018);
+  sk(uvLine(0, DM - 0.07, 0, DM, 5), null, 0.004, 0.05, P.red, 0.024); // losango vermelho central
+  sk(uvLine(0, DM, 0, DM + 0.08, 5), null, 0.05, 0.004, P.red, 0.024);
   for (const s of [1, -1]) {
     const uS = (a) => (s > 0 ? 1 - a : a); // +X fica em u≈0,75; o topo é u=0
-    sk(uS(0.075), [0.32, 0.9], 0.016, 0.01, P.white, 0.013);
-    sk(uvLine(uS(0), 0.29, uS(0.17), 0.36, 10), null, 0.05, 0.03, P.red, 0.012); // sobrancelha em V
+    sk(uvLine(uS(0), DT - 0.01, uS(DU + 0.004), DM, 10), null, 0.026, 0.03, P.red, 0.024); // borda do diamante
+    sk(uvLine(uS(DU + 0.004), DM, uS(0), DB + 0.01, 12), null, 0.03, 0.022, P.red, 0.024);
+    sk(uvLine(uS(DU - 0.005), DM + 0.03, uS(0.175), 0.37, 8), null, 0.045, 0.026, P.red, 0.014); // sobrancelha em V
     sk(uvLine(uS(0.155), 0.44, uS(0.22), 0.74, 12), null, 0.06, 0.04, P.white, 0.011); // placa da bochecha
     for (const o of [0, 0.05]) sk(uvLine(uS(0.15 + o * 0.4), 0.5 + o, uS(0.2 + o * 0.4), 0.66 + o, 8), null, 0.008, 0.004, P.red, 0.014); // marcas
+    sk(uvLine(uS(0.03), 0.6, uS(0.05), 0.88, 10), null, 0.01, 0.006, P.red, 0.018); // linhas do focinho
     // olhos vermelho-amarelos luminosos
     const e = skull.surf(uS(0.13), 0.39);
     const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), e.n).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 0, 1), -s * 0.4));
-    B.add(blob(e.p.clone().addScaledVector(e.n, -0.004), [0.05, 0.022, 0.014], { detail: 0, q }), 'skin', 'head', 0x1c0a0c, 0.02);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.002), [0.036, 0.015, 0.01], { detail: 1, q }), 'glowR', 'head', 0xffffff, 0);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.008), [0.016, 0.009, 0.006], { detail: 1, q }), 'eye', 'head', 0xffffff, 0);
-    // chifres vermelhos grandes: sobem do alto da cabeça, abrem para trás e curvam para frente
-    const hb = skull.surf(uS(0.075), 0.26);
-    const base = hb.p.clone().addScaledVector(hb.n, -0.015);
-    const h = ridgedHorn(base, v3(s * 0.62, 0.72, -0.3), 0.5, 0.064, { bend: v3(s * 0.06, 0.1, 0.36), segs: 12, n: 8, k: s * 3 });
-    B.add(h.geo, 'paint', 'head', distGrad(base, h.len, [[0, P.hornBase], [0.25, P.horn], [0.85, P.horn], [1, P.hornTip]]), 0.04);
-    // orelhas arredondadas, quase escondidas pela juba
+    B.add(blob(e.p.clone().addScaledVector(e.n, -0.004), [0.054, 0.024, 0.014], { detail: 0, q }), 'skin', 'head', 0x1c0a0c, 0.02);
+    B.add(blob(e.p.clone().addScaledVector(e.n, 0.002), [0.04, 0.016, 0.01], { detail: 1, q }), 'glowR', 'head', 0xffffff, 0);
+    B.add(blob(e.p.clone().addScaledVector(e.n, 0.008), [0.017, 0.009, 0.006], { detail: 1, q }), 'eye', 'head', 0xffffff, 0);
+    // chifres em crescente: saem das têmporas para fora, sobem e voltam as pontas para dentro e para frente
+    const hb = skull.surf(uS(0.13), 0.2);
+    const b0 = hb.p.clone().addScaledVector(hb.n, -0.02);
+    const hp = smoothPath([b0, b0.clone().add(v3(s * 0.15, 0.02, -0.07)), b0.clone().add(v3(s * 0.29, 0.12, -0.13)), b0.clone().add(v3(s * 0.36, 0.3, -0.11)), b0.clone().add(v3(s * 0.34, 0.46, -0.03)), b0.clone().add(v3(s * 0.24, 0.58, 0.07)), b0.clone().add(v3(s * 0.1, 0.61, 0.15))], 18);
+    const hr = hp.map((_, i) => { const t = i / (hp.length - 1); const r = lerp(0.1, 0.008, t ** 0.8) * (i > 0 && i < hp.length - 1 ? (i % 2 ? 0.93 : 1.05) : 1); return [r, r * 0.9]; });
+    const ht = tube(hp, hr, { n: 8, up: v3(0, 0, 1), cap0: true, apex1: 0.012, jit: 0.0015, k: s * 3 });
+    B.add(ht, 'paint', 'head', distGrad(b0, 0.74, [[0, P.hornBase], [0.18, P.horn], [0.78, P.horn], [1, P.hornTip]]), 0.04);
+    // orelhas pontudas, quase escondidas pela juba
     const S = s > 0 ? 'L' : 'R', ep = rig.head('ear' + S);
-    B.add(tuft(ep.clone(), v3(s * 0.5, 1, -0.1), 0.1, 0.05, v3(0, 0, 1), { segs: 2, flat: 0.45, curl: v3(0, 0, -0.01) }), 'fur', 'ear' + S, P.fur, 0.06);
+    B.add(tuft(ep.clone(), v3(s * 0.5, 1, -0.1), 0.11, 0.05, v3(0, 0, 1), { segs: 2, flat: 0.45, curl: v3(0, 0, -0.01) }), 'fur', 'ear' + S, P.fur, 0.06);
+  }
+  // crista de espinhos brancos no alto da cabeça, entre os chifres
+  for (let i = 0; i < 11; i++) {
+    const f = (i - 5) / 5, u = f * 0.1, v = 0.05 + 0.07 * Math.abs(f) + (i % 2) * 0.03;
+    const sp = skull.surf((u + 1) % 1, v);
+    const base = sp.p.clone().addScaledVector(sp.n, -0.012), L = (0.3 - 0.13 * Math.abs(f)) * (0.9 + 0.2 * rand());
+    B.add(tuft(base, v3(f * 0.55, 1, -0.45 - 0.2 * Math.abs(f)), L, 0.05, v3(0, 0.3, 1), { segs: 3, flat: 0.45, droop: 0.05, k: 800 + i }), 'fur', 'head', furTip(base, L), 0.07);
   }
 
   // ---------------- juba branca facetada (anéis de tufos em volta da face e do pescoço) ----------------
   {
     const axis = v3(0, 0.25, 0.2).normalize(), e1 = v3(1, 0, 0), e2 = v3().crossVectors(axis, e1).normalize();
     const rings = [
-      [v3(0, 1.8, 0.83), 0.19, 0.2, 20, { auto: ['head', 'neck3'], soft: 0.05 }, 0.55],
-      [v3(0, 1.7, 0.73), 0.23, 0.27, 24, { auto: ['head', 'neck3', 'neck2'], soft: 0.06 }, 0.75],
-      [v3(0, 1.58, 0.63), 0.27, 0.3, 26, { auto: ['neck3', 'neck2', 'neck1'], soft: 0.06 }, 0.9],
-      [v3(0, 1.45, 0.53), 0.3, 0.27, 26, { auto: ['neck2', 'neck1', 'chest'], soft: 0.07 }, 1.05],
-      [v3(0, 1.3, 0.47), 0.31, 0.2, 22, { auto: ['neck1', 'chest'], soft: 0.08 }, 1.2],
+      [v3(0, 1.8, 0.83), 0.22, 0.22, 22, { auto: ['head', 'neck3'], soft: 0.05 }, 0.55],
+      [v3(0, 1.7, 0.73), 0.27, 0.3, 26, { auto: ['head', 'neck3', 'neck2'], soft: 0.06 }, 0.75],
+      [v3(0, 1.58, 0.63), 0.31, 0.33, 28, { auto: ['neck3', 'neck2', 'neck1'], soft: 0.06 }, 0.9],
+      [v3(0, 1.45, 0.53), 0.34, 0.3, 28, { auto: ['neck2', 'neck1', 'chest'], soft: 0.07 }, 1.05],
+      [v3(0, 1.3, 0.47), 0.35, 0.22, 24, { auto: ['neck1', 'chest'], soft: 0.08 }, 1.2],
     ];
     rings.forEach(([c, R, L, n, skin, back], ri) => {
       for (const layer of [0, 1]) for (let j = 0; j < n; j++) {
@@ -588,96 +650,154 @@ export function buildBestaBeast(mats = makeMaterials('besta')) {
         const below = Math.max(0, -rd.y); // embaixo: tufos mais longos (barba e peito)
         const base = c.clone().addScaledVector(rd, R * (layer ? 0.88 : 1)).addScaledVector(axis, layer ? -0.03 : 0);
         const LL = L * (layer ? 0.75 : 1) * (0.85 + 0.3 * rand()) * (1 + 0.35 * below * (ri < 3 ? 1 : 0.4));
-        const dir = rd.clone().addScaledVector(axis, -back).add(v3(0, -0.25 - 0.3 * below, 0));
-        B.add(tuft(base, dir, LL, 0.05 + 0.01 * ri, rd, { segs: 3, k: ri * 100 + j + layer * 50, droop: 0.22 }), 'fur', skin, furTip(base, LL), 0.08);
+        const dir = rd.clone().addScaledVector(axis, -back).add(v3(0, -0.2 - 0.3 * below, 0));
+        const red = !layer && ri >= 1 && rd.y > 0.25 && rand() < 0.42; // mechas vermelhas no dorso da juba
+        B.add(tuft(base, dir, LL * (red ? 1.15 : 1), 0.055 + 0.01 * ri, rd, { segs: 3, k: ri * 100 + j + layer * 50, droop: 0.12 }), 'fur', skin, (red ? redTip : furTip)(base, LL * (red ? 1.15 : 1)), 0.08);
       }
     });
-    // coleira vermelha na base do pescoço com gema na garganta
-    const collar = (v) => B.add(ribbon(neck.surf, uvLine(0, v, 1, v, 40), { w: 0.07, h: 0.016, lift: -0.003 }), 'paint', neckSkin, P.red, 0.04);
-    collar(0.12);
-    for (const v of [0.07, 0.17]) B.add(ribbon(neck.surf, uvLine(0, v, 1, v, 40), { w: 0.014, h: 0.02, lift: -0.003 }), 'paint', neckSkin, P.white, 0.03);
-    const g = neck.surf(0, 0.12); gem(B, g.p.clone().addScaledVector(g.n, 0.012), g.n, 0.04, neckSkin);
   }
 
-  // ---------------- patas: braçadeiras vermelhas, capas vermelhas e garras de marfim ----------------
+  // ---------------- armaduras: peitoral em V, ombreiras, placas dos quadris e da garupa ----------------
+  aplate([[-0.25, 0.1], [0.25, 0.1], [0.21, -0.03], [0, -0.22], [-0.21, -0.03]], v3(0, 0.93, 0.79), v3(0, -0.1, 1), v3(0, 1, 0), [['chest', 0.8], ['neck1', 0.2]], { bend: 0.36, diamond: 0.035 });
+  for (const [s, S] of SX) {
+    const n = v3(s, 0.22, 0.12).normalize();
+    const pn = aplate([[-0.16, 0.15], [0.16, 0.15], [0.17, -0.03], [0, -0.21], [-0.17, -0.03]], v3(s * 0.505, 1.12, 0.43), n, v3(0, 1, 0), [['chest', 0.35], ['fUpper_' + S, 0.65]], { bend: 0.32 });
+    { // divisa em V e losango vermelhos na ombreira
+      const w = [['chest', 0.35], ['fUpper_' + S, 0.65]];
+      B.add(ribbon(pn.surf, uvLine(0.2, 0.72, 0.5, 0.36, 8), { w: 0.026, w1: 0.03, h: 0.009 }), 'paint', w, P.red, 0.03);
+      B.add(ribbon(pn.surf, uvLine(0.5, 0.36, 0.8, 0.72, 8), { w: 0.03, w1: 0.026, h: 0.009 }), 'paint', w, P.red, 0.03);
+      const c = pn.surf(0.5, 0.7);
+      B.add(panel([[0, 0.045], [0.03, 0], [0, -0.045], [-0.03, 0]], { thick: 0.012, pos: c.p.clone().addScaledVector(c.n, 0.005), q: basisQ(c.n, v3(0, 1, 0)), bevel: 0.004 }), 'paint', w, P.red, 0.03);
+    }
+    for (let k = 0; k < 3; k++) { // espinhos na borda de cima
+      const sp = pn.surf(0.22 + k * 0.28, 0.93);
+      blade(sp.p.clone().addScaledVector(sp.n, -0.01), v3(s * 0.35, 1, -0.35 + k * 0.1), 0.12 - Math.abs(k - 1) * 0.025, 0.04, [['chest', 0.35], ['fUpper_' + S, 0.65]], sp.n);
+    }
+    const hn = v3(s, 0.25, -0.1).normalize();
+    const hpn = aplate([[-0.17, 0.14], [0.17, 0.14], [0.15, -0.06], [0, -0.2], [-0.15, -0.06]], v3(s * 0.49, 1.08, -0.58), hn, v3(0, 1, 0), [['hips', 0.4], ['hThigh_' + S, 0.6]], { bend: 0.34, diamond: 0.03 });
+    for (let k = 0; k < 2; k++) {
+      const sp = hpn.surf(0.3 + k * 0.4, 0.94);
+      blade(sp.p.clone().addScaledVector(sp.n, -0.01), v3(s * 0.4, 1, -0.6), 0.11, 0.038, [['hips', 0.4], ['hThigh_' + S, 0.6]], sp.n);
+    }
+  }
+  { // placa de diamante da garupa
+    const sp = body.surf(0, bv(-0.64));
+    aplate([[0, 0.2], [0.19, 0.02], [0, -0.17], [-0.19, 0.02]], sp.p.clone().addScaledVector(sp.n, 0.004), sp.n, v3(0, 0, 1), 'hips', { bend: 0.4, diamond: 0.04 });
+  }
+
+  // ---------------- patas grossas: cotoveleiras brancas com espinhos, braçadeiras vermelhas, garras de marfim ----------------
   for (const [s, S] of SX) {
     for (const fr of [true, false]) {
       const N = fr ? ['fUpper_', 'fLower_', 'fWrist_', 'fPaw_'] : ['hThigh_', 'hShin_', 'hHock_', 'hPaw_'];
       const Pj = N.map((n) => rig.head(n + S));
-      const top = fr ? v3(s * 0.22, 1.28, 0.42) : v3(s * 0.21, 1.25, -0.62);
+      const top = fr ? v3(s * 0.28, 1.28, 0.42) : v3(s * 0.27, 1.25, -0.62);
       const path = [top, Pj[0], Pj[0].clone().lerp(Pj[1], 0.5), Pj[1], Pj[1].clone().lerp(Pj[2], 0.5), Pj[2], Pj[2].clone().lerp(Pj[3], 0.5), Pj[3].clone().add(v3(0, 0.02, 0))];
-      const R = (fr ? [[0.15, 0.13], [0.155, 0.13], [0.125, 0.105], [0.1, 0.09], [0.085, 0.077], [0.078, 0.07], [0.072, 0.066], [0.078, 0.072]]
-        : [[0.18, 0.15], [0.19, 0.155], [0.15, 0.125], [0.1, 0.09], [0.087, 0.077], [0.072, 0.066], [0.07, 0.064], [0.078, 0.072]]).map(([a, b]) => [a * 1.3, b * 1.3]);
-      const leg = tube(path, R, { n: 10, jit: 0.008, k: 70 + s + (fr ? 0 : 5), up: v3(0, 0, 1) });
+      const R = fr ? [[0.24, 0.2], [0.25, 0.2], [0.2, 0.165], [0.155, 0.14], [0.135, 0.12], [0.12, 0.11], [0.11, 0.1], [0.115, 0.105]]
+        : [[0.28, 0.23], [0.29, 0.235], [0.22, 0.185], [0.15, 0.135], [0.13, 0.115], [0.112, 0.102], [0.106, 0.097], [0.115, 0.105]];
+      const leg = tube(path, R, { n: 10, jit: 0.009, k: 70 + s + (fr ? 0 : 5), up: v3(0, 0, 1) });
       const skin = { auto: [fr ? 'chest' : 'hips', ...N.map((n) => n + S)], soft: 0.05 };
       B.add(leg, 'fur', skin, legCol, 0.08);
-      // braçadeira vermelha com frisos brancos (antebraço / canela)
-      const band = (i0, f0, f1, wBone) => {
+      const band = (i0, f0, f1, wBone, col, trim, nSp, spL) => {
         const a = path[i0].clone().lerp(path[i0 + 1], f0), b = path[i0].clone().lerp(path[i0 + 1], f1);
-        const r0 = lerp(R[i0][0], R[i0 + 1][0], f0) * 1.1, r1 = lerp(R[i0][0], R[i0 + 1][0], f1) * 1.1;
+        const r0 = lerp(R[i0][0], R[i0 + 1][0], f0) * 1.12, r1 = lerp(R[i0][0], R[i0 + 1][0], f1) * 1.12;
         const t = tube([a, b], [r0, r1], { n: 12, up: v3(0, 0, 1), jit: 0.002, k: 7 + i0 });
-        B.add(t, 'paint', wBone, P.red, 0.04);
-        for (const v of [0.1, 0.9]) B.add(ribbon(t.surf, uvLine(0, v, 1, v, 28), { w: 0.014, h: 0.006 }), 'paint', wBone, P.white, 0.03);
+        B.add(t, 'paint', wBone, col, 0.04);
+        for (const v of [0.1, 0.9]) B.add(ribbon(t.surf, uvLine(0, v, 1, v, 28), { w: 0.026, h: 0.008 }), 'paint', wBone, trim, 0.03);
+        for (let k = 0; k < nSp; k++) { // espinhos para fora e para trás
+          const th = 0.25 + k * 0.55, d = v3(s * Math.cos(th), 0, (fr ? -1 : 1) * 0.2 - Math.sin(th) * (fr ? 1 : 0.6)).normalize();
+          const c = a.clone().lerp(b, 0.5).addScaledVector(d, lerp(r0, r1, 0.5) * 0.9);
+          blade(c, d.clone().add(v3(0, 0.3, fr ? -0.35 : -0.2)), spL * (k === 1 ? 1 : 0.8), 0.036, wBone, v3(0, 1, 0), 0.45);
+        }
       };
-      band(3, 0.1, 0.75, N[1] + S);
-      band(5, 0.05, 0.6, N[2] + S);
-      // tufos no cotovelo / na coxa traseira
+      band(3, 0.05, 0.7, N[1] + S, P.white, P.red, 3, 0.13); // cotoveleira / caneleira
+      band(5, 0.05, 0.6, N[2] + S, P.red, P.white, 2, 0.08); // braçadeira do punho / jarrete
+      // tufos no cotovelo / atrás da coxa
       const ej = Pj[1];
-      for (let i = 0; i < 5; i++) {
-        const base = ej.clone().add(v3(s * (0.02 + 0.03 * (i % 2)), 0.06 - i * 0.04, fr ? -0.09 : 0.08));
-        const L = 0.1 - i * 0.01;
-        B.add(tuft(base, v3(s * 0.2, -0.6, fr ? -1 : 1), L, 0.035, v3(s, 0, 0), { k: i + (fr ? 700 : 720) + s * 5 }), 'fur', N[1] + S, furTip(base, L), 0.08);
+      for (let i = 0; i < 7; i++) {
+        const base = ej.clone().add(v3(s * (0.03 + 0.04 * (i % 2)), 0.1 - i * 0.045, fr ? -0.13 : 0.1));
+        const L = 0.15 - i * 0.012;
+        B.add(tuft(base, v3(s * 0.25, -0.55, fr ? -1 : 1), L, 0.045, v3(s, 0, 0), { k: i + (fr ? 700 : 720) + s * 5 }), 'fur', N[1] + S, furTip(base, L), 0.08);
       }
-      // pata branca com capa vermelha e quatro garras de marfim
+      if (!fr) for (let i = 0; i < 6; i++) { // franja atrás da coxa traseira
+        const base = Pj[0].clone().add(v3(s * (0.06 + 0.05 * (i % 2)), -0.05 - i * 0.06, -0.2));
+        const L = 0.14 - i * 0.01;
+        B.add(tuft(base, v3(s * 0.2, -0.45, -1), L, 0.05, v3(s, 0, 0), { k: i + 760 + s * 5 }), 'fur', { auto: ['hips', N[0] + S], soft: 0.06 }, furTip(base, L), 0.08);
+      }
+      // boleto peludo sobre a pata
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * TAU, rd = v3(Math.cos(a), 0, Math.sin(a));
+        const base = Pj[3].clone().add(v3(0, 0.09, 0)).addScaledVector(rd, 0.09), L = 0.07 + 0.02 * rand();
+        B.add(tuft(base, rd.clone().add(v3(0, -1.1, 0)), L, 0.04, rd, { k: i + 780 + s * 9 + (fr ? 0 : 40) }), 'fur', N[3] + S, furTip(base, L), 0.08);
+      }
+      // pata branca grande com capa vermelha e quatro garras de marfim
       const pw = rig.get(N[3] + S);
-      const pc = pw.head.clone().add(v3(0, -0.035, fr ? 0.06 : 0.07));
-      B.add(blob(pc, [0.12, 0.072, 0.145], { detail: 2, jit: 0.006, k: s * 3 + (fr ? 1 : 2), deform: (p) => { if (p.y < -0.055) p.y = -0.055 + (p.y + 0.055) * 0.2; } }), 'fur', N[3] + S, P.furMid, 0.08);
-      const cap = shell({ c: pc.clone().add(v3(0, 0.0, -0.01)), r: [0.132, 0.085, 0.15], ph: [0.15, Math.PI / 2], nu: 14, nv: 3, thick: 0.018, closedU: true, jit: 0.003, k: 9 + s });
+      const pc = pw.head.clone().add(v3(0, -0.03, fr ? 0.07 : 0.08));
+      B.add(blob(pc, [0.15, 0.085, 0.175], { detail: 2, jit: 0.007, k: s * 3 + (fr ? 1 : 2), deform: (p) => { if (p.y < -0.06) p.y = -0.06 + (p.y + 0.06) * 0.2; } }), 'fur', N[3] + S, P.furMid, 0.08);
+      const cap = shell({ c: pc.clone().add(v3(0, 0.005, -0.01)), r: [0.162, 0.1, 0.182], ph: [0.15, Math.PI / 2], nu: 14, nv: 3, thick: 0.02, closedU: true, jit: 0.003, k: 9 + s });
       B.add(cap, 'paint', N[3] + S, P.red, 0.04);
-      B.add(ribbon(cap.surf, uvLine(0, 0.06, 1, 0.06, 28), { w: 0.014, h: 0.006 }), 'paint', N[3] + S, P.white, 0.03);
+      B.add(ribbon(cap.surf, uvLine(0, 0.06, 1, 0.06, 28), { w: 0.02, h: 0.007 }), 'paint', N[3] + S, P.white, 0.03);
       [-1.5, -0.5, 0.5, 1.5].forEach((o, i) => {
-        const b0 = pc.clone().add(v3(o * 0.056, -0.01, 0.09 - Math.abs(o) * 0.022)), b1 = b0.clone().add(v3(o * 0.025, -0.022, 0.095 - Math.abs(o) * 0.015));
-        B.add(tube([b0, b1], [0.042, 0.035], { n: 7, apex1: 0.012, jit: 0.002, k: i }), 'fur', N[3] + S, P.furMid, 0.08);
-        const cb = b1.clone().add(v3(0, 0.005, -0.012)), L = 0.1 - Math.abs(o) * 0.012;
-        B.add(horn(cb, v3(o * 0.15, -0.55, 1), L, 0.024, { n: 4, segs: 3, bend: v3(0, -0.035, 0) }), 'bone', N[3] + S, distGrad(cb, L, [[0, P.ivoryDark], [0.4, P.ivory], [1, 0xffffff]]), 0.03);
+        const b0 = pc.clone().add(v3(o * 0.07, -0.01, 0.11 - Math.abs(o) * 0.026)), b1 = b0.clone().add(v3(o * 0.03, -0.024, 0.11 - Math.abs(o) * 0.018));
+        B.add(tube([b0, b1], [0.052, 0.044], { n: 7, apex1: 0.014, jit: 0.002, k: i }), 'fur', N[3] + S, P.furMid, 0.08);
+        const cb = b1.clone().add(v3(0, 0.006, -0.014)), L = 0.135 - Math.abs(o) * 0.016;
+        B.add(horn(cb, v3(o * 0.15, -0.5, 1), L, 0.032, { n: 5, segs: 3, bend: v3(0, -0.045, 0) }), 'bone', N[3] + S, distGrad(cb, L, [[0, P.ivoryDark], [0.4, P.ivory], [1, 0xffffff]]), 0.03);
       });
     }
   }
 
-  // ---------------- cauda longa com espinhos vermelhos ----------------
-  const tpath = ['tail1', 'tail2', 'tail3'].map((n) => rig.head(n)).concat([rig.tail('tail3')]);
-  tpath.unshift(v3(0, 1.17, -0.8));
-  const tSkin = { auto: ['hips', 'tail1', 'tail2', 'tail3'], soft: 0.05 };
-  B.add(tube(tpath, [0.09, 0.08, 0.065, 0.05, 0.035], { n: 8, jit: 0.006, k: 90, apex1: 0.02 }), 'fur', tSkin, bodyCol, 0.07);
-  for (let i = 1; i < tpath.length - 1; i++) {
-    const a = tpath[i], b = tpath[i + 1], d = b.clone().sub(a).normalize();
-    const dors = v3(0, 1, 0).addScaledVector(d, -d.y).normalize();
-    const base = a.clone().lerp(b, 0.5).addScaledVector(dors, 0.05 - i * 0.008), L = 0.11 - i * 0.015;
-    B.add(horn(base, dors.clone().addScaledVector(d, 0.9), L, 0.028, { n: 4, segs: 2, flat: 0.5, up: d, bend: d.clone().multiplyScalar(0.02) }), 'paint', tSkin, distGrad(base, L, [[0, P.redDark], [0.45, P.red], [1, P.redBright]]), 0.04);
+  // ---------------- cauda cheia que sobe e se enrola, com franja vermelha por fora ----------------
+  const tSkin = { auto: ['hips', 'tail1', 'tail2', 'tail3'], soft: 0.06 };
+  const tp = smoothPath([v3(0, 1.16, -0.8), v3(0, 1.14, -0.98), v3(0, 1.18, -1.2), v3(0, 1.3, -1.42), v3(0, 1.52, -1.56), v3(0, 1.78, -1.58), v3(0, 1.98, -1.48), v3(0, 2.1, -1.3), v3(0, 2.1, -1.1), v3(0, 2.0, -0.98)], 26);
+  const tR = tp.map((_, i) => { const t = i / (tp.length - 1); const r = lerp(0.1, 0.055, t); return [r, r]; });
+  const tailT = tube(tp, tR, { n: 9, jit: 0.006, k: 90, up: v3(1, 0, 0), apex1: 0.03 });
+  B.add(tailT, 'fur', tSkin, bodyCol, 0.07);
+  const TF = frames(tp, v3(1, 0, 0));
+  const curlC = v3(0, 1.7, -1.25);
+  for (let i = 2; i < tp.length; i++) {
+    const t = i / (tp.length - 1), T = TF.T[i], p = tp[i];
+    const out = p.clone().sub(curlC); out.addScaledVector(T, -out.dot(T)).normalize();
+    for (let k = 0; k < 7; k++) { // pelo branco em volta, apontando para a ponta
+      const a = k / 7 * TAU + i * 0.45;
+      const rd = TF.X[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(TF.Y[i], Math.sin(a));
+      const base = p.clone().addScaledVector(rd, tR[i][0] * 0.7), L = (0.13 + 0.09 * Math.sin(Math.PI * t)) * (0.85 + 0.3 * rand());
+      B.add(tuft(base, T.clone().addScaledVector(rd, 0.75), L, 0.05, rd, { segs: 3, k: 900 + i * 7 + k, droop: 0.06 }), 'fur', tSkin, furTip(base, L), 0.07);
+    }
+    if (t > 0.22) for (const sx of [-1, 1]) { // lâminas vermelhas no lado de fora da curva
+      const base = p.clone().addScaledVector(out, tR[i][0] * 0.8).add(v3(sx * 0.03, 0, 0)), L = (0.12 + 0.16 * smooth(0.2, 0.8, t)) * (0.85 + 0.3 * rand());
+      blade(base, out.clone().multiplyScalar(0.9).addScaledVector(T, 0.75).add(v3(sx * 0.15, 0, 0)), L, 0.048, tSkin);
+    }
   }
 
-  // ---------------- crista e cauda de energia branca e vermelha ----------------
+  // ---------------- espinha vermelha e crista de energia branca e vermelha ----------------
+  for (let i = 0; i < 11; i++) { // lâminas vermelhas ao longo da coluna
+    const t = i / 10, z = lerp(0.2, -0.44, t), c = body.surf(0, bv(z));
+    const L = lerp(0.26, 0.14, t) * (i % 2 ? 0.8 : 1);
+    blade(c.p.clone().addScaledVector(c.n, -0.02), c.n.clone().add(v3(0, 0.1, -0.85)), L, 0.06, { auto: ['chest', 'spine2', 'spine1', 'hips'], soft: 0.07 });
+  }
   let seed = 7000;
   const crest = [];
   for (let i = 0; i <= 9; i++) { // nuca, por cima da juba
     const t = i / 9, c = neck.surf(0.5, 1 - t * 0.9);
-    crest.push({ p: c.p.clone().addScaledVector(c.n, 0.12 * (1 - t) + 0.06), n: c.n, L: lerp(0.3, 0.46, t), w: lerp(0.07, 0.1, t), skin: { auto: ['head', 'neck3', 'neck2', 'neck1', 'mane1', 'mane2'], soft: 0.06 } });
+    crest.push({ p: c.p.clone().addScaledVector(c.n, 0.14 * (1 - t) + 0.08), n: c.n, L: lerp(0.28, 0.42, t), w: lerp(0.07, 0.1, t), m: 3, skin: { auto: ['head', 'neck3', 'neck2', 'neck1', 'mane1', 'mane2'], soft: 0.06 } });
   }
-  for (let i = 0; i <= 9; i++) { // dorso
-    const t = i / 9, z = lerp(0.3, -0.75, t), c = body.surf(0.0, bv(z));
-    crest.push({ p: c.p, n: c.n, L: lerp(0.4, 0.16, t ** 0.9), w: lerp(0.09, 0.055, t), skin: { auto: ['chest', 'spine2', 'spine1', 'hips', 'mane3', 'mane4'], soft: 0.07 } });
+  for (let i = 0; i <= 6; i++) { // início do dorso, entre as lâminas
+    const t = i / 6, z = lerp(0.3, -0.4, t), c = body.surf(0.0, bv(z));
+    crest.push({ p: c.p, n: c.n, L: lerp(0.34, 0.16, t), w: lerp(0.08, 0.05, t), m: 2, skin: { auto: ['chest', 'spine2', 'spine1', 'hips', 'mane3', 'mane4'], soft: 0.07 } });
   }
   crest.forEach((c) => {
-    for (let k = 0; k < 3; k++) {
-      const off = (k - 1) * 0.045;
+    for (let k = 0; k < c.m; k++) {
+      const off = c.m === 3 ? (k - 1) * 0.05 : (k - 0.5) * 0.09;
       const base = c.p.clone().addScaledVector(c.n, -0.03).add(v3(off, 0, (rand() - 0.5) * 0.04));
       const dir = c.n.clone().add(v3(off * 4, 0.5, -0.65));
-      B.add(flameTongue(base, dir, c.L * (k === 1 ? 1 : 0.7) * (0.85 + 0.3 * rand()), c.w * (k === 1 ? 1 : 0.8), seed++, { wind: v3(off * 3, 0.15, -1).normalize(), amp: 0.055, sub: 2 }), 'flame', c.skin, energyColor, 0);
+      B.add(flameTongue(base, dir, c.L * (c.m === 3 && k === 1 ? 1 : 0.72) * (0.85 + 0.3 * rand()), c.w * (k === 1 ? 1 : 0.8), seed++, { wind: v3(off * 3, 0.15, -1).normalize(), amp: 0.055, sub: 2 }), 'flame', c.skin, energyColor, 0);
     }
   });
-  for (let k = 0; k < 6; k++) { // tufo de energia na ponta da cauda
-    const at = tpath[3].clone().lerp(tpath[4], k / 6);
-    B.add(flameTongue(at, v3(Math.sin(k * 2.1) * 0.6, 0.5, -0.9), 0.26 - k * 0.025, 0.055, seed++, { wind: v3(0, 0.15, -1).normalize(), amp: 0.05 }), 'flame', { auto: ['tail2', 'tail3'], soft: 0.05 }, energyColor, 0);
+  { // chama de energia na ponta da cauda
+    const e = tp[tp.length - 1], T = TF.T[tp.length - 1];
+    for (let k = 0; k < 6; k++) {
+      const at = e.clone().addScaledVector(T, -0.04 * k);
+      B.add(flameTongue(at, T.clone().add(v3(Math.sin(k * 2.1) * 0.4, 0.6, 0)), 0.28 - k * 0.025, 0.06, seed++, { wind: v3(0, 1, 0.3).normalize(), amp: 0.05 }), 'flame', { auto: ['tail2', 'tail3'], soft: 0.05 }, energyColor, 0);
+    }
   }
 
   const built = B.build(mats, 'besta_fera');
