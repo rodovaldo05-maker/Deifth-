@@ -73,7 +73,7 @@ export function quadAnims(rest, char, MV) {
     life(P, c, 0.2);
     keyed(P, t, [
       [0, mix(PL, body(-0.1, 0.04, 0.1, -0.08, 0, 0.05), N(0.3, 0.2, 0.1, 0.15), ik('hL', 0.18, 0, 0.3), ik('hR', 0.14, 0, 0.3), tail(-0.2))],
-      [6 * k, mix(body(0.02, -0.02, -0.12, -0.04, 0.06, -0.05, -0.06), N(0.2, 0.1, 0.05, 0.1), ik('hL', -0.32, 0.03, -0.6), ik('hR', -0.28, 0.06, -0.5), ik('fL', 0.3, 0.3, 1.1), ik('fR', 0.2, 0.36, 1.2), tail(0.1))],
+      [6 * k, mix(body(0.02, -0.02, -0.12, -0.04, 0.06, -0.05, -0.06), N(0.2, 0.1, 0.05, 0.1), ik('hL', -0.32, 0.03, 0.6), ik('hR', -0.28, 0.06, 0.5), ik('fL', 0.3, 0.3, 1.1), ik('fR', 0.2, 0.36, 1.2), tail(0.1))],
       [12 * k, mix(body(0.04, 0, -0.04, -0.02, 0.06, 0.06), N(0.15, 0.1, 0.05, 0.1), ik('fL', 0.5, 0.02, -0.2), ik('fR', 0.32, 0.12, 0.5), ik('hL', -0.25, 0.3, -1.0), ik('hR', -0.2, 0.36, -1.0))],
       [18 * k, mix(body(0.05, 0, 0.05, 0.03, 0, 0), N(0.1, 0.05, 0, 0.1), ik('fL', 0.05, 0.3, 1.0), ik('fR', 0.0, 0.34, 1.1), ik('hL', 0.1, 0.3, -0.7), ik('hR', 0.05, 0.28, -0.7))],
       [NS - 1, mix(body(-0.02, 0, 0.08, -0.03, 0, 0.05), N(0.2, 0.1, 0.05, 0.1), ik('fL', -0.15, 0.05, 0.3), ik('fR', 0.1, 0.25, 0.9), ik('hL', 0.25, 0.02, 0.2), ik('hR', 0.2, 0.15, -0.3))],
@@ -107,7 +107,7 @@ export function quadAnims(rest, char, MV) {
     keyed(P, t, [
       [0, PL],
       [besta ? 8 : 6, mix(PL, body(-0.12, -0.02, 0.08, -0.12, 0.02, 0.1), N(0.3, 0.2, 0.1, 0.1), ik('hL', 0.12, 0, 0.35), ik('hR', 0.12, 0, 0.35), tail(-0.3))],
-      [TO, mix(body(0.04, 0, -0.32, 0.12, 0, -0.1), N(-0.2, -0.15, -0.05, 0), ik('fL', 0.2, 0.35, 1.2), ik('fR', 0.15, 0.3, 1.1), ik('hL', -0.3, 0.04, -0.7), ik('hR', -0.28, 0.06, -0.6))],
+      [TO, mix(body(0.04, 0, -0.32, 0.12, 0, -0.1), N(-0.2, -0.15, -0.05, 0), ik('fL', 0.2, 0.35, 1.2), ik('fR', 0.15, 0.3, 1.1), ik('hL', -0.3, 0.04, 0.7), ik('hR', -0.28, 0.06, 0.6))],
       [besta ? 21 : 20, TUCK],
       [NJ - 1, mix(TUCK, body(0, 0, 0.1, 0, 0, 0), ik('fL', 0.3, -0.15, -1.1), ik('fR', 0.25, -0.1, -1.0))],
     ], ease3);
@@ -219,7 +219,7 @@ export function quadAnims(rest, char, MV) {
     const LOAD = mix(PL, body(-0.1, 0, 0.06, -0.1, 0, 0.05), N(0.3, 0.2, 0.1, 0.1), ik('hL', 0.1, 0, 0.3), ik('hR', 0.1, 0, 0.3));
     const FLY = kd === 'b' ? mix(body(0.02, 0.02, 0.12, 0.04, 0.02, 0.06), N(0.1, 0.05, 0, 0.05), ik('fL', -0.15, 0.25, 0.8), ik('fR', -0.1, 0.3, 0.9), ik('hL', -0.1, 0.05, 0.2), ik('hR', -0.15, 0.04, 0.2))
       : kd === 'd' ? mix(body(-0.08, 0.02, 0.15, -0.12, 0.05, 0.1), N(0.4, 0.3, 0.1, 0.1), ik('fL', 0.35, 0.05, -0.4), ik('fR', 0.3, 0.08, -0.3), ik('hL', -0.15, 0.25, -0.8), ik('hR', -0.2, 0.22, -0.8))
-        : mix(body(0.04, 0, kd === 'u' ? -0.3 : -0.12, 0.06, 0, -0.05), N(kd === 'u' ? -0.1 : 0.2, 0.1, 0, 0.05), ik('fL', 0.2, 0.35, 1.3), ik('fR', 0.1, 0.4, 1.4), ik('hL', -0.32, 0.06, -0.7), ik('hR', -0.28, 0.1, -0.7), tail(0.2));
+        : mix(body(0.04, 0, kd === 'u' ? -0.3 : -0.12, 0.06, 0, -0.05), N(kd === 'u' ? -0.1 : 0.2, 0.1, 0, 0.05), ik('fL', 0.2, 0.35, 1.3), ik('fR', 0.1, 0.4, 1.4), ik('hL', -0.32, 0.06, 0.7), ik('hR', -0.28, 0.1, 0.7), tail(0.2));
     def('dash_' + kd, T, (t, P, c) => { life(P, c, 0.2); keyed(P, t, [[0, PL], [s0, LOAD], [s0 + a0 * 0.4, FLY], [s0 + a0, mix(FLY, ik('fL', 0.2, 0, -0.2), ik('fR', 0.15, 0.05, -0.1))], [T - 1, PL]], ease3); });
   }
 
@@ -278,14 +278,29 @@ export function quadAnims(rest, char, MV) {
     });
   };
   /** coice: apoia as dianteiras, ergue a garupa e estende as traseiras para trás */
-  const buck = (key, { contact } = {}) => {
+  /**
+   * Coice: dianteiras plantadas sustentam o peso, a garupa sobe e as duas traseiras estendem para trás e para
+   * cima (casco apontando para trás: inclinação positiva), dentro do alcance da perna (~1,2 m quadril→casco).
+   * turn: a garupa gira com passos de apoio para alinhar as traseiras ao alvo e volta ao fim (retorno da garupa).
+   */
+  const KICK_POSE = (k = 1) => mix(PL, body(0.27 * k, -0.02, 0.48 * k, -0.24 * k, 0.1 * k, 0.08 * k), N(0.6 * k, 0.42 * k, 0.15 * k, 0.2 * k), ik('fL', 0.16 * k, 0, -0.25 * k), ik('fR', 0.16 * k, 0, -0.25 * k),
+    ik('hL', -0.9 * k, 0.64 * k, 1.25 * k), ik('hR', -0.84 * k, 0.57 * k, 1.18 * k), tail(0.8 * k), jaw(0.45 * k), ears(-0.5 * k));
+  const BUCK_LOAD = mix(PL, body(-0.1, 0.03, 0.05, -0.16, 0.05, 0.06), N(0.45, 0.3, 0.1, 0.1), ik('fL', 0.16, 0, -0.2), ik('fR', 0.16, 0, -0.2), ik('hL', 0.16, 0.16, 0.45), ik('hR', 0.12, 0.12, 0.45), tail(-0.25), ears(-0.3));
+  const BUCK_BACK = mix(PL, body(0.04, 0, 0.12, -0.08, 0.04, 0.02), N(0.3, 0.2, 0.05, 0.1), ik('hL', -0.25, 0.3, 0.9), ik('hR', -0.2, 0.26, 0.85), tail(0.3));
+  const buck = (key, { contact, turn = false } = {}) => {
     const { p, a, T } = act(key);
     const ct = contact ?? p;
+    const t0 = turn ? Math.min(12, ct - 5) : 0, tb = turn ? Math.min(a + 6, T - 12) : T; // fim do giro de ida / início da volta
     def(key, T, (t, P, c) => {
       life(P, c, 0.3);
-      const LOAD = mix(PL, body(-0.12, 0.02, 0.06, -0.14, 0.05, 0.05), N(0.45, 0.3, 0.1, 0.1, 0.4), ik('fL', 0.18, 0, -0.2), ik('fR', 0.18, 0, -0.2), ik('hL', 0.12, 0.08, 0.5), ik('hR', 0.1, 0.06, 0.5), ears(-0.3));
-      const KICK = mix(PL, body(0.18, -0.04, 0.42, -0.22, 0.08, 0.06), N(0.6, 0.45, 0.15, 0.2, 0.5), ik('fL', 0.22, 0, -0.3), ik('fR', 0.22, 0, -0.3), ik('hL', -0.75, 0.55, -1.0), ik('hR', -0.72, 0.5, -1.0), tail(0.6), jaw(0.4), ears(-0.5));
-      keyed(P, t, [[0, PL], [ct - 4, LOAD], [ct + 2, KICK], [a, mix(KICK, ik('hL', -0.5, 0.35, -0.6), ik('hR', -0.48, 0.32, -0.6))], [a + (T - a) * 0.5, mix(PL, body(-0.04, 0, 0.05, -0.04), ik('hL', -0.05, 0.12, -0.2))], [T - 1, PL]], ease3);
+      if (turn && (t < t0 || t > tb)) { // passos curtos de apoio enquanto a garupa gira
+        const u = t < t0 ? t / t0 : (t - tb) / (T - 1 - tb), amp = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+        cycle(P, t, 12, { ...WALK, A: { f: 0.2 * amp, h: 0.2 * amp }, liftK: 0.8 * amp });
+        P.rot('neck1', 0.1, turn ? 0.25 * amp : 0, 0); P.rot('head', 0.05, 0.3 * amp, 0);
+      } else {
+        keyed(P, t, [[t0, PL], [ct - 4, BUCK_LOAD], [ct + 2, KICK_POSE()], [a, mix(KICK_POSE(0.85))], [a + 4, BUCK_BACK], [tb, PL]], ease3);
+      }
+      if (turn) P.rot('root', 0, -Math.PI * (easeIO(smooth(0, t0, t)) - easeIO(smooth(tb, T - 2, t))), 0);
     });
   };
   /** investida de peito/ombro: comprime e projeta o peito, para no contato */
@@ -294,7 +309,7 @@ export function quadAnims(rest, char, MV) {
     def(key, T, (t, P, c) => {
       life(P, c, 0.3);
       const LOAD = mix(PL, body(-0.1, -0.06, 0.06, -0.12, -0.1, 0.05), N(0.3, 0.2, 0.1, 0.15), ik('fL', -0.05, 0, 0.1), ik('fR', -0.1, 0, 0.1), ik('hL', 0.15, 0, 0.3), ik('hR', 0.1, 0, 0.3), ears(-0.3));
-      const HIT = mix(PL, body(-0.04, 0.08, -0.04, -0.08, 0.16, -0.06), N(horns ? 0.7 : 0.1, horns ? 0.5 : 0.05, horns ? 0.2 : 0, horns ? 0.45 : 0.05), ik('fL', 0.35, 0, -0.4), ik('fR', 0.15, 0.1, 0.4), ik('hL', -0.28, 0, -0.4), ik('hR', -0.22, 0.04, -0.4), tail(0.3), jaw(0.3), ears(-0.5));
+      const HIT = mix(PL, body(-0.04, 0.08, -0.04, -0.08, 0.16, -0.06), N(horns ? 0.7 : 0.1, horns ? 0.5 : 0.05, horns ? 0.2 : 0, horns ? 0.45 : 0.05), ik('fL', 0.35, 0, -0.4), ik('fR', 0.15, 0.1, 0.4), ik('hL', -0.28, 0, 0.4), ik('hR', -0.22, 0.04, 0.4), tail(0.3), jaw(0.3), ears(-0.5));
       keyed(P, t, [[0, PL], [p * 0.6, LOAD], [p, HIT], [a, mix(HIT, body(0, 0, 0, 0, -0.04))], [a + (T - a) * 0.5, mix(PL, ik('fL', 0.15, 0, 0), ik('hR', -0.1, 0.06, -0.2))], [T - 1, PL]], ease3);
     });
   };
@@ -336,7 +351,7 @@ export function quadAnims(rest, char, MV) {
     swipe('F2', 'R');
     stomp('F3', 'both', { contact: 17 });
     ram('Ff');
-    buck('Fb');
+    buck('Fb', { turn: true }); // dianteiras plantadas, coice traseiro, retorno da garupa
     rearStomp('Fu', { contact: 19 });
     stomp('Fd', 'R', { contact: 14 });
     airLand('Fair');
@@ -358,16 +373,7 @@ export function quadAnims(rest, char, MV) {
     stomp('F2', 'R', { contact: 17 });
     stomp('F3', 'both', { contact: 20, hi: 0.6 });
     ram('Ff');
-    { // coice colossal: gira com passos de apoio para alinhar as traseiras, sustenta nas dianteiras e estende as traseiras
-      const { p, a, T } = act('Fb');
-      def('Fb', T, (t, P, c) => {
-        life(P, c, 0.3);
-        cycle(P, t, 14, { ...WALK, A: { f: 0.18 * (1 - smooth(8, 12, t)), h: 0.16 * (1 - smooth(8, 12, t)) } });
-        const KICK = mix(body(0.18, -0.04, 0.42, -0.22, 0.08, 0.06), N(0.6, 0.45, 0.15, 0.2, 0.6), ik('fL', 0.22, 0, -0.3), ik('fR', 0.22, 0, -0.3), ik('hL', -0.75, 0.55, -1.0), ik('hR', -0.72, 0.5, -1.0), tail(0.6), jaw(0.4), ears(-0.5));
-        if (t >= 10) keyed(P, t, [[10, mix(PL, body(-0.12, 0.02, 0.06, -0.14, 0.05, 0.05), N(0.45, 0.3, 0.1, 0.1, 0.5), ik('hL', 0.12, 0.08, 0.5), ik('hR', 0.1, 0.06, 0.5))], [p + 2, KICK], [a, mix(KICK, ik('hL', -0.5, 0.35, -0.6), ik('hR', -0.48, 0.32, -0.6))], [a + (T - a) * 0.5, mix(PL, body(-0.04, 0, 0.05, -0.04))], [T - 1, PL]], ease3);
-        P.rot('root', 0, -Math.PI * easeIO(smooth(0, 12, t)) * (1 - smooth(a + 6, T - 1, t)), 0);
-      });
-    }
+    buck('Fb', { turn: true }); // coice colossal: gira com passos de apoio, sustenta nas dianteiras e estende as traseiras
     rearStomp('Fu', { contact: 22, hop: true });
     stomp('Fd', 'R', { contact: 15, hi: 0.45 });
     airLand('Fair');
@@ -420,15 +426,15 @@ export function quadAnims(rest, char, MV) {
     def(key, T, (t, P, c) => {
       life(P, c, 0.3);
       const tr = c.trig ?? (w0 + 4);
-      const KICK = mix(PL, body(0.18, -0.04, 0.42, -0.22, 0.08, 0.06), N(0.6, 0.45, 0.15, 0.2, 0.6), ik('fL', 0.22, 0, -0.3), ik('fR', 0.22, 0, -0.3), ik('hL', -0.75, 0.55, -1.0), ik('hR', -0.72, 0.5, -1.0), tail(0.6), jaw(0.5), ears(-0.5));
-      keyed(P, t, [[0, PL], [w0, mix(GH, N(0.1, 0.05, 0, -0.1, 0.5), ears(-0.2))], [tr, mix(GH, N(0.1, 0.05, 0, -0.1, 0.7))], [tr + 4, mix(PL, body(-0.12, 0.02, 0.06, -0.14, 0.05, 0.05), ik('hL', 0.12, 0.08, 0.5), ik('hR', 0.1, 0.06, 0.5), N(0.4, 0.3, 0.1, 0.1, 0.6))], [tr + 8, KICK], [tr + 14, mix(KICK, ik('hL', -0.5, 0.35, -0.6), ik('hR', -0.48, 0.32, -0.6))], [Math.max(tr + 15, T - 12), mix(PL, body(-0.04, 0, 0.05, -0.04))], [T - 1, PL]], ease3);
+      const KICK = mix(KICK_POSE(), N(0.05, 0.05, 0, 0, 0.15), jaw(0.05)); // coice duplo: casco para trás, perna estendida ao alcance
+      keyed(P, t, [[0, PL], [w0, mix(GH, N(0.1, 0.05, 0, -0.1, 0.5), ears(-0.2))], [tr, mix(GH, N(0.1, 0.05, 0, -0.1, 0.7))], [tr + 4, mix(PL, body(-0.12, 0.02, 0.06, -0.14, 0.05, 0.05), ik('hL', 0.12, 0.08, 0.5), ik('hR', 0.1, 0.06, 0.5), N(0.4, 0.3, 0.1, 0.1, 0.6))], [tr + 8, KICK], [tr + 14, KICK_POSE(0.85)], [tr + 18, BUCK_BACK], [Math.max(tr + 15, T - 12), mix(PL, body(-0.04, 0, 0.05, -0.04))], [T - 1, PL]], ease3);
       P.rot('root', 0, Math.PI * easeIO(smooth(tr, tr + 7, t)) * (1 - smooth(tr + 16, T - 1, t)), 0);
     });
   }
   function skyGallop(key, T, to) { // salto com impulsos curtos e galope no ar
     def(key, T, (t, P, c) => {
       life(P, c, 0.2);
-      keyed(P, t, [[0, PL], [to - 6, mix(PL, body(-0.14, -0.02, 0.1, -0.12, 0.02, 0.1), N(0.3, 0.2, 0.1, 0.1), ik('hL', 0.14, 0, 0.4), ik('hR', 0.14, 0, 0.4), tail(-0.3))], [to, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.25, -0.2, -0.05, -0.1), ik('fL', 0.2, 0.35, 1.2), ik('fR', 0.15, 0.3, 1.1), ik('hL', -0.32, 0.04, -0.7), ik('hR', -0.3, 0.06, -0.6))], [T - 12, TUCK], [T - 1, PL]], ease3);
+      keyed(P, t, [[0, PL], [to - 6, mix(PL, body(-0.14, -0.02, 0.1, -0.12, 0.02, 0.1), N(0.3, 0.2, 0.1, 0.1), ik('hL', 0.14, 0, 0.4), ik('hR', 0.14, 0, 0.4), tail(-0.3))], [to, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.25, -0.2, -0.05, -0.1), ik('fL', 0.2, 0.35, 1.2), ik('fR', 0.15, 0.3, 1.1), ik('hL', -0.32, 0.04, 0.7), ik('hR', -0.3, 0.06, 0.6))], [T - 12, TUCK], [T - 1, PL]], ease3);
       if (t > to && t < T - 12) { const g = Math.sin(((t - to) / 12) * TAU); P.rot('fUpper_L', -0.4 * g, 0, 0); P.rot('fUpper_R', -0.4 * Math.sin(((t - to) / 12) * TAU + 0.6), 0, 0); P.rot('hThigh_L', 0.35 * g, 0, 0); P.rot('hThigh_R', 0.35 * Math.sin(((t - to) / 12) * TAU + 0.5), 0, 0); }
     });
   }
@@ -463,8 +469,8 @@ export function quadAnims(rest, char, MV) {
   function pounceDrag(key, T) { // bote: salta, derruba o alvo com as dianteiras, arrasta e solta
     def(key, T, (t, P, c) => {
       life(P, c, 0.2);
-      const PIN = mix(PL, body(-0.14, 0.04, 0.12, -0.26, 0.12, 0.06), N(0.65, 0.45, 0.2, 0.35), ik('fL', 0.45, 0.06, -0.3), ik('fR', 0.4, 0.1, -0.3), ik('hL', -0.15, 0, -0.2), ik('hR', -0.2, 0, -0.2), jaw(0.75), ears(-0.5), tail(-0.2));
-      keyed(P, t, [[0, PL], [7, mix(PL, body(-0.16, -0.04, 0.1, -0.16, -0.04, 0.08), N(0.4, 0.3, 0.1, 0.15), ik('hL', 0.16, 0, 0.45), ik('hR', 0.14, 0, 0.45), tail(-0.3), ears(-0.4))], [17, mix(body(0.04, 0, -0.32, 0.12, 0, -0.1), N(-0.25, -0.2, -0.05, -0.15), ik('fL', 0.35, 0.3, 0.6), ik('fR', 0.3, 0.26, 0.5), ik('hL', -0.35, 0.04, -0.7), ik('hR', -0.32, 0.06, -0.6), jaw(0.6))],
+      const PIN = mix(PL, body(-0.14, 0.04, 0.12, -0.26, 0.12, 0.06), N(0.65, 0.45, 0.2, 0.35), ik('fL', 0.45, 0.06, -0.3), ik('fR', 0.4, 0.1, -0.3), ik('hL', -0.15, 0, 0.2), ik('hR', -0.2, 0, 0.2), jaw(0.75), ears(-0.5), tail(-0.2));
+      keyed(P, t, [[0, PL], [7, mix(PL, body(-0.16, -0.04, 0.1, -0.16, -0.04, 0.08), N(0.4, 0.3, 0.1, 0.15), ik('hL', 0.16, 0, 0.45), ik('hR', 0.14, 0, 0.45), tail(-0.3), ears(-0.4))], [17, mix(body(0.04, 0, -0.32, 0.12, 0, -0.1), N(-0.25, -0.2, -0.05, -0.15), ik('fL', 0.35, 0.3, 0.6), ik('fR', 0.3, 0.26, 0.5), ik('hL', -0.35, 0.04, 0.7), ik('hR', -0.32, 0.06, 0.6), jaw(0.6))],
         [25, mix(body(0.02, 0, 0.1, 0, 0, 0), N(0.2, 0.15, 0.05, 0.1), ik('fL', 0.55, 0.05, -0.6), ik('fR', 0.5, 0.08, -0.6), ik('hL', -0.1, 0.3, -0.8), ik('hR', -0.12, 0.32, -0.8), jaw(0.85))], [30, PIN], [48, mix(PIN, N(0.7, 0.45, 0.2, 0.4, 0.3), { neck2: [0, 0.2, 0] })], [52, mix(PL, N(-0.2, -0.15, -0.05, -0.1, -0.3), jaw(0.3))], [66, mix(PL, ik('hL', 0.08, 0.06, 0.2))], [T - 1, PL]], ease3);
     });
   }
@@ -472,7 +478,7 @@ export function quadAnims(rest, char, MV) {
     def(key, T, (t, P, c) => {
       life(P, c, 0.3);
       const tr = c.trig ?? (w0 + 4);
-      const HIT = mix(PL, body(-0.04, 0.1, -0.06, -0.06, 0.2, -0.08), N(0.15, 0.1, 0, 0.1), ik('fL', 0.35, 0, -0.4), ik('fR', 0.2, 0.1, 0.4), ik('hL', -0.3, 0, -0.4), ik('hR', -0.25, 0.04, -0.4), jaw(0.5), ears(-0.5));
+      const HIT = mix(PL, body(-0.04, 0.1, -0.06, -0.06, 0.2, -0.08), N(0.15, 0.1, 0, 0.1), ik('fL', 0.35, 0, -0.4), ik('fR', 0.2, 0.1, 0.4), ik('hL', -0.3, 0, 0.4), ik('hR', -0.25, 0.04, 0.4), jaw(0.5), ears(-0.5));
       keyed(P, t, [[0, PL], [w0, mix(GH, body(-0.04, -0.06, 0.05, -0.06, -0.06, 0.06))], [tr, mix(GH, body(-0.04, -0.08, 0.05, -0.08, -0.1, 0.06), N(0.55, 0.4, 0.15, 0.1))], [tr + 2, mix(GH, body(-0.1, -0.1, 0.05, -0.14, -0.14, 0.08))], [tr + 7, HIT], [tr + 12, mix(HIT, body(0, 0, 0, 0, -0.04))], [Math.max(tr + 13, T - 12), mix(PL, N(0.15, 0.1, 0.05, 0.05))], [T - 1, PL]], ease3);
     });
   }
@@ -482,7 +488,7 @@ export function quadAnims(rest, char, MV) {
       const lt = c.land ?? 46;
       const SLAM = mix(PL, body(-0.2, 0.02, 0.06, -0.26, 0.1, 0.04), N(0.6, 0.4, 0.18, 0.25), ik('fL', 0.4, 0, -0.1), ik('fR', 0.42, 0, -0.1), ik('hL', 0.05, 0, 0.35), ik('hR', 0.02, 0, 0.35), jaw(0.7), ears(-0.5), tail(-0.3));
       keyed(P, t, [[0, PL], [8, mix(PL, body(-0.18, -0.02, 0.1, -0.08, 0, 0.06), N(0.1, 0.05, 0, 0), ik('hL', 0.18, 0, 0.5), ik('hR', 0.16, 0, 0.5), tail(-0.3))], [15, mix(PL, body(-0.1, -0.02, -0.15, 0.04, 0, -0.08), N(-0.3, -0.25, -0.1, -0.2), ik('hL', 0.12, 0, 0.4), ik('hR', 0.1, 0, 0.4), ik('fL', 0.1, 0.25, 1.0))],
-        [17, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, -0.7), ik('hR', -0.32, 0.06, -0.6), jaw(0.4))], [28, mix(TUCK, N(-0.1, -0.05, 0, -0.1))], [lt - 6, mix(body(0.02, 0, 0.2, 0, 0, 0.05), N(0.3, 0.2, 0.05, 0.15), ik('fL', 0.4, 0.15, -0.4), ik('fR', 0.42, 0.12, -0.4), ik('hL', -0.05, 0.25, -0.6), ik('hR', -0.08, 0.22, -0.6), jaw(0.8))], [lt, SLAM], [lt + 8, mix(SLAM, body(0.06, 0, 0, 0.08))], [T - 1, PL]], ease3);
+        [17, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, 0.7), ik('hR', -0.32, 0.06, 0.6), jaw(0.4))], [28, mix(TUCK, N(-0.1, -0.05, 0, -0.1))], [lt - 6, mix(body(0.02, 0, 0.2, 0, 0, 0.05), N(0.3, 0.2, 0.05, 0.15), ik('fL', 0.4, 0.15, -0.4), ik('fR', 0.42, 0.12, -0.4), ik('hL', -0.05, 0.25, -0.6), ik('hR', -0.08, 0.22, -0.6), jaw(0.8))], [lt, SLAM], [lt + 8, mix(SLAM, body(0.06, 0, 0, 0.08))], [T - 1, PL]], ease3);
     });
   }
   function roarBeam(key, T) { // apoios plantados, pescoço recua, mandíbula abre, projeta o pescoço e sustenta a rajada
@@ -524,8 +530,8 @@ export function quadAnims(rest, char, MV) {
     keyed(P, t, [[0, PL], [14, mix(BRACE, N(-0.35, -0.3, -0.1, -0.3), ears(-0.2))], [18, mix(BRACE, body(-0.06, 0.06, 0.06, -0.12, 0.14, -0.08), N(0.55, 0.4, 0.15, 0.35), ears(-0.5))],
       [40, mix(PL, body(-0.14, 0, 0.08, -0.12, 0, 0.06), N(0.4, 0.3, 0.1, 0.15), ik('fR', 0.25, 0, -0.1))], [118, mix(PL, body(-0.14, 0, 0.08, -0.14, 0, 0.06), N(0.45, 0.3, 0.12, 0.15), ik('fR', 0.25, 0, -0.1))],
       [150, REARX], [215, mix(REARX, ik('fL', 0.2, 0.85, 1.4), ik('fR', 0.15, 0.95, 1.7))], [238, mix(PL, N(0.2, 0.1, 0.05, 0.1))],
-      [480, mix(PL, body(-0.04, 0.06, -0.04, -0.08, 0.16, -0.06), N(0.65, 0.45, 0.2, 0.45), ik('fL', 0.35, 0, -0.4), ik('hL', -0.25, 0, -0.4), ears(-0.5))], [530, mix(PL, body(-0.2, -0.02, 0.12, -0.1, 0, 0.08), N(0.1, 0.05, 0, 0), ik('hL', 0.2, 0, 0.5), ik('hR', 0.18, 0, 0.5), tail(-0.3))],
-      [545, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, -0.7), ik('hR', -0.32, 0.06, -0.6))], [600, TUCK],
+      [480, mix(PL, body(-0.04, 0.06, -0.04, -0.08, 0.16, -0.06), N(0.65, 0.45, 0.2, 0.45), ik('fL', 0.35, 0, -0.4), ik('hL', -0.25, 0, 0.4), ears(-0.5))], [530, mix(PL, body(-0.2, -0.02, 0.12, -0.1, 0, 0.08), N(0.1, 0.05, 0, 0), ik('hL', 0.2, 0, 0.5), ik('hR', 0.18, 0, 0.5), tail(-0.3))],
+      [545, mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, 0.7), ik('hR', -0.32, 0.06, 0.6))], [600, TUCK],
       [640, mix(body(0.02, 0, 0.2, 0, 0, 0.05), N(0.3, 0.2, 0.05, 0.15), ik('fL', 0.4, 0.15, -0.4), ik('fR', 0.42, 0.12, -0.4), ik('hL', -0.05, 0.25, -0.6), ik('hR', -0.08, 0.22, -0.6))],
       [650, mix(PL, body(-0.22, 0.02, 0.06, -0.28, 0.1, 0.04), N(0.6, 0.4, 0.18, 0.25), ik('fL', 0.4, 0, -0.1), ik('fR', 0.42, 0, -0.1), ik('hL', 0.05, 0, 0.35), ik('hR', 0.02, 0, 0.35), jaw(0.5))], [700, mix(PL, N(0.2, 0.1, 0.05, 0.1))],
       [730, REARX], [765, mix(PL, N(-0.25, -0.2, -0.1, -0.15), jaw(0.4))], [779, mix(PL, N(-0.25, -0.2, -0.1, -0.15))]], ease3);
@@ -533,8 +539,8 @@ export function quadAnims(rest, char, MV) {
   function fatalBesta(t, P, c) {
     life(P, c, 0.3);
     if (t >= 262 && t < 300) { cycle(P, t - 262, 32, { ...GALLOP, neck: 0.25 }); return; }
-    const LEAP = mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, -0.7), ik('hR', -0.32, 0.06, -0.6), jaw(0.5));
-    const PIN = mix(PL, body(-0.14, 0.04, 0.12, -0.26, 0.12, 0.06), N(0.65, 0.45, 0.2, 0.35), ik('fL', 0.45, 0.06, -0.3), ik('fR', 0.4, 0.1, -0.3), ik('hL', -0.15, 0, -0.2), ik('hR', -0.2, 0, -0.2), jaw(0.75), ears(-0.5));
+    const LEAP = mix(body(0.04, 0, -0.35, 0.12, 0, -0.1), N(-0.3, -0.2, -0.05, -0.2), ik('fL', 0.2, 0.4, 1.3), ik('fR', 0.15, 0.36, 1.2), ik('hL', -0.35, 0.04, 0.7), ik('hR', -0.32, 0.06, 0.6), jaw(0.5));
+    const PIN = mix(PL, body(-0.14, 0.04, 0.12, -0.26, 0.12, 0.06), N(0.65, 0.45, 0.2, 0.35), ik('fL', 0.45, 0.06, -0.3), ik('fR', 0.4, 0.1, -0.3), ik('hL', -0.15, 0, 0.2), ik('hR', -0.2, 0, 0.2), jaw(0.75), ears(-0.5));
     const SLAM = mix(PL, body(-0.22, 0.02, 0.06, -0.28, 0.1, 0.04), N(0.6, 0.4, 0.18, 0.25), ik('fL', 0.4, 0, -0.1), ik('fR', 0.42, 0, -0.1), ik('hL', 0.05, 0, 0.35), ik('hR', 0.02, 0, 0.35), jaw(0.7), ears(-0.5));
     const CHARGE = mix(BRACE, body(-0.1, -0.08, 0.04, -0.12, -0.1, 0.05), N(-0.35, -0.32, -0.18, -0.32), jaw(1.0), ears(-0.6), ik('hL', 0.05, 0, 0.2), ik('hR', 0.05, 0, 0.2));
     const FIRE = mix(BRACE, body(-0.08, 0, 0.05, -0.1, 0.06, -0.06), N(0.15, 0.1, 0, -0.05), jaw(1.0), ears(-0.6), ik('hL', -0.1, 0, 0.1), ik('hR', -0.1, 0, 0.1), tail(-0.3));
