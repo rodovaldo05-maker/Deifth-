@@ -23,6 +23,7 @@
 <button id="tog">☰ Controles</button>
 <div id="ui">
   <h1>PERSONAGENS 3D</h1>
+  <h2>Personagem</h2><div class="row" id="chars"></div>
   <h2>Forma</h2><div class="row" id="forms"></div>
   <button class="big" id="transform">⚡ Transformar</button>
   <h2>Animação</h2><div class="row" id="anims"></div>
@@ -43,7 +44,7 @@ import { RenderPass } from '../js/vendor/three/addons/postprocessing/RenderPass.
 import { UnrealBloomPass } from '../js/vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../js/vendor/three/addons/postprocessing/OutputPass.js';
 import { buildEnvMap } from '../js/render/env.js';
-import { FORMS, createCharacter, exportGLB, TransformFX, zipStore } from '../js/characters/index.js';
+import { FORMS, CHARACTERS, createCharacter, exportGLB, TransformFX, zipStore } from '../js/characters/index.js';
 
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
@@ -88,19 +89,26 @@ const fx = new TransformFX(scene);
 const chars = {};
 const getChar = (id) => (chars[id] ||= createCharacter(id));
 let current = [], mode = q.get('form') || 'humano', anim = q.get('anim') || 'idle';
+let charId = FORMS[mode]?.char || q.get('char') || 'cavalo';
+if (mode === 'todos' && q.get('char')) charId = q.get('char');
 let skelHelpers = [];
 
 function layout() {
   for (const c of Object.values(chars)) c.root.removeFromParent();
-  const ids = mode === 'todos' ? ['humano', 'hibrido', 'fera'] : [mode];
+  const ids = mode === 'todos' ? CHARACTERS[charId].forms : [mode];
+  if (mode !== 'todos') charId = FORMS[mode].char;
+  const acc = new THREE.Color(CHARACTERS[charId].accent);
+  fx.setColor(CHARACTERS[charId].accent); rim1.color.copy(acc).lerp(new THREE.Color(0xffffff), 0.35);
+  ring.material.userData.base = acc; ring.material.color.copy(acc).multiplyScalar(1.5);
   current = ids.map((id) => getChar(id));
   current.forEach((c, i) => {
-    c.root.position.set(ids.length > 1 ? (i - 1) * 2.1 : 0, 0, ids.length > 1 && c.id === 'fera' ? -0.3 : 0);
-    c.root.rotation.y = ids.length > 1 && c.id === 'fera' ? -0.5 : 0;
+    const quad = c.built.kind === 'quad';
+    c.root.position.set(ids.length > 1 ? (i - 1) * 2.1 : 0, 0, ids.length > 1 && quad ? -0.3 : 0);
+    c.root.rotation.y = ids.length > 1 && quad ? -0.5 : 0;
     scene.add(c.root);
     c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 });
   });
-  const far = (ids.length > 1 ? 2.1 : current[0].id === 'fera' ? 1.25 : 1) * Math.max(1, (ids.length > 1 ? 1.5 : 0.85) / cam.aspect);
+  const far = (ids.length > 1 ? 2.1 : current[0].built.kind === 'quad' ? 1.25 : 1) * Math.max(1, (ids.length > 1 ? 1.5 : 0.85) / cam.aspect);
   if (!q.has('az')) { controls.target.set(0, 1.05, 0); cam.position.set(2.2 * far, 1.55, 4.6 * far); }
   refreshUI(); refreshSkel(); refreshWire();
 }
@@ -111,8 +119,14 @@ function refreshSkel() {
 }
 function refreshWire() { const on = document.getElementById('wire').checked; for (const c of Object.values(chars)) for (const m of c.meshes) m.material.wireframe = on; }
 function refreshUI() {
+  const cb = document.getElementById('chars'); cb.innerHTML = '';
+  for (const [id, ch] of Object.entries(CHARACTERS)) {
+    const b = document.createElement('button'); b.textContent = ch.name; b.className = id === charId ? 'on' : '';
+    b.onclick = () => { if (id === charId) return; charId = id; mode = mode === 'todos' ? 'todos' : ch.forms[0]; layout(); }; cb.appendChild(b);
+  }
   const fb = document.getElementById('forms'); fb.innerHTML = '';
-  for (const [id, f] of [...Object.entries(FORMS), ['todos', { name: 'Todas' }]]) {
+  for (const id of [...CHARACTERS[charId].forms, 'todos']) {
+    const f = FORMS[id] || { name: 'Todas' };
     const b = document.createElement('button'); b.textContent = f.name; b.className = id === mode ? 'on' : '';
     b.onclick = () => { mode = id; layout(); }; fb.appendChild(b);
   }
@@ -144,12 +158,12 @@ if (exportBtn) exportBtn.onclick = async () => {
   } catch (e) { exportBtn.textContent = e?.code === 'declined' ? 'Download cancelado' : 'Não foi possível baixar aqui'; }
   setTimeout(() => { exportBtn.textContent = label; exportBtn.disabled = false; }, 2500);
 };
-// transformação: humano → híbrido → fera → humano
-const ORDER = ['humano', 'hibrido', 'fera'];
+// transformação: humana → híbrida → completa → humana (dentro do personagem escolhido)
 let busy = false;
 document.getElementById('transform').onclick = () => {
   if (busy || mode === 'todos') return;
   busy = true;
+  const ORDER = CHARACTERS[charId].forms;
   const from = getChar(mode), toId = ORDER[(ORDER.indexOf(mode) + 1) % 3], to = getChar(toId);
   const lead = from.clipNames.includes('transform') ? 'transform' : 'roar';
   const dur = from.play(lead, { once: true });
@@ -174,7 +188,7 @@ function frame(now) {
     if (c.popIn !== undefined) { c.popIn = Math.min(1, c.popIn + dt * 3); const k = 1 - (1 - c.popIn) ** 3; c.root.scale.setScalar(0.85 + 0.15 * k); if (c.popIn >= 1) delete c.popIn; }
   }
   fx.update(dt);
-  ring.material.color.setRGB(0.18, 0.85, 1).multiplyScalar(1.3 + 0.3 * Math.sin(tt * 2));
+  ring.material.color.copy(ring.material.userData.base || new THREE.Color(0x2fd8ff)).multiplyScalar(1.3 + 0.3 * Math.sin(tt * 2));
   if (document.getElementById('rot').checked) { const a = 0.25 * dt; const p = cam.position.clone().sub(controls.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.copy(controls.target).add(p); }
   controls.update();
   bloom.enabled = document.getElementById('bloom').checked;
@@ -184,8 +198,8 @@ function frame(now) {
 layout();
 if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 8) * Math.PI / 180, d = +(q.get('d') || 4.5), ty = +(q.get('ty') || 1.05);
-  controls.target.set(+(q.get('tx') || 0), ty, 0);
-  cam.position.set(controls.target.x + Math.sin(az) * Math.cos(el) * d, ty + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d);
+  controls.target.set(+(q.get('tx') || 0), ty, +(q.get('tz') || 0));
+  cam.position.set(controls.target.x + Math.sin(az) * Math.cos(el) * d, ty + Math.sin(el) * d, controls.target.z + Math.cos(az) * Math.cos(el) * d);
   if (q.get('fov')) { cam.fov = +q.get('fov'); cam.updateProjectionMatrix(); }
   document.getElementById('ui').style.display = q.has('ui') ? '' : 'none';
   if (q.has('skel')) { document.getElementById('skel').checked = true; refreshSkel(); }
@@ -200,7 +214,7 @@ if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   window.__done = true;
 } else requestAnimationFrame(frame);
 window.__chars = chars;
-document.getElementById('tog').onclick = () => document.getElementById('ui').classList.toggle('closed');
-if (innerWidth <= 640) document.getElementById('ui').classList.add('closed');
+const tog = document.getElementById('tog'); if (tog) tog.onclick = () => document.getElementById('ui').classList.toggle('closed');
+if (innerWidth <= 640) document.getElementById('ui')?.classList.add('closed');
 if (!q.has('w')) addEventListener('resize', () => { const w = innerWidth, h = innerHeight; r.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); });
 </script></body></html>

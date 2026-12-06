@@ -3,13 +3,22 @@
 import * as THREE from 'three';
 import { buildBiped } from './biped.js';
 import { buildBeast } from './beast.js';
+import { buildBestaBiped, buildBestaBeast } from './besta.js';
 import { bipedClips, beastClips, CLIP_LABELS } from './anim.js';
 import { makeMaterials } from './materials.js';
 
+/** formas de cada personagem; kind decide o esqueleto/animações, form o estilo de garras e cauda */
 export const FORMS = {
-  humano: { name: 'Humano', desc: 'Guerreiro de armadura escura com frisos ciano e rachaduras vermelhas' },
-  hibrido: { name: 'Híbrido', desc: 'Meio-fera: pele azul, chifres, presas, garras, aura e cauda de chamas' },
-  fera: { name: 'Fera', desc: 'Quadrúpede facetado com crina de chamas ciano e espinhos' },
+  humano: { name: 'Humano', char: 'cavalo', form: 'humano', desc: 'Guerreiro de armadura escura com frisos ciano e rachaduras vermelhas' },
+  hibrido: { name: 'Híbrido', char: 'cavalo', form: 'hibrido', desc: 'Meio-fera: pele azul, chifres, presas, garras, aura e cauda de chamas' },
+  fera: { name: 'Fera', char: 'cavalo', form: 'fera', desc: 'Quadrúpede facetado com crina de chamas ciano e espinhos' },
+  besta_humano: { name: 'Humana', char: 'besta', form: 'humano', desc: 'Armadura branca, preta e vermelha, cabelo prateado com pontas vermelhas, gemas vermelhas' },
+  besta_hibrido: { name: 'Híbrida', char: 'besta', form: 'hibrido', desc: 'Chifres vermelhos, juba e barba brancas, presas, braços de pelo com garras e cauda com espinhos' },
+  besta_fera: { name: 'Completa', char: 'besta', form: 'fera', desc: 'Leão branco com chifres vermelhos, máscara, juba facetada e energia branca e vermelha' },
+};
+export const CHARACTERS = {
+  cavalo: { name: 'Cavalo Demônio', forms: ['humano', 'hibrido', 'fera'], accent: 0x3fe4ff },
+  besta: { name: 'Besta', forms: ['besta_humano', 'besta_hibrido', 'besta_fera'], accent: 0xff2d48 },
 };
 
 export class Character {
@@ -49,11 +58,20 @@ export class Character {
   dispose() { for (const m of this.meshes) m.geometry.dispose(); for (const m of Object.values(this.mats)) m.dispose(); }
 }
 
-export function createCharacter(id) {
-  const mats = makeMaterials();
-  const built = id === 'fera' ? buildBeast(mats) : buildBiped(id, mats);
-  const clips = id === 'fera' ? beastClips(built.rest) : bipedClips(built.rest, id);
-  return new Character(id, built, clips);
+const BUILDERS = {
+  humano: (m) => buildBiped('humano', m), hibrido: (m) => buildBiped('hibrido', m), fera: (m) => buildBeast(m),
+  besta_humano: (m) => buildBestaBiped('humano', m), besta_hibrido: (m) => buildBestaBiped('hibrido', m), besta_fera: (m) => buildBestaBeast(m),
+};
+
+/** cria o personagem pronto para animar. opts.clips = false pula o cozimento das animações (combate) */
+export function createCharacter(id, { clips: withClips = true } = {}) {
+  const f = FORMS[id]; if (!f) throw new Error('forma inexistente: ' + id);
+  const mats = makeMaterials(f.char);
+  const built = BUILDERS[id](mats);
+  const clips = !withClips ? [] : built.kind === 'quad' ? beastClips(built.rest) : bipedClips(built.rest, f.form);
+  const c = new Character(id, built, clips);
+  c.char = f.char; c.form = f.form;
+  return c;
 }
 
 /** exporta personagem (malhas + esqueleto + todas as animações) para GLB */
@@ -92,6 +110,11 @@ export function zipStore(files) {
 
 /** efeito de transformação: carga de energia (anel + faíscas subindo) e explosão de estilhaços */
 export class TransformFX {
+  /** cor do efeito: ciano (Cavalo Demônio) ou vermelho (Besta) */
+  setColor(hex) {
+    const c = new THREE.Color(hex);
+    this.mat.color.copy(c).multiplyScalar(3); this.ringMat.color.copy(c).multiplyScalar(2.5); this.light.color.copy(c);
+  }
   constructor(scene) {
     this.scene = scene;
     const shardGeo = new THREE.TetrahedronGeometry(0.035, 0);

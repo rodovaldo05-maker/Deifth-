@@ -390,3 +390,6 @@ export function beastClips(rest) {
 }
 
 export const CLIP_LABELS = { idle: 'Parado', walk: 'Andar', run: 'Correr', attack: 'Ataque', slam: 'Golpe pesado', hit: 'Dano', roar: 'Rugido', flex: 'Pose de força', death: 'Morte', transform: 'Transformação', pounce: 'Bote' };
+
+// auxiliares reaproveitados pelas coreografias de combate (js/combat)
+export { SIDES, FING, hand, arms, arm, crouch, IDLE_ARMS, bipedBase, gait, LEGS, legCycle, beastLeg, beastLife, neckPose };

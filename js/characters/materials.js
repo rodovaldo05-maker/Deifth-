@@ -10,7 +10,21 @@ export const PAL = {
   hair: 0x141a35, cloth: 0x1c2140, boot: 0x1b1f33, sole: 0x10121c,
   silver: 0xaab4c9, teeth: 0xf2f4ff, mouth: 0x2a0710,
   beastTop: 0x5c9ae6, beastMid: 0x3a6fd2, beastLow: 0x2740a0, beastLeg: 0x171d55, beastSpike: 0x1a1c47,
-  flameCore: 0x30e6ff, flameMid: 0x00c4ff, flameTip: 0x1050ff,
+  // paleta de chama do guia V5.1 do Cavalo Demônio: núcleo #B4F7FF, corpo #38E5FF, borda #2473BF
+  flameCore: 0xb4f7ff, flameMid: 0x38e5ff, flameTip: 0x2473bf,
+};
+
+/** Besta: armadura branca/preta/vermelha, pelagem branca, chifres vermelhos, energia branca e vermelha */
+export const PAL_B = {
+  white: 0xeceef3, whiteMid: 0xd5d9e1, whiteShade: 0xb9bfcb,
+  black: 0x16171c, blackMid: 0x24262e, blackEdge: 0x3a3d48,
+  red: 0xc3112b, redDark: 0x7d0a1b, redBright: 0xe8283f,
+  skin: 0xcf9572, skinDark: 0xa86e4e,
+  hair: 0xe9ebf1, hairShade: 0xc3c8d3,
+  fur: 0xf3f3f0, furMid: 0xdfe1e6, furShade: 0xc4c8d1, furDeep: 0xa9aebb,
+  ivory: 0xf1e8d2, ivoryDark: 0xcfc2a2, mouth: 0x3a0610, teeth: 0xf6f2e6,
+  hornBase: 0x5a0714, horn: 0xb2122a, hornTip: 0xe6505f,
+  energyCore: 0xffffff, energyMid: 0xff2c46, energyTip: 0x96001a,
 };
 
 /** chama: emissão por cor de vértice + tremulação no vertex shader (atributo aFlame = altura, semente, amplitude) */
@@ -35,32 +49,45 @@ export function flameMaterial() {
   return m;
 }
 
-export function makeMaterials() {
+/**
+ * Materiais por tema. 'cavalo': frisos ciano e chamas azuis. 'besta': brilho branco, gemas e olhos
+ * vermelhos, energia branca e vermelha (não é fogo: usa a mesma geometria de labareda com outra paleta).
+ */
+export function makeMaterials(theme = 'cavalo') {
+  const B = theme === 'besta';
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...o });
   const glow = (color, emissive, i) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: i, roughness: 0.35, metalness: 0.1, flatShading: true });
   const m = {
-    armor: std({ metalness: 0.62, roughness: 0.36, envMapIntensity: 1.1 }),
+    armor: std(B ? { metalness: 0.5, roughness: 0.38, envMapIntensity: 1.1 } : { metalness: 0.62, roughness: 0.36, envMapIntensity: 1.1 }),
+    paint: std({ metalness: 0.18, roughness: 0.3, envMapIntensity: 1.0 }), // esmalte (placas brancas e vermelhas)
     metal: std({ metalness: 0.95, roughness: 0.22 }),
     skin: std({ metalness: 0, roughness: 0.66 }),
+    fur: std({ metalness: 0, roughness: 0.8 }),
     cloth: std({ metalness: 0.05, roughness: 0.85 }),
     hair: std({ metalness: 0.15, roughness: 0.5 }),
     bone: std({ metalness: 0.05, roughness: 0.35 }),
-    glowC: glow(0x0c3346, 0x1fd2ff, 1.45),
-    glowR: glow(0x3a050e, 0xff1435, 1.25),
-    eye: glow(0xe8ffff, 0x7ef6ff, 3.2),
+    glowC: B ? glow(0x3b3033, 0xfff0f2, 1.05) : glow(0x0c3346, 0x1fd2ff, 1.45),
+    glowR: B ? glow(0x45050e, 0xff102e, 1.55) : glow(0x3a050e, 0xff1435, 1.25),
+    eye: B ? glow(0xfff1c4, 0xff5a14, 3.4) : glow(0xe8ffff, 0x7ef6ff, 3.2),
     flame: flameMaterial(),
   };
+  Object.defineProperty(m, 'theme', { value: theme, enumerable: false });
   for (const [k, v] of Object.entries(m)) v.name = k;
   return m;
 }
 
-const cCore = new THREE.Color(PAL.flameCore), cMid = new THREE.Color(PAL.flameMid), cTip = new THREE.Color(PAL.flameTip);
-const _col = new THREE.Color();
-/** cor da chama pela altura (aFlame.x): núcleo claro → ciano → azul nas pontas */
-export const flameColor = (p, i, geo) => {
-  const t = geo.attributes.aFlame.getX(i);
-  return t < 0.4 ? _col.copy(cCore).lerp(cMid, t / 0.4) : _col.copy(cMid).lerp(cTip, Math.min(1, (t - 0.4) / 0.6));
-};
+/** cor da chama pela altura (aFlame.x): núcleo claro → corpo → borda nas pontas */
+export function flameColorOf(core, mid, tip) {
+  const cCore = new THREE.Color(core), cMid = new THREE.Color(mid), cTip = new THREE.Color(tip), col = new THREE.Color();
+  const fn = (p, i, geo) => {
+    const t = geo.attributes.aFlame.getX(i);
+    return t < 0.4 ? col.copy(cCore).lerp(cMid, t / 0.4) : col.copy(cMid).lerp(cTip, Math.min(1, (t - 0.4) / 0.6));
+  };
+  fn.at = (t) => fn(null, 0, { attributes: { aFlame: { getX: () => t } } });
+  return fn;
+}
+export const flameColor = flameColorOf(PAL.flameCore, PAL.flameMid, PAL.flameTip);
+export const energyColor = flameColorOf(PAL_B.energyCore, PAL_B.energyMid, PAL_B.energyTip);
 
 /**
  * Labareda facetada: lâmina torcida que afina até a ponta, curvada pelo "vento" (wind), com

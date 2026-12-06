@@ -688,7 +688,7 @@ t('troca de motor: potência do motor novo, massa maior e motor aparente só qua
   });
 }
 
-console.log('Personagens 3D (Humano, Híbrido, Fera)');
+console.log('Personagens 3D (Cavalo Demônio e Besta: humana, híbrida, completa)');
 {
   const chars = Object.keys(FORMS).map((id) => createCharacter(id));
   for (const c of chars) {

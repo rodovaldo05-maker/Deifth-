@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 230 testes automatizados (física, suspensão, aero, pista, drift, saves, personagens)
+npm test           # 239 testes automatizados (física, suspensão, aero, pista, drift, saves, personagens)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -113,8 +113,18 @@ Três formas do mesmo guerreiro, geradas 100% por código em Three.js (sem arqui
 Pele com pesos automáticos por distância aos ossos (juntas suaves), peças de armadura rígidas ou mescladas entre dois ossos, chamas com tremulação no shader. Animações (`js/characters/anim.js`), todas em ciclo ou com retorno ao repouso:
 parado, andar, correr, ataque (socos jab/direto/gancho no humano; garras no híbrido; mordida na fera), golpe pesado, bote (fera), dano, rugido, pose de força, morte e transformação.
 
-- **Visualizador:** `npm start` e abra `http://localhost:8080/dev/personagens.html`: troca de forma, botão **Transformar** (humano → híbrido → fera, com efeito de energia), todas as animações, esqueleto, aramado e exportação.
-- **Arquivos GLB** (malha + esqueleto + animações, validados com o glTF Validator): `models/personagens/{humano,hibrido,fera}.glb`. Para gerar de novo: `node --import ./tests/register.mjs tools/export-characters.mjs`.
+### Besta — humana, híbrida e completa
+
+![Besta](docs/img/besta.png)
+
+Mesmo estilo facetado e os mesmos esqueletos (logo, as mesmas animações), em `js/characters/besta.js`, com materiais do tema `besta` (esmalte branco, preto, vermelho; energia da fúria **branca e vermelha**, nunca fogo):
+
+- **Humana**: peitoral branco com V preto e gema vermelha, colarinho preto, abdômen segmentado, ombreiras brancas em três lâminas com frisos vermelhos e aletas, braçais pretos com espinhos vermelhos, faixa vermelha na cintura com nó e pontas, fivela com gema, faldas, joelheiras e grevas brancas, botas com biqueira; cabelo prateado espetado com pontas vermelhas, olhos vermelhos e marcas vermelhas no rosto. 17 mil triângulos, 56 ossos.
+- **Híbrida**: a mesma armadura + chifres vermelhos anelados, juba e barba brancas, presas, braços e mãos de pelo branco com garras de marfim, pés de fera e cauda branca com espinhos vermelhos. 21 mil triângulos, 63 ossos.
+- **Completa**: leão branco com chifres vermelhos, máscara vermelha e branca, olhos vermelho-amarelos, mandíbula aberta com presas, juba de cinco anéis de tufos facetados, coleira vermelha com gema, crista e ponta da cauda de energia, braçadeiras vermelhas e capas vermelhas nas patas com garras de marfim. 27 mil triângulos, 35 ossos (cabeça e pescoço reposicionados para a silhueta leonina).
+
+- **Visualizador:** `npm start` e abra `http://localhost:8080/dev/personagens.html`: escolha o personagem (Cavalo Demônio ou Besta) e a forma, botão **Transformar** (humana → híbrida → completa, com efeito de energia na cor do personagem), todas as animações, esqueleto, aramado e exportação.
+- **Arquivos GLB** (malha + esqueleto + animações): `models/personagens/{humano,hibrido,fera,besta_humano,besta_hibrido,besta_fera}.glb`. Para gerar de novo: `node --import ./tests/register.mjs tools/export-characters.mjs`.
 
 ## Rally Chaos ONLINE (v0.21)
 

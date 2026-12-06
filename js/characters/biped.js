@@ -7,9 +7,9 @@ import * as THREE from 'three';
 import { v3, TAU, Rig, Builder, hloft, tube, horn, blob, shell, panel, ribbon, cracks, cut, rng, gauss, adiff, frames, yGradient, Soup, lerp, smooth } from './kit.js';
 import { PAL, makeMaterials, flameTongue, flameColor } from './materials.js';
 
-const SIDES = [[1, 'L'], [-1, 'R']];
+export const SIDES = [[1, 'L'], [-1, 'R']];
 // dedo: [nome, deslocamento em z na base, falanges, abertura]
-const FINGERS = [
+export const FINGERS = [
   ['index', 0.036, [0.053, 0.033, 0.026], 0.10, 1.0],
   ['middle', 0.012, [0.058, 0.036, 0.028], 0.03, 1.04],
   ['ring', -0.012, [0.054, 0.033, 0.026], -0.05, 0.97],
@@ -17,7 +17,7 @@ const FINGERS = [
 ];
 export const HEAD_C = v3(0, 1.8, 0.015);
 
-function handFrame(s) {
+export function handFrame(s) {
   const W = v3(s * 0.37, 0.94, 0.015);
   const dH = v3(s * 0.05, -1, 0.03).normalize();
   return { W, dH, K: W.clone().addScaledVector(dH, 0.104) };

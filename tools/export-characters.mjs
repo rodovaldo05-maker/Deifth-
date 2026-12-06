@@ -1,4 +1,4 @@
-// Exporta os três personagens (malhas + esqueleto + todas as animações) para models/personagens/*.glb.
+// Exporta todas as formas (Cavalo Demônio e Besta) (malhas + esqueleto + todas as animações) para models/personagens/*.glb.
 // Uso: node --import ./tests/register.mjs tools/export-characters.mjs
 import fs from 'node:fs';
 import { createCharacter, FORMS } from '../js/characters/index.js';
@@ -17,5 +17,5 @@ for (const id of Object.keys(FORMS)) {
   c.skeleton.pose();
   const glb = await new GLTFExporter().parseAsync(c.root, { binary: true, animations: c.clips });
   fs.writeFileSync(new URL(`${id}.glb`, out), Buffer.from(glb));
-  console.log(`${id}.glb`.padEnd(13), (glb.byteLength / 1048576).toFixed(2), 'MB ·', c.tris, 'triângulos ·', c.bones, 'ossos ·', c.clipNames.join(', '));
+  console.log(`${id}.glb`.padEnd(18), (glb.byteLength / 1048576).toFixed(2), 'MB ·', c.tris, 'triângulos ·', c.bones, 'ossos ·', c.clipNames.join(', '));
 }
