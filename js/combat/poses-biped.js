@@ -34,8 +34,13 @@ export function solveBipedLegs(P, D) {
   }
 }
 
-export function bipedAnims(rest, form) {
+/**
+ * opts.alt: conjunto de golpes físicos que usam a variante da outra forma (ex.: Besta humana com a rasteira
+ * da híbrida); opts.extend(kit): acrescenta/substitui coreografias com as mesmas poses-base da forma.
+ */
+export function bipedAnims(rest, form, opts = {}) {
   const hyb = form === 'hibrido';
+  const hv = (k) => (opts.alt && opts.alt.has(k) ? !hyb : hyb);
   const MV = MOVES[form].byKey;
   // ---------------------------------------------------------------- base: postura, guarda, mãos
   const ST = hyb
@@ -203,14 +208,14 @@ export function bipedAnims(rest, form) {
   // ataque neutro A1/A2/A3
   { const { p, a, T } = act('A1'); def('A1', T, (t, P, c) => { life(P, c, 0.3); keyed(P, t, [[0, G], [p - 3, mix(ST, GA, { chest: [0, -0.1, 0] })], [p + 1, mix(ST, legs(0.06, 0, 0, 0, 0, 0, 0, 0.04), jab)], [a, mix(ST, legs(0.06, 0, 0, 0, 0, 0, 0, 0.04), jab)], [T, G]], ease3); fists(P); }); }
   { const { p, a, T } = act('A2'); def('A2', T, (t, P, c) => { life(P, c, 0.3); keyed(P, t, [[0, G], [p - 3, mix(ST, GA, { chest: [0, -0.18, 0] })], [p + 1, mix(heelUp(ST, 'R', 0.55), legs(0, 0, 0, 0, 0, 0, 0, 0.06), cross)], [a, mix(heelUp(ST, 'R', 0.55), legs(0, 0, 0, 0, 0, 0, 0, 0.06), cross)], [T, G]], ease3); fists(P); }); }
-  if (!hyb) { const { p, a, T } = act('A3'); def('A3', T, (t, P, c) => { life(P, c, 0.3); keyed(P, t, [[0, G], [p - 4, mix(ST, hookPrep)], [p + 2, mix(ST, legs(0, 0, -0.1, 0, 0, 0, -0.04, 0.03), hookL)], [a, mix(ST, legs(0, 0, -0.1, 0, 0, 0, -0.04, 0.03), hookL)], [T, G]], ease3); fists(P); }); }
+  if (!hv('A3')) { const { p, a, T } = act('A3'); def('A3', T, (t, P, c) => { life(P, c, 0.3); keyed(P, t, [[0, G], [p - 4, mix(ST, hookPrep)], [p + 2, mix(ST, legs(0, 0, -0.1, 0, 0, 0, -0.04, 0.03), hookL)], [a, mix(ST, legs(0, 0, -0.1, 0, 0, 0, -0.04, 0.03), hookL)], [T, G]], ease3); fists(P); }); }
   else { const { p, a, T } = act('A3'); def('A3', T, (t, P, c) => { // ombrada curta final
     life(P, c, 0.3);
     const B = mix(legs(0.42, 0, 0, -0.1, 0, 0.5, -0.16, 0.12), { hips: [0, -0.6, 0], chest: [0.15, -0.55, 0], spine: [0.2, -0.1, 0], head: [-0.15, 0.9, 0] }, arm('L', 1, -0.35, -0.4, -2.2), arm('R', -1, -0.4, -0.3, -2.2));
     keyed(P, t, [[0, G], [p - 4, mix(G, legs(0, 0, 0, -0.05, 0, 0.2, -0.06, -0.05), { chest: [0.05, 0.25, 0] })], [p + 2, B], [a, B], [T, G]], ease3); fists(P);
   }); }
   // direcionais
-  if (!hyb) { const { p, a, T } = act('Af'); def('Af', T, (t, P, c) => { // passo, ombrada, direto curto
+  if (!hv('Af')) { const { p, a, T } = act('Af'); def('Af', T, (t, P, c) => { // passo, ombrada, direto curto
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [6, mix(legs(0.3, 0.12, 0, -0.18, 0, 0.3, -0.08, 0.06), { hips: [0, 0.35, 0], chest: [0.15, 0.5, 0], spine: [0.15, 0.1, 0], head: [-0.1, -0.6, 0] }, arm('R', -1, -0.4, -0.25, -2.2), arm('L', 1, -0.6, -0.2, -2.0))],
       [p + 1, mix(legs(0.38, 0, 0, -0.12, 0, 0.5, -0.12, 0.14), { hips: [0, 0.45, 0], chest: [0.2, 0.55, 0], spine: [0.15, 0.1, 0], head: [-0.1, -0.7, 0] }, arm('R', -1, -0.5, -0.2, -2.0), arm('L', 1, -0.6, -0.2, -2.0))],
@@ -237,8 +242,8 @@ export function bipedAnims(rest, form) {
   }); }
   { const { p, a, T } = act('Aair'); def('Aair', T, (t, P, c) => { // punho/cotovelo descendente; pernas equilibram
     life(P, c, 0.3);
-    const up = hyb ? arm('R', -1, -2.6, -0.3, -2.3) : arm('R', -1, -2.7, 0.1, -0.5);
-    const dn = hyb ? arm('R', -1, -1.1, -0.3, -2.4) : arm('R', -1, -0.9, -0.1, -0.1);
+    const up = hv('Aair') ? arm('R', -1, -2.6, -0.3, -2.3) : arm('R', -1, -2.7, 0.1, -0.5);
+    const dn = hv('Aair') ? arm('R', -1, -1.1, -0.3, -2.4) : arm('R', -1, -0.9, -0.1, -0.1);
     keyed(P, t, [[0, AIR], [p - 2, mix(AIR, up, { spine: [-0.2, 0, 0] })], [p + 2, mix(AIR, dn, { spine: [0.35, 0, 0], head: [-0.25, 0, 0] }, legs(-0.05, 0.3, 0.3, -0.2, 0.25, 0.4, 0, 0))], [a, mix(AIR, dn, { spine: [0.35, 0, 0] })], [T, AIR]], ease3); fists(P);
   }); }
   // fortes F1/F2/F3 (recolher a perna antes de cada troca de apoio)
@@ -252,7 +257,7 @@ export function bipedAnims(rest, form) {
     const K = mix(GA, legs(0.12, 0, 0.1, 0.62, 0.86, -0.25, -0.06, 0), { hips: [0, 1.0, 0], spine: [-0.1, -0.25, -0.25], chest: [0, -0.3, -0.1], head: [0, -0.7, 0.15], thigh_R: [0, 0, -0.6] });
     keyed(P, t, [[0, G], [p - 6, mix(GA, legs(0.14, 0, 0.1, 0.1, 0.45, 0.2, -0.08, 0), { hips: [0, 0.5, 0], chest: [0, -0.2, 0], head: [0, -0.4, 0], thigh_R: [0, 0, -0.35] })], [p + 1, K], [a, K], [a + 6, mix(GA, legs(0.12, 0, 0, 0.15, 0.4, 0.1, -0.08, 0), { hips: [0, 0.4, 0] })], [T, G]], ease3); fists(P);
   }); }
-  if (!hyb) { const { p, T } = act('F3'); def('F3', T, (t, P, c) => { // pisão final: joelho alto e planta a sola
+  if (!hv('F3')) { const { p, T } = act('F3'); def('F3', T, (t, P, c) => { // pisão final: joelho alto e planta a sola
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [p - 6, mix(GA, legs(0.12, 0, 0, 0.25, 0.62, 0.35, -0.04, 0), { spine: [-0.08, 0, 0] })], [p, mix(GA, legs(0.12, 0, 0, 0.5, 0, 0, -0.16, 0.08), { spine: [0.2, 0, 0], head: [-0.15, 0, 0] })], [p + 4, mix(GA, legs(0.12, 0, 0, 0.5, 0, 0, -0.2, 0.08), { spine: [0.22, 0, 0] })], [T, G]], ease3); fists(P);
   }); }
@@ -261,7 +266,7 @@ export function bipedAnims(rest, form) {
     const lt = c.land ?? p; // pouso real
     keyed(P, t, [[0, G], [5, mix(CR, GA)], [9, mix(legs(0.2, 0.45, 0.2, 0.05, 0.4, 0.3, 0.05, 0), arm('L', 1, -2.0, 0.4, -0.6), arm('R', -1, -2.0, 0.4, -0.6))], [Math.max(10, lt - 1), mix(legs(0.3, 0.05, 0, 0.12, 0.05, 0, 0.0, 0.04), arm('L', 1, -1.2, 0.4, -0.5), arm('R', -1, -1.2, 0.4, -0.5))], [lt + 3, mix(legs(0.3, 0, 0, 0.1, 0, 0, -0.32, 0.04), { spine: [0.35, 0, 0], head: [-0.3, 0, 0] }, arm('L', 1, -0.3, 0.3, -1.0), arm('R', -1, -0.3, 0.3, -1.0))], [T, G]]); fists(P);
   }); }
-  if (!hyb) { const { p, a, T } = act('Ff'); def('Ff', T, (t, P, c) => { // passo e chute frontal com a sola à frente
+  if (!hv('Ff')) { const { p, a, T } = act('Ff'); def('Ff', T, (t, P, c) => { // passo e chute frontal com a sola à frente
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [p - 5, mix(GA, legs(0.3, 0, 0, 0.05, 0.5, -0.1, -0.06, 0.08), kickBack)], [p + 1, mix(GA, legs(0.32, 0, 0, 0.82, 0.62, -1.0, -0.04, 0.1), kickBack, { spine: [-0.15, 0, 0] })], [a, mix(GA, legs(0.32, 0, 0, 0.82, 0.62, -1.0, -0.04, 0.1), kickBack)], [T, G]], ease3); fists(P);
   }); }
@@ -275,7 +280,7 @@ export function bipedAnims(rest, form) {
     const K = mix(spun, legs(0.08, 0, 0.1, -0.85, 0.66, 0.5, -0.1, 0), { spine: [0.25, 0.3, 0], head: [-0.2, 0.9, 0] }, arm('L', 1, -0.5, 0.3, -1.6), arm('R', -1, -0.3, 0.4, -1.5));
     keyed(P, t, [[0, G], [p - 6, mix(GA, legs(0.15, 0, 0.1, -0.15, 0, 0.3, -0.1, -0.04), { hips: [0, -1.4, 0], chest: [0, 0.3, 0], head: [0, 1.0, 0] })], [p - 1, mix(spun, legs(0.08, 0, 0.1, -0.15, 0.45, 0.3, -0.1, 0), GA)], [p + 2, K], [a, K], [a + 7, mix(spun, legs(0.1, 0, 0.1, -0.2, 0.3, 0.2, -0.1, 0), GA)], [T, G]], ease3); fists(P);
   }); }
-  if (!hyb) { const { p, a, T } = act('Fu'); def('Fu', T, (t, P, c) => { // chute ascendente com elevação e pouso
+  if (!hv('Fu')) { const { p, a, T } = act('Fu'); def('Fu', T, (t, P, c) => { // chute ascendente com elevação e pouso
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [p - 4, mix(CR, GA)], [p + 1, mix(GA, legs(-0.05, 0.05, 0.5, 0.38, 1.18, -0.6, 0.05, 0), { spine: [-0.32, 0, 0], chest: [-0.1, 0, 0], head: [0.2, 0, 0] })], [a, mix(GA, legs(-0.05, 0.05, 0.5, 0.3, 1.2, -0.5, 0.05, 0), { spine: [-0.32, 0, 0] })], [a + 8, mix(AIR)], [T, G]], ease3); fists(P);
   }); }
@@ -283,7 +288,7 @@ export function bipedAnims(rest, form) {
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [p - 4, mix(CR, GA)], [p, mix(GA, legs(-0.05, 0.05, 0.4, 0.3, 0.78, 0.5, 0.05, 0), { spine: [0.1, 0, 0] })], [p + 4, mix(GA, legs(-0.05, 0.05, 0.4, 0.35, 1.15, -0.7, 0.05, 0), { spine: [-0.3, 0, 0], head: [0.2, 0, 0] })], [a, mix(GA, legs(-0.05, 0.05, 0.4, 0.3, 1.18, -0.6, 0.05, 0), { spine: [-0.3, 0, 0] })], [a + 8, AIR], [T, G]], ease3); fists(P);
   }); }
-  if (!hyb) { const { p, T } = act('Fd'); def('Fd', T, (t, P, c) => { // pisão com joelho elevado, onda baixa
+  if (!hv('Fd')) { const { p, T } = act('Fd'); def('Fd', T, (t, P, c) => { // pisão com joelho elevado, onda baixa
     life(P, c, 0.3);
     keyed(P, t, [[0, G], [p - 6, mix(GA, legs(0.1, 0, 0, 0.22, 0.6, 0.3, -0.05, 0), { spine: [-0.05, 0, 0] })], [p, mix(GA, legs(0.1, 0, 0, 0.42, 0, 0, -0.22, 0.06), { spine: [0.28, 0, 0], head: [-0.2, 0, 0] })], [p + 5, mix(GA, legs(0.1, 0, 0, 0.42, 0, 0, -0.24, 0.06), { spine: [0.3, 0, 0] })], [T, G]], ease3); fists(P);
   }); }
@@ -294,7 +299,7 @@ export function bipedAnims(rest, form) {
   }); }
   { const { p, a, T } = act('Fair'); def('Fair', T, (t, P, c) => { // voadora dupla / voadora de calcanhar
     life(P, c, 0.3);
-    const K = hyb
+    const K = hv('Fair')
       ? mix(legs(0.0, 0.4, 0.3, 0.75, 0.55, -1.1, 0.05, 0), { spine: [-0.25, 0, 0], head: [0.15, 0, 0] }, arm('L', 1, -0.8, 0.6, -1.2), arm('R', -1, -0.4, 0.6, -1.2))
       : mix(legs(0.66, 0.4, -0.5, 0.6, 0.3, -0.5, 0.05, 0), { spine: [-0.3, 0, 0], head: [0.2, 0, 0] }, arm('L', 1, -0.5, 0.6, -1.2), arm('R', -1, -0.4, 0.6, -1.2));
     keyed(P, t, [[0, AIR], [p - 3, mix(legs(0.2, 0.55, 0.2, 0.15, 0.55, 0.2, 0.05, 0), { spine: [0.15, 0, 0] }, GA)], [p + 1, K], [a, K], [a + 6, AIR], [T, AIR]], ease3); fists(P);
@@ -436,6 +441,16 @@ export function bipedAnims(rest, form) {
     keyed(P, t, [[0, G], [9, mix(ST, GA, { chest: [0, -0.25, 0] }, legs(0.05, 0, 0, -0.05, 0, 0.2, -0.1, 0))], [13, mix(heelUp(legs(0.35, 0, 0, -0.18, 0, 0, -0.14, 0.12), 'R', 0.5), cross)], [17, mix(heelUp(legs(0.35, 0, 0, -0.18, 0, 0, -0.16, 0.12), 'R', 0.5), cross)], [32, G]], ease3);
     fists(P);
   });
+  def('fatalPre', 120, (t, P, c) => { // 0–120 do fatal na forma bípede: golpe de entrada, pé pressiona o solo, energia comprime
+    if (t < 30) { A.fatalEntry.fn(t, P, c); return; }
+    life(P, c, 0.3);
+    const PRESS = mix(legs(0.3, 0, 0, -0.25, 0, 0.1, -0.2, 0.04), { spine: [0.2, 0, 0], chest: [0.12, 0, 0], head: [-0.05, 0, 0] }, arm('L', 1, -0.55, -0.3, -2.2), arm('R', -1, -0.5, -0.3, -2.25));
+    const SLAM = mix(PRESS, legs(0, 0, 0, 0.12, 0.5, 0.3, 0, 0));
+    keyed(P, t, [[30, mix(G, { spine: [0.05, 0, 0] })], [52, PRESS], [70, SLAM], [76, mix(PRESS, legs(0, 0, 0, 0.12, 0, 0, -0.04, 0))], [104, mix(PRESS, legs(0, 0, 0, 0.12, 0, 0, -0.06, 0), CLUTCH)], [119, CLUTCH]], ease3);
+    const sh = smooth(76, 119, t) * 0.025 * Math.sin(t * 2.3); P.rot('spine', sh, sh, 0);
+    fists(P);
+  });
+  if (opts.extend) opts.extend({ A, def, act, hyb, MV, ST, GA, G, CR, CG, AIR, GH, GL, CLUTCH, ERUPT, fists, open, life, legs, arm, hand, mix, keyed, env, smooth, lerp, TAU, SIDES, ease3, jab, cross, hookL, hookPrep, upper, upperPrep, heelUp, kickBack, knee, reactPose, xfade, runCharge, overlayUpper, gait, runO, walkO });
   return A;
 }
 

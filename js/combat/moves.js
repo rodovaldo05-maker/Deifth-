@@ -309,11 +309,17 @@ const FERA = {
 };
 
 export const MOVES = { humano: HUMANO, hibrido: HIBRIDO, fera: FERA };
-for (const [form, set] of Object.entries(MOVES)) {
-  for (const m of set.physical) { m.form = form; m.id = `FP-22-${form[0].toUpperCase()}-${m.key}`; m.cmd = cmdOf(m.key); }
-  for (const m of set.specials) m.form = form;
-  set.byKey = Object.fromEntries([...set.physical, ...set.specials].map((m) => [m.key, m]));
+finalizeMoves(MOVES, 'FP-22');
+/** completa form, ID, comando e índice por tecla de uma tabela de golpes { forma: { physical, specials } } */
+export function finalizeMoves(table, prefix) {
+  for (const [form, set] of Object.entries(table)) {
+    for (const m of set.physical) { m.form = form; m.id = `${prefix}-${form[0].toUpperCase()}-${m.key}`; m.cmd = cmdOf(m.key); }
+    for (const m of set.specials) m.form = form;
+    set.byKey = Object.fromEntries([...set.physical, ...set.specials].map((m) => [m.key, m]));
+  }
+  return table;
 }
+export { phys, special, sw, area, ev, FIST, SOLE, HEEL, KNEE, ELBOW, SHOULDER, TORSO, SNOUT, SKULL, HORN, FPAW, HPAW, CHEST_Q };
 function cmdOf(key) {
   const b = key[0] === 'A' ? 'Ataque' : 'Forte';
   const d = key.slice(1);

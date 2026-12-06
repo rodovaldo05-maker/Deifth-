@@ -26,7 +26,8 @@
   <h2>Personagem</h2><div class="row" id="chars"></div>
   <h2>Forma</h2><div class="row" id="forms"></div>
   <button class="big" id="transform">⚡ Transformar</button>
-  <h2>Animação</h2><div class="row" id="anims"></div>
+  <h2>Animações de vitrine</h2><div class="row" id="anims"></div>
+  <div style="font-size:11px;color:#8a9bc4;margin-top:4px">Os testes das animações dos guias V5.1 ficam no painel à direita.</div>
   <h2>Opções</h2>
   <label>Velocidade <input type="range" id="speed" min="0" max="2" step="0.05" value="1"><span id="spv">1.00×</span></label>
   <label><input type="checkbox" id="rot"> Girar câmera</label>
@@ -45,6 +46,7 @@ import { UnrealBloomPass } from '../js/vendor/three/addons/postprocessing/Unreal
 import { OutputPass } from '../js/vendor/three/addons/postprocessing/OutputPass.js';
 import { buildEnvMap } from '../js/render/env.js';
 import { FORMS, CHARACTERS, createCharacter, exportGLB, TransformFX, zipStore } from '../js/characters/index.js';
+import { mountGuidePanel } from '../js/combat/guide-panel.js';
 
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
@@ -92,6 +94,7 @@ let current = [], mode = q.get('form') || 'humano', anim = q.get('anim') || 'idl
 let charId = FORMS[mode]?.char || q.get('char') || 'cavalo';
 if (mode === 'todos' && q.get('char')) charId = q.get('char');
 let skelHelpers = [];
+let panel = null; // painel de testes das animações dos guias V5.1
 
 function layout() {
   for (const c of Object.values(chars)) c.root.removeFromParent();
@@ -111,6 +114,7 @@ function layout() {
   const far = (ids.length > 1 ? 2.1 : current[0].built.kind === 'quad' ? 1.25 : 1) * Math.max(1, (ids.length > 1 ? 1.5 : 0.85) / cam.aspect);
   if (!q.has('az')) { controls.target.set(0, 1.05, 0); cam.position.set(2.2 * far, 1.55, 4.6 * far); }
   refreshUI(); refreshSkel(); refreshWire();
+  panel?.refresh();
 }
 function refreshSkel() {
   skelHelpers.forEach((h) => h.removeFromParent()); skelHelpers = [];
@@ -134,7 +138,7 @@ function refreshUI() {
   const names = mode === 'todos' ? ['idle', 'walk', 'run', 'roar', 'hit', 'death'] : current[0].clipNames;
   for (const n of names) {
     const b = document.createElement('button'); b.textContent = current[0].clipLabel(n); b.className = n === anim ? 'on' : '';
-    b.onclick = () => { anim = n; for (const c of current) c.play(c.clipNames.includes(n) ? n : 'idle'); refreshUI(); }; ab.appendChild(b);
+    b.onclick = () => { panel?.stop(); anim = n; for (const c of current) c.play(c.clipNames.includes(n) ? n : 'idle'); refreshUI(); }; ab.appendChild(b);
   }
   const s = current.map((c) => `${FORMS[c.id].name}: ${c.tris.toLocaleString('pt-BR')} triângulos · ${c.bones} ossos · ${c.clipNames.length} animações`).join('\n');
   document.getElementById('stats').textContent = s;
@@ -162,7 +166,7 @@ if (exportBtn) exportBtn.onclick = async () => {
 let busy = false;
 document.getElementById('transform').onclick = () => {
   if (busy || mode === 'todos') return;
-  busy = true;
+  busy = true; panel?.stop();
   const ORDER = CHARACTERS[charId].forms;
   const from = getChar(mode), toId = ORDER[(ORDER.indexOf(mode) + 1) % 3], to = getChar(toId);
   const lead = from.clipNames.includes('transform') ? 'transform' : 'roar';
@@ -183,6 +187,7 @@ let last = performance.now(), tt = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; tt += dt;
   const sp = +document.getElementById('speed').value;
+  panel?.update(dt);
   for (const c of current) {
     c.update(dt * sp);
     if (c.popIn !== undefined) { c.popIn = Math.min(1, c.popIn + dt * 3); const k = 1 - (1 - c.popIn) ** 3; c.root.scale.setScalar(0.85 + 0.15 * k); if (c.popIn >= 1) delete c.popIn; }
@@ -195,6 +200,7 @@ function frame(now) {
   composer.render();
   requestAnimationFrame(frame);
 }
+panel = mountGuidePanel({ scene, fx, controls, cam, getChar, currentForm: () => mode, showForm: (id) => { mode = id; anim = 'idle'; layout(); }, accent: () => CHARACTERS[charId].accent });
 layout();
 if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 8) * Math.PI / 180, d = +(q.get('d') || 4.5), ty = +(q.get('ty') || 1.05);
@@ -206,14 +212,17 @@ if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   controls.update();
   const ts = (q.get('grid') || q.get('t') || '0').split(',').map(Number);
   const out = document.createElement('canvas'); out.width = W * ts.length; out.height = H; const g2 = out.getContext('2d');
+  const gk = q.get('guide'); // ?guide=S1&t=10,20 → ticks do item do guia
+  if (q.has('gui')) document.getElementById('gt').style.display = ''; else document.getElementById('gt').style.display = 'none';
   ts.forEach((t, i) => {
-    for (const c of current) { c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 }); c.cur.time = t; c.update(0); c.time = t; c.update(0); }
+    if (gk) { panel.capture(gk, t); for (const c of current) { c.update(0); } }
+    else for (const c of current) { c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 }); c.cur.time = t; c.update(0); c.time = t; c.update(0); }
     composer.render(); g2.drawImage(r.domElement, i * W, 0);
   });
   document.body.innerHTML = ''; document.body.style.overflow = 'visible'; document.body.appendChild(out);
   window.__done = true;
 } else requestAnimationFrame(frame);
-window.__chars = chars;
+window.__chars = chars; window.__view = { cam, controls };
 const tog = document.getElementById('tog'); if (tog) tog.onclick = () => document.getElementById('ui').classList.toggle('closed');
 if (innerWidth <= 640) document.getElementById('ui')?.classList.add('closed');
 if (!q.has('w')) addEventListener('resize', () => { const w = innerWidth, h = innerHeight; r.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); });

@@ -6,7 +6,7 @@ Jogo de corrida 3D original (HTML5 + WebGL2 + Three.js) focado em drift técnico
 
 ```bash
 npm start          # servidor estático em http://localhost:8080
-npm test           # 239 testes automatizados (física, suspensão, aero, pista, drift, saves, personagens)
+npm test           # 255 testes automatizados (física, suspensão, aero, pista, drift, saves, personagens, animações dos guias)
 ```
 
 Módulos ES exigem `http://` (abrir o `index.html` direto do disco não funciona). Qualquer servidor estático serve.
@@ -124,6 +124,7 @@ Mesmo estilo facetado e os mesmos esqueletos (logo, as mesmas animações), em `
 - **Completa** (segue a folha de referência frente/lado/costas): leão branco robusto, de peito fundo e postura larga; chifres vermelhos em crescente com anéis; placa de diamante branca com borda vermelha na testa, crista de espinhos brancos, sobrancelhas em V e olhos vermelho-amarelos; mandíbula aberta com presas; juba de cinco anéis de tufos facetados com mechas vermelhas; armaduras brancas com friso vermelho (peitoral em V, ombreiras com espinhos, placas dos quadris e da garupa); lâminas vermelhas ao longo da espinha e crista de energia; cauda cheia que sobe e se enrola, com franja vermelha por fora e chama na ponta; patas grossas com cotoveleiras de espinhos, braçadeiras vermelhas, boletos peludos e garras de marfim. 36 mil triângulos, 35 ossos (cabeça, pescoço, patas e cauda reposicionados para a silhueta leonina).
 
 - **Visualizador:** `npm start` e abra `http://localhost:8080/dev/personagens.html`: escolha o personagem (Cavalo Demônio ou Besta) e a forma, botão **Transformar** (humana → híbrida → completa, com efeito de energia na cor do personagem), todas as animações, esqueleto, aramado e exportação.
+- **Teste das animações dos guias V5.1** (painel à direita do visualizador; no celular, botão **🎬 Testes**): para cada personagem e forma, botões agrupados como nos dois guias — *Locomoção*, *Defesa e reações*, *Dash* (5), *Golpes físicos* (12 famílias, 16 golpes: A1/A2/A3, →/←/↑/↓ + Ataque, Ataque no ar, F1/F2/F3, →/←/↑/↓ + Forte, Forte no ar), *Especiais* (7, com os IDs FP-22-H/I/C e FP-16-H/I/C), *Transformação e despertar* (T_out 19 + T_in 20 ticks com troca de forma) e *Golpe fatal* (Cavalgada do Fim dos Mundos, 780 ticks; Extinção dos Soberanos, 840 ticks; nas formas bípedes a completa entra no tick 120). Linha do tempo com as fases preparação/ativo/recuperação nos ticks da ficha, eventos de contato (contato, área, investida, pouso, reação, rajada com pulsos, captura) e marcos do fatal; tocar/pausar, tick a tick, arrastar a linha do tempo, velocidade 0,1×–1×, repetir, **▶ todos** por seção, volumes de contato (hitboxes) e deslocamento do corpo (avanços, salto balístico e pouso). Clipes cozidos sob demanda a 60 quadros por segundo (um por tick) com IK: pés e patas apoiados não deslizam (`js/combat/plant.js` nas quadrúpedes). Código: `js/combat/guide.js` (catálogo e cozimento), `guide-panel.js` (painel), `poses-biped.js`, `poses-besta.js` e `poses-quad.js` (coreografias), `moves.js` e `moves-besta.js` (fichas).
 - **Arquivos GLB** (malha + esqueleto + animações): `models/personagens/{humano,hibrido,fera,besta_humano,besta_hibrido,besta_fera}.glb`. Para gerar de novo: `node --import ./tests/register.mjs tools/export-characters.mjs`.
 
 ## Rally Chaos ONLINE (v0.21)

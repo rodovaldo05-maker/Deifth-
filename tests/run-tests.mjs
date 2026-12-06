@@ -18,6 +18,11 @@ import { readFileSync } from 'node:fs';
 import { requestDrive, onCarContact, LAMENTO_M } from '../js/physics/celeste.js';
 import { MANUAL } from '../js/data/modelManual.js';
 import { createCharacter, FORMS } from '../js/characters/index.js';
+import { GuideAnims, rootMotion } from '../js/combat/guide.js';
+import { MOVES, DASH } from '../js/combat/moves.js';
+import { MOVES_B, DASH_B, FATAL_B } from '../js/combat/moves-besta.js';
+import { makePoseRig, solveQuadLegs, QUAD_LEGS } from '../js/combat/plant.js';
+import { Pose } from '../js/characters/anim.js';
 import * as THREE from 'three';
 
 let pass = 0, fail = 0;
@@ -721,6 +726,67 @@ console.log('Personagens 3D (Cavalo Demônio e Besta: humana, híbrida, completa
       ok(minY > -0.03 && minY < 0.12, `altura mínima dos pés ${minY.toFixed(3)}`);
     });
   }
+}
+
+console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
+{
+  const PHYS = ['A1', 'A2', 'A3', 'Af', 'Ab', 'Au', 'Ad', 'Aair', 'F1', 'F2', 'F3', 'Ff', 'Fb', 'Fu', 'Fd', 'Fair'];
+  t('Besta: 16 golpes físicos e 7 especiais por forma, IDs FP-16-H/I/C-01…07, fatal de 840 ticks', () => {
+    for (const [f, L] of [['humano', 'H'], ['hibrido', 'I'], ['fera', 'C']]) {
+      const T = MOVES_B[f];
+      ok(T.physical.length === 16 && T.specials.length === 7, f);
+      T.specials.forEach((m, i) => ok(m.id === `FP-16-${L}-0${i + 1}`, m.id));
+      for (const m of [...T.physical, ...T.specials]) ok(m.total === m.ph[0] + m.ph[1] + m.ph[2] && m.events.length > 0, m.key);
+    }
+    ok(FATAL_B.ticks === 840 && FATAL_B.beats.length === 7);
+  });
+  t('Besta: dash 4/10/12, 4/10/12, 4/9/13, 5/10/14, 5/10/14', () => {
+    ok(['n', 'f', 'b', 'u', 'd'].map((d) => DASH_B[d].ticks.join('/')).join(' ') === '4/10/12 4/10/12 4/9/13 5/10/14 5/10/14');
+  });
+  for (const id of Object.keys(FORMS)) {
+    const c = createCharacter(id, { clips: false });
+    const L = new GuideAnims(c);
+    const MV = (c.char === 'besta' ? MOVES_B : MOVES)[c.form].byKey;
+    t(`${id}: catálogo com 7 seções; 16 golpes físicos e 7 especiais com os ticks da ficha`, () => {
+      ok(L.groups.map((g) => g.id).join(',') === 'loco,def,dash,phys,spec,trans,fatal');
+      const g = Object.fromEntries(L.groups.map((x) => [x.id, x.items]));
+      ok(g.phys.map((i) => i.key).join() === PHYS.join() && g.spec.length === 7 && g.dash.length === 5);
+      for (const k of [...PHYS, 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']) ok(L.anims[k] && L.anims[k].ticks === MV[k].total, `${k}: ${L.anims[k]?.ticks} ≠ ${MV[k].total}`);
+      const dash = (c.char === 'besta' ? DASH_B : DASH);
+      if (!L.quad) for (const d of ['n', 'f', 'b', 'u', 'd']) ok(L.anims['dash_' + d].ticks === dash[d].ticks.reduce((a, b) => a + b), 'dash_' + d);
+      ok(L.anims.T_out.ticks + L.anims.T_in.ticks === 39 && L.anims.awaken.ticks === 39, 'transformação/despertar 39 ticks');
+      ok(g.trans.length === 3 && g.fatal.length === 2);
+      ok(L.quad ? L.anims.fatal.ticks === (c.char === 'besta' ? 840 : 780) : L.anims.fatalPre.ticks === 120, 'fatal');
+    });
+    t(`${id}: todos os clipes do catálogo cozinham a 60 Hz sem valores inválidos`, () => {
+      const names = new Set();
+      for (const g of L.groups) for (const i of g.items) (i.seq ? i.seq.filter((s) => s.form === c.form).map((s) => s.anim) : [i.anim]).forEach((n) => names.add(n));
+      for (const n of names) {
+        const r = L.get(n); ok(r, n);
+        ok(Math.abs(r.clip.duration - r.anim.ticks / 60) < 1e-9, n);
+        for (const tr of r.clip.tracks) for (const v of tr.values) if (!Number.isFinite(v)) throw new Error(`${n}: ${tr.name}`);
+      }
+    });
+  }
+  t('quadrúpedes: patas apoiadas ficam no lugar (IK) no repouso — erro < 1 cm', () => {
+    for (const [id, ch, MV] of [['fera', 'cavalo', MOVES.fera.byKey], ['besta_fera', 'besta', MOVES_B.fera.byKey]]) {
+      const c = createCharacter(id, { clips: false });
+      const L = new GuideAnims(c), rig = makePoseRig(c.skeleton, c.built.rest), fk = makePoseRig(c.skeleton, c.built.rest);
+      const e = new THREE.Euler();
+      for (let tk = 0; tk < L.anims.idle.ticks; tk += 12) {
+        const P = new Pose(); L.anims.idle.fn(tk, P, { time: tk / 60 }); solveQuadLegs(P, rig);
+        for (const [n, b] of Object.entries(fk.bones)) { const r = P.r[n]; r ? b.quaternion.setFromEuler(e.set(r[0], r[1], r[2], 'YXZ')) : b.quaternion.identity(); b.position.copy(c.built.rest.get(n)); if (P.p[n]) b.position.add(new THREE.Vector3(...P.p[n])); }
+        fk.root.updateMatrixWorld(true);
+        for (const k of Object.keys(QUAD_LEGS)) { const d = fk.bones[QUAD_LEGS[k][3]].getWorldPosition(new THREE.Vector3()).distanceTo(fk.pawRest[k]); ok(d < 0.01, `${id} ${k} tick ${tk}: ${d.toFixed(4)} m`); }
+      }
+    }
+  });
+  t('deslocamento simulado: salto balístico pousa e golpe aéreo pousa dentro da janela de pouso', () => {
+    const fu = MOVES.humano.byKey.Fu, rm = rootMotion({ ticks: fu.total }, { move: fu }, false);
+    ok(rm.land > fu.jump.tick && rm.y[rm.land] === 0 && Math.max(...rm.y) > 0.3, 'Fu');
+    const s7 = MOVES_B.hibrido.byKey.S7, le = s7.events.find((e) => e.type === 'land'), r7 = rootMotion({ ticks: s7.total }, { move: s7 }, false);
+    ok(r7.air && r7.land >= le.from && r7.land < le.to && r7.y[0] > 1, 'S7');
+  });
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);
