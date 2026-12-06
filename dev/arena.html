@@ -52,6 +52,11 @@
   .p1 .wins{left:44px}.p2 .wins{right:44px}
   .wins i{width:12px;height:12px;transform:rotate(45deg);background:#20283a;border:2px solid #c8962e}
   .wins i.on{background:radial-gradient(circle,#fff6c4,#f6cf5c 50%,#b8801e)}
+  .mk{position:absolute;top:111px;display:none;gap:5px;align-items:center}
+  .mk.show{display:flex}
+  .p1 .mk{left:96px}.p2 .mk{right:96px;flex-direction:row-reverse}
+  .mk i{width:18px;height:18px;background:#2a2f44;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);transition:background .2s,transform .2s}
+  .mk i.on{background:radial-gradient(circle at 50% 45%,#fffbe8,#f5e3a0 40%,#d7b650 75%);transform:scale(1.18)}
   .combo{position:absolute;top:150px;font:900 30px/1 "Trebuchet MS",sans-serif;color:#ffe08a;opacity:0;transition:opacity .2s}
   .p1 .combo{left:30px}.p2 .combo{right:30px}
   .combo small{font-size:15px;color:#fff;display:block}
@@ -167,6 +172,7 @@
     <div class="sub"><div class="vig"><i></i></div><div class="grd"><i></i></div></div>
     <div class="lvl ol"><span><b>Nv.</b> 100</span><span class="sty"></span></div>
     <div class="wins"><i></i><i></i></div>
+    <div class="mk" title="Marcas celestiais"><i></i><i></i><i></i></div>
     <div class="combo ol"></div>
   </div>
   <div class="pl p2" id="P2">
@@ -177,6 +183,7 @@
     <div class="sub"><div class="vig"><i></i></div><div class="grd"><i></i></div></div>
     <div class="lvl ol"><span><b>Nv.</b> 100</span><span class="sty"></span></div>
     <div class="wins"><i></i><i></i></div>
+    <div class="mk" title="Marcas celestiais"><i></i><i></i><i></i></div>
     <div class="combo ol"></div>
   </div>
   <div class="grp" id="top">
@@ -245,7 +252,7 @@ import { HZ, canFatal, FORM_RULES, AWAKEN } from '../js/combat/rules.js';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
-const STYLE = { besta: 'Guerreiro Absoluto', cavalo: 'Estilo das Pernas Tempestuosas' };
+const STYLE = { besta: 'Guerreiro Absoluto', cavalo: 'Estilo das Pernas Tempestuosas', tigre: 'Estilo da Garra Celestial' };
 const LOW = innerWidth * innerHeight < 700000 || matchMedia('(pointer:coarse)').matches;
 
 // ------------------------------------------------------------------ renderização
@@ -308,7 +315,8 @@ function shoot(F, ch, side, { fatal = false } = {}) {
   const head = c.root.getObjectByName('head').getWorldPosition(v).clone(); if (!F.quad) head.y += 0.11;
   const sx = side ? 1 : -1, quad = F.quad, acc = new THREE.Color(CHARACTERS[ch].accent);
   if (fatal) {
-    key.color.set(0xff4030); key.intensity = 1.2; rim.color.set(0xff1a1a); rim.intensity = 7; hemi.intensity = 0.25; hemi.color.set(0xff4040);
+    if (ch === 'tigre') { key.color.set(0xfff0c8); key.intensity = 1.4; rim.color.set(0xd7b650); rim.intensity = 7; hemi.intensity = 0.3; hemi.color.set(0x8a7440); }
+    else { key.color.set(0xff4030); key.intensity = 1.2; rim.color.set(0xff1a1a); rim.intensity = 7; hemi.intensity = 0.25; hemi.color.set(0xff4040); }
     pc.position.copy(head).add(new THREE.Vector3(quad ? 2.0 : 1.2, 0.12, quad ? 0.55 : 0.3)); pc.lookAt(head.x, head.y - 0.02, head.z + (quad ? 0.18 : 0)); pc.fov = quad ? 24 : 22;
     key.position.copy(pc.position).add(new THREE.Vector3(0, 2, 0)); rim.position.copy(head).add(new THREE.Vector3(-2, 1, -1.5));
   } else {
@@ -342,7 +350,7 @@ async function menuThumbs() {
 }
 
 // ------------------------------------------------------------------ menu
-const CH = { besta: { nome: 'Besta', sub: 'Guerreiro Absoluto' }, cavalo: { nome: 'Cavalo Demônio', sub: 'Pernas Tempestuosas' } };
+const CH = { besta: { nome: 'Besta', sub: 'Guerreiro Absoluto' }, cavalo: { nome: 'Cavalo Demônio', sub: 'Pernas Tempestuosas' }, tigre: { nome: 'Tigre Branco', sub: 'Garra Celestial' } };
 const thumbs = {};
 function opts(el, list, key, onPick) {
   el.innerHTML = '';
@@ -420,6 +428,7 @@ function bindMatch(m) {
       case 'forma': note(me, d === 'humano' ? 'Forma Humana' : `Forma ${formName(who.ch, d)}!`); break;
       case 'despertar': note(me, 'DESPERTAR!'); break;
       case 'aparada': note(me, 'APARADA!'); break;
+      case 'marcaUsa': note(me, `MARCAS ×${d} · +${d * 5}%`); break;
       case 'quebra': note(me, 'GUARDA QUEBRADA!'); break;
       case 'golpe': { const mv = who.MV[d]; if (mv?.kind === 'especial') note(me, mv.nome); break; }
       case 'acerto': if (d.combo >= 2) showCombo(me, d.combo); break;
@@ -444,7 +453,7 @@ function deny(what) {
 }
 
 // ------------------------------------------------------------------ HUD dinâmico
-const hudEl = [0, 1].map((i) => { const p = $(i ? 'P2' : 'P1'); return { fi: p.querySelector('.fi'), tr: p.querySelector('.tr'), pct: p.querySelector('.pct'), vig: p.querySelector('.vig i'), grd: p.querySelector('.grd i'), sty: p.querySelector('.sty'), wins: p.querySelectorAll('.wins i'), img: $(i ? 'pt2' : 'pt1'), trail: 100, hold: 0, form: null } });
+const hudEl = [0, 1].map((i) => { const p = $(i ? 'P2' : 'P1'); return { fi: p.querySelector('.fi'), tr: p.querySelector('.tr'), pct: p.querySelector('.pct'), vig: p.querySelector('.vig i'), grd: p.querySelector('.grd i'), sty: p.querySelector('.sty'), wins: p.querySelectorAll('.wins i'), mk: p.querySelector('.mk'), mki: p.querySelectorAll('.mk i'), img: $(i ? 'pt2' : 'pt1'), trail: 100, hold: 0, form: null } });
 function refreshStatic() {
   for (const f of match.f) hudEl[f.side].sty.textContent = STYLE[f.ch];
   $('fruta').textContent = GUIDE_CHARS[match.f[0].ch].nome; $('estilo').textContent = STYLE[match.f[0].ch];
@@ -463,6 +472,7 @@ function hud(dt) {
     h.pct.textContent = Math.ceil(hp) + '%';
     h.vig.style.width = f.res.vigor + '%'; h.grd.style.width = Math.max(0, f.guardHp) + '%';
     h.wins.forEach((w, i) => w.classList.toggle('on', match.wins[f.side] > i));
+    const tig = f.ch === 'tigre'; h.mk.classList.toggle('show', tig); if (tig) h.mki.forEach((s, i) => s.classList.toggle('on', f.marks.length > i)); // marcas celestiais (até 3, 8 s cada)
     if (h.form !== f.form && P) { h.img.src = P[f.side + f.form]; h.form = f.form; }
   }
   const me = match.f[0], op = match.f[1];
@@ -582,6 +592,11 @@ function updateCam(dt, snap = false) {
   let tp, tl, fov = 46;
   if (!match) { // menu: órbita lenta pela arena
     const a = camT * 0.06; tp = new THREE.Vector3(Math.cos(a) * 12, 3.4, Math.sin(a) * 7); tl = new THREE.Vector3(Math.cos(a + 2.4) * 30, 3, Math.sin(a + 2.4) * 10);
+  } else if (match.fatal && match.fatal.A.ch === 'tigre') { // Sete Constelações: aproxima em 3/4 e baixa; recua na manifestação sem segui-la; volta ao eixo do X
+    const { A, T } = match.fatal, cx = (A.x + T.x) / 2, s = A.fatalSeq.t, sp = s >= 240 && s < 360;
+    const [back, h, az] = s < 120 ? [7.0, 1.75, 0.78] : s < 240 ? [7.8, 2.0, 0.55 + (s - 120) / 480] : sp ? [11.2, 3.0, 0.95] : s < 480 ? [8.2, 2.0, 0.62] : [9.0, 2.3, 0.5];
+    tp = new THREE.Vector3(cx + Math.sin(az) * back, h, Math.cos(az) * back);
+    tl = new THREE.Vector3(cx - (sp ? 1.1 * A.face : 0), sp ? 2.1 : s < 120 ? 1.6 : 1.3, 0); fov = sp ? 40 : 36;
   } else if (match.fatal) { // cena do golpe fatal: câmera cinematográfica lateral
     const { A, T } = match.fatal, cx = (A.x + T.x) / 2, s = A.fatalSeq.t, az = 0.45 + Math.sin(s / 160) * 0.35;
     tp = new THREE.Vector3(cx + Math.sin(az) * 9.5, 2.4 + Math.sin(s / 90) * 0.4, Math.cos(az) * 9.5); tl = new THREE.Vector3(cx, 1.3, 0); fov = 36;
@@ -622,6 +637,10 @@ function frame(now) {
     vfx.timeScale = match.slow > 0 ? 0.5 : 1;
   }
   updateCam(dt);
+  { // fatal do Tigre: o fundo escurece moderadamente na convocação e volta na vitória (o alvo continua visível)
+    const F = match?.fatal, s = F?.A.fatalSeq?.t ?? 0, dark = F && F.A.ch === 'tigre' && s >= 20 && s < 488 ? 0.74 : 1;
+    r.toneMappingExposure += (dark - r.toneMappingExposure) * Math.min(1, dt * 2.5);
+  }
   stage.update(paused ? 0 : dt);
   vfx.update(paused ? 0 : dt);
   hud(dt);

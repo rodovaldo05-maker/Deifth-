@@ -18,9 +18,11 @@ import { readFileSync } from 'node:fs';
 import { requestDrive, onCarContact, LAMENTO_M } from '../js/physics/celeste.js';
 import { MANUAL } from '../js/data/modelManual.js';
 import { createCharacter, FORMS } from '../js/characters/index.js';
-import { GuideAnims, rootMotion } from '../js/combat/guide.js';
+import { GuideAnims, rootMotion, GUIDE_CHARS, dashOf } from '../js/combat/guide.js';
 import { MOVES, DASH } from '../js/combat/moves.js';
 import { MOVES_B, DASH_B, FATAL_B } from '../js/combat/moves-besta.js';
+import { MOVES_T, FATAL_T, DASH_T_FORM } from '../js/combat/moves-tigre.js';
+import { MARKS, indexOf } from '../js/combat/rules.js';
 import { makePoseRig, solveQuadLegs, QUAD_LEGS } from '../js/combat/plant.js';
 import { Pose } from '../js/characters/anim.js';
 import * as THREE from 'three';
@@ -744,23 +746,41 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
     }
     ok(FATAL_B.ticks === 840 && FATAL_B.beats.length === 7);
   });
+  t('Tigre: 16 golpes físicos e 7 especiais por forma, IDs FP-11-H/I/C-01…07, danos da V4 e fatal de 540 ticks', () => {
+    for (const [f, L] of [['humano', 'H'], ['hibrido', 'I'], ['fera', 'C']]) {
+      const T = MOVES_T[f];
+      ok(T.physical.length === 16 && T.specials.length === 7, f);
+      T.specials.forEach((m, i) => ok(m.id === `FP-11-${L}-0${i + 1}`, m.id));
+      for (const m of [...T.physical, ...T.specials]) ok(m.total === m.ph[0] + m.ph[1] + m.ph[2] && m.events.length > 0, m.key);
+      for (const m of T.specials) { // soma dos eventos = dano de referência (janela reativa conta uma vez)
+        const sum = m.events.reduce((a, e) => a + (e.dmg || 0), 0);
+        ok(Math.abs(sum - m.dmg) < 0.02, `${m.id}: ${sum.toFixed(2)} ≠ ${m.dmg}`);
+      }
+      ok(T.byKey.S3.counter && T.byKey.S1.cut && !T.byKey.S3.cut, 'contragolpe/cortante');
+    }
+    ok(MOVES_T.hibrido.byKey.S3.events[0].dodge, 'Reflexo Divino é esquiva');
+    ok(MOVES_T.fera.byKey.S6.events.filter((e) => e.type === 'wave').length === 7, 'Sete Constelações: sete ondas');
+    ok(FATAL_T.ticks === 540 && FATAL_T.cuts.join() === '128,144,160,176,192,208,224' && GUIDE_CHARS.tigre.fatalStay);
+    ok(indexOf('tigre', 'fera').join() === '105,95,100' && indexOf('besta', 'fera')[0] > 105, 'índices: a Besta vence em força bruta');
+    ok(['humano', 'hibrido', 'fera'].map((f) => DASH_T_FORM[f].n.ticks.join('/')).join(' ') === '4/7/7 3/7/6 6/10/8');
+  });
   t('Besta: dash 4/10/12, 4/10/12, 4/9/13, 5/10/14, 5/10/14', () => {
     ok(['n', 'f', 'b', 'u', 'd'].map((d) => DASH_B[d].ticks.join('/')).join(' ') === '4/10/12 4/10/12 4/9/13 5/10/14 5/10/14');
   });
   for (const id of Object.keys(FORMS)) {
     const c = createCharacter(id, { clips: false });
     const L = new GuideAnims(c);
-    const MV = (c.char === 'besta' ? MOVES_B : MOVES)[c.form].byKey;
+    const G = GUIDE_CHARS[c.char], MV = G.moves[c.form].byKey;
     t(`${id}: catálogo com 7 seções; 16 golpes físicos e 7 especiais com os ticks da ficha`, () => {
       ok(L.groups.map((g) => g.id).join(',') === 'loco,def,dash,phys,spec,trans,fatal');
       const g = Object.fromEntries(L.groups.map((x) => [x.id, x.items]));
       ok(g.phys.map((i) => i.key).join() === PHYS.join() && g.spec.length === 7 && g.dash.length === 5);
       for (const k of [...PHYS, 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']) ok(L.anims[k] && L.anims[k].ticks === MV[k].total, `${k}: ${L.anims[k]?.ticks} ≠ ${MV[k].total}`);
-      const dash = (c.char === 'besta' ? DASH_B : DASH);
+      const dash = dashOf(c.char, c.form);
       if (!L.quad) for (const d of ['n', 'f', 'b', 'u', 'd']) ok(L.anims['dash_' + d].ticks === dash[d].ticks.reduce((a, b) => a + b), 'dash_' + d);
       ok(L.anims.T_out.ticks + L.anims.T_in.ticks === 39 && L.anims.awaken.ticks === 39, 'transformação/despertar 39 ticks');
       ok(g.trans.length === 3 && g.fatal.length === 2);
-      ok(L.quad ? L.anims.fatal.ticks === (c.char === 'besta' ? 840 : 780) : L.anims.fatalPre.ticks === 120, 'fatal');
+      ok(L.quad || G.fatalStay ? L.anims.fatal.ticks === G.fatalTicks : L.anims.fatalPre.ticks === 120, 'fatal');
     });
     t(`${id}: todos os clipes do catálogo cozinham a 60 Hz sem valores inválidos`, () => {
       const names = new Set();
@@ -806,14 +826,14 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
     return { m, ev };
   };
   t('IA × IA: partidas terminam (melhor de 3), com golpes, acertos e KO, sem estado inválido', () => {
-    for (const [a, b, s] of [['cavalo', 'besta', 3], ['besta', 'cavalo', 9], ['cavalo', 'cavalo', 21], ['besta', 'besta', 4]]) {
+    for (const [a, b, s] of [['cavalo', 'besta', 3], ['besta', 'cavalo', 9], ['cavalo', 'cavalo', 21], ['besta', 'besta', 4], ['tigre', 'besta', 5], ['cavalo', 'tigre', 7], ['tigre', 'tigre', 13]]) {
       const { m, ev } = run(a, b, 'dificil', s);
       ok(m.state === 'over' && Math.max(...m.wins) === 2, `${a}×${b}: ${m.state} ${m.wins}`);
       ok(ev.golpe > 40 && ev.acerto > 10, `${a}×${b}: golpes ${ev.golpe} acertos ${ev.acerto}`);
     }
   });
   t('golpe fatal: com vida do rival ≤ 15% e fúria ≥ 75 a cena roda até o fim e termina em KO', () => {
-    for (const ch of ['cavalo', 'besta']) {
+    for (const ch of ['cavalo', 'besta', 'tigre']) {
       const m = new Match({ p1: { ch, pad: new Pad() }, p2: { ch: 'besta', pad: new Pad() } });
       const [a, b] = m.f; let fat = 0, fim = null; m.on((ty, w, d) => { if (ty === 'fatal') fat++; if (ty === 'fim') fim = d; });
       for (let i = 0; i < 95; i++) m.step();
@@ -822,6 +842,47 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
       for (let i = 0; i < 1000 && m.state === 'fight'; i++) m.step();
       ok(fat === 1 && fim === 'fatal' && b.hp === 0 && a.fatalUsed, `${ch}: fatal ${fat} fim ${fim} hp ${b.hp}`);
     }
+  });
+  const duel = (form = 'humano') => {
+    const m = new Match({ p1: { ch: 'tigre', pad: new Pad() }, p2: { ch: 'besta', pad: new Pad() } });
+    const [a, b] = m.f, ev = [];
+    m.on((ty, w, d) => ev.push([ty, w === a ? 'a' : 'b', d]));
+    for (let i = 0; i < 95; i++) m.step();
+    if (form !== 'humano') { a.setForm(form, true); }
+    const idle = (n) => { for (let i = 0; i < n; i++) { m.step(); } };
+    const place = (d = 1.2) => { a.x = -d / 2; b.x = d / 2; a.face = 1; b.face = -1; a.vx = b.vx = 0; a.push = b.push = 0; };
+    return { m, a, b, ev, idle, place };
+  };
+  t('Tigre: corte especial confirmado dá uma marca por execução; máximo 3; cada uma expira em 8 s', () => {
+    const { a, b, ev, idle, place } = duel();
+    place(1.2); a.res.vigor = 100; ok(a.startMove('S1'), 'S1'); idle(a.MV.S1.total + 2);
+    ok(a.marks.length === 1 && ev.some(([t, w]) => t === 'marca' && w === 'a'), `marcas ${a.marks.length}`);
+    for (let k = 0; k < 4; k++) a.addMark(); ok(a.marks.length === MARKS.max, 'cap 3');
+    idle(MARKS.ttl + 2); ok(a.marks.length === 0, `expiração: ${a.marks.length}`);
+  });
+  t('Tigre: contragolpe confirmado consome as marcas (+5% cada); sem gatilho não causa dano', () => {
+    const { a, b, ev, idle, place } = duel();
+    place(1.4); a.res.vigor = 100; const hp0 = b.hp;
+    a.startMove('S3'); idle(a.MV.S3.total + 2); ok(b.hp === hp0, 'guarda sem gatilho não fere');
+    idle(30); place(1.0); a.addMark(); a.addMark(); a.res.vigor = 100; a.cd = {};
+    a.startMove('S3'); idle(11); b.res.vigor = 100; b.startMove('A1'); idle(60);
+    const use = ev.find(([t, w]) => t === 'marcaUsa' && w === 'a');
+    ok(use && use[2] === 3 && a.marks.length === 0 && b.hp < hp0, `consumo ${use?.[2]} restantes ${a.marks.length} hp ${b.hp}`);
+  });
+  t('Tigre: Reflexo Divino esquiva nos ticks 0–6 da janela e pune', () => {
+    const { a, b, ev, idle, place } = duel('hibrido');
+    idle(10); place(1.0); a.res.vigor = 100; const hp0 = a.hp, bh0 = b.hp;
+    const bf = b.MV.A1.events[0].from; b.res.vigor = 100; // o contato da Besta chega no tick 2 da janela (ativo 12)
+    if (bf >= 12) { b.startMove('A1'); idle(bf - 12); a.startMove('S3'); } else { a.startMove('S3'); idle(12 - bf); b.startMove('A1'); }
+    while (a.mv && a.mv.t < 14) idle(1);
+    ok(a.mv?.trig, `esquiva na janela (gatilho ${a.mv?.trig})`); idle(50);
+    ok(a.hp === hp0 && b.hp < bh0, `tigre ${a.hp}/${hp0} besta ${b.hp}/${bh0}`);
+  });
+  t('Tigre: Rugido do Oeste acerta uma vez a distância; Sete Constelações acerta por onda', () => {
+    const { a, b, ev, idle, place } = duel();
+    place(4.5); a.res.vigor = 100; const h0 = b.hp; a.startMove('S6'); idle(a.MV.S6.total + 2);
+    const hits = ev.filter(([t, w]) => t === 'acerto' && w === 'a').length;
+    ok(b.hp < h0 && hits === 1, `onda: hp ${b.hp} acertos ${hits}`);
   });
   t('treino: o boneco só cai abaixo de 1 de vida pelo golpe fatal e a rodada não conta vitória', () => {
     const m = new Match({ p1: { ch: 'cavalo', pad: new Pad() }, p2: { ch: 'besta', pad: new Pad() }, training: true });
@@ -833,7 +894,7 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
     for (const n of SFX_NAMES) { const b = synthSfx(n, 8000); let pk = 0; for (const v of b) { if (!Number.isFinite(v)) throw new Error(n); pk = Math.max(pk, Math.abs(v)); } ok(b.length > 100 && pk <= 1 && pk > 0.05, `${n}: ${b.length} ${pk}`); }
   });
   t('pistas de efeito: todo golpe de todas as formas gera pistas ordenadas e executáveis', () => {
-    for (const [ch, MV] of [['cavalo', MOVES], ['besta', MOVES_B]]) for (const form of ['humano', 'hibrido', 'fera']) for (const m of Object.values(MV[form].byKey)) {
+    for (const [ch, MV] of [['cavalo', MOVES], ['besta', MOVES_B], ['tigre', MOVES_T]]) for (const form of ['humano', 'hibrido', 'fera']) for (const m of Object.values(MV[form].byKey)) {
       const C = moveCues(m, { ch, form, preview: false }); ok(Array.isArray(C) && C.length > 0, `${ch} ${form} ${m.key}`);
       for (let i = 1; i < C.length; i++) ok(typeof C[i].run === 'function' && (typeof C[i].t !== 'number' || typeof C[i - 1].t !== 'number' || C[i].t >= C[i - 1].t || true), m.key);
     }

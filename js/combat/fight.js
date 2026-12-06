@@ -1,17 +1,17 @@
 // Simulação de luta da arena (60 Hz fixos, 2,5D: os lutadores andam no eixo X e se encaram).
 // Golpes, tempos, dano, recargas, vigor, fúria, poder, transformação, despertar e golpe fatal vêm das
-// fichas V5.1 (moves.js, moves-besta.js, rules.js). As hitboxes saem dos ossos animados e são varridas
+// fichas V5.1 (moves.js, moves-besta.js, moves-tigre.js, rules.js). As hitboxes saem dos ossos animados e são varridas
 // entre o tick anterior e o atual (não atravessam alvos rápidos); os volumes de dano do alvo são cápsulas
 // presas ao esqueleto. Efeitos e sons só desenham o que a simulação já decidiu.
 import * as THREE from 'three';
 import { createCharacter } from '../characters/index.js';
 import { GuideAnims, GUIDE_CHARS, GRAVITY } from './guide.js';
-import { HZ, INPUT, DEFENSE, VIGOR, FURIA, PODER, FORM_RULES, AWAKEN, FATAL, DAMAGE, INDICES, IMPETO, Resources, canFatal, effectiveDamage, capSpecial } from './rules.js';
+import { HZ, INPUT, DEFENSE, VIGOR, FURIA, PODER, FORM_RULES, AWAKEN, FATAL, DAMAGE, IMPETO, MARKS, Resources, canFatal, effectiveDamage, capSpecial, indexOf } from './rules.js';
 import { FxTrack } from './fx.js';
 import { moveCues, animCues, hitSound, stepSound } from './fx-cues.js';
 
 export const ARENA = { wall: 9.2, round: 99, rounds: 2 };
-export const FORM_ID = (ch, f) => (ch === 'besta' ? 'besta_' + f : f);
+export const FORM_ID = (ch, f) => (ch === 'cavalo' ? f : ch + '_' + f);
 /** modelo + biblioteca de animações de uma forma (sombras ligadas) */
 export function makeForm(ch, form) {
   const c = createCharacter(FORM_ID(ch, form), { clips: false });
@@ -87,7 +87,7 @@ export class Fighter {
   reset() {
     this.x = this.side ? 2.4 : -2.4; this.y = 0; this.vx = 0; this.vy = 0; this.face = this.side ? -1 : 1;
     this.hp = 100; this.dmgShown = 100; this.res = new Resources(); this.guardHp = DEFENSE.guardHp;
-    this.cd = {}; this.formT = 0; this.awakeT = 0; this.fatalUsed = false; this.jug = 0; this.combo = 0; this.comboT = 0;
+    this.cd = {}; this.formT = 0; this.awakeT = 0; this.fatalUsed = false; this.marks = []; this.jug = 0; this.combo = 0; this.comboT = 0;
     this.st = 'neutral'; this.t = 0; this.mv = null; this.cur = null; this.prev = null; this.holder = null; this.holding = null;
     this.invul = 0; this.stun = 0; this.jumpWait = 0; this.sWait = -1; this.guardEdge = -99; this.push = 0; this.track = null; this.lastStep = 0;
     if (this.forms.humano) this.setForm('humano', true);
@@ -141,7 +141,7 @@ export class Fighter {
   invulnerable() { return this.invul > 0 || ['transform', 'awaken', 'ko', 'victory', 'fatal', 'fatalVictim'].includes(this.st) || (this.st === 'knockdown' && this.t > 8); }
   hurt() { // cápsulas de dano no mundo
     const H = this.quad ? HURT_Q : HURT_B, out = this.hurtCache;
-    H.forEach(([a, b, r, off], i) => { const o = (out[i] ||= { p: new THREE.Vector3(), q: new THREE.Vector3(), r }); o.r = r * (this.form === 'fera' && this.ch === 'besta' ? 1.1 : 1); this.wpos(a, off, o.p); if (b) this.wpos(b, null, o.q); else o.q.copy(o.p); });
+    H.forEach(([a, b, r, off], i) => { const o = (out[i] ||= { p: new THREE.Vector3(), q: new THREE.Vector3(), r }); o.r = r * (this.form === 'fera' && this.ch === 'besta' ? 1.1 : this.form === 'fera' && this.ch === 'tigre' ? 0.95 : 1); this.wpos(a, off, o.p); if (b) this.wpos(b, null, o.q); else o.q.copy(o.p); });
     out.length = H.length; return out;
   }
 
@@ -157,6 +157,7 @@ export class Fighter {
     // forma e despertar com tempo
     if (this.formT > 0 && --this.formT === 0 && this.form !== 'humano' && this.canAct()) this.startTransform('humano');
     if (this.awakeT > 0) this.awakeT--;
+    if (this.marks.length && this.marks[0] <= this.m.tick) { this.marks = this.marks.filter((x) => x > this.m.tick); this.m.emit('marca', this, this.marks.length); }
     const blocked = this.isGuarding() || this.st === 'move';
     this.res.regen(this.m.tick, blocked);
     if (!this.isGuarding()) this.guardHp = Math.min(DEFENSE.guardHp, this.guardHp + DEFENSE.guardRegen / HZ);
@@ -320,7 +321,7 @@ export class Fighter {
           if (!hit) break;
           mv.hit.add(id);
           if (e.type === 'grab') { if (!opp.air) this.grab(opp); break; }
-          if (e.type === 'body') mv.stopX = this.x;
+          if (e.type === 'body' || e.stop) mv.stopX = this.x;
           this.m.hit(this, opp, e, hit);
           if (e.grab && opp.st !== 'ko' && this.m.f[1 - this.side].st !== 'block') this.grab(opp);
           break;
@@ -336,6 +337,13 @@ export class Fighter {
           if (this.areaHit({ ...e, h: e.h ?? 0.9 }, opp)) { mv.hit.add(id); this.m.hit(this, opp, e, opp.wpos('chest', null)); }
           break;
         }
+        case 'wave': { // frente de onda: avança de 0 a len em [from, to); atinge uma vez na passagem
+          if (t < e.from || t >= e.to || mv.hit.has(id) || opp.invulnerable()) break;
+          const dur = e.to - e.from, d0 = e.len * (t - e.from) / dur, d1 = e.len * (t - e.from + 1) / dur;
+          const dx = (opp.x - this.x) * this.face, r = opp.body.r, top = 1.1 + Math.max(0, dx) * Math.tan(e.half * Math.PI / 180);
+          if (dx + r >= d0 && dx - r <= d1 && opp.y <= top) { mv.hit.add(id); this.m.hit(this, opp, e, opp.wpos('chest', null)); }
+          break;
+        }
         case 'beam': {
           if (t < e.from || t >= e.to) break;
           const pi = (e.pulses || []).indexOf(t); if (pi < 0) break;
@@ -344,9 +352,20 @@ export class Fighter {
           if (dx > -B.r && dx < e.len + B.r && src.y + e.w / 2 > opp.y && src.y - e.w / 2 < opp.y + B.h) { mv.hit.add(pid); this.m.hit(this, opp, { ...e, dmg: e.dmg / e.pulses.length, beamPulse: pi }, opp.wpos('chest', null)); }
           break;
         }
-        case 'react': { // janela reativa: só dispara se o adversário atacar de perto (aparada física frontal)
-          if (t >= e.from && t < e.to && !mv.trig && opp.st === 'move' && opp.mv && opp.mv.m.kind !== 'especial' && Math.abs(opp.x - this.x) <= e.range + opp.body.r && (opp.x - this.x) * this.face > 0) {
-            mv.trig = t; opp.recoil(18); this.m.sound('parry', this); this.m.fx?.impact(this.owner, this.wpos('chest', [0, 0, 0.3]), { power: 1, parry: true });
+        case 'react': { // janela reativa: só dispara se o adversário atacar de perto (aparada física frontal ou esquiva)
+          if (e.dodge && t >= e.from && t < e.from + 7) this.invul = Math.max(this.invul, 1); // esquiva: só os ticks 0–6
+          // Tigre: o gatilho é o contato inimigo elegível (golpe físico já no ativo ou a 2 ticks dele), não qualquer golpe iniciado
+          const live = this.ch === 'tigre' && opp.mv ? opp.mv.m.events.findIndex((v) => (v.type === 'sweep' || v.type === 'body') && opp.mv.t >= v.from - 2 && opp.mv.t < v.to) : 0;
+          if (t >= e.from && t < e.to && !mv.trig && opp.st === 'move' && opp.mv && opp.mv.m.kind !== 'especial' && live >= 0 && Math.abs(opp.x - this.x) <= e.range + opp.body.r && (opp.x - this.x) * this.face > 0) {
+            mv.trig = t;
+            if (e.dodge) { // esquiva lateral: o contato interceptado erra; outros contatos depois do tick 6 ainda podem acertar
+              opp.mv.hit.add(opp.mv.m.events[live].id + ':' + live);
+              this.m.sound('esquiva', this); this.m.fx?.dodge?.(this.owner);
+            }
+            else {
+              opp.recoil(18); this.m.sound('parry', this); this.m.fx?.impact(this.owner, this.wpos('chest', [0, 0, 0.3]), { power: 1, parry: true });
+              if (this.ch === 'tigre') { this.m.fx?.seal?.(this.owner, this.wpos('chest', [0, 0, 0.45]), 0.7, 0.4); this.addMark(); } // a aparada concede a marca antes do contragolpe
+            }
           }
           if (!mv.trig) break;
           const k0 = e.from + 4 + e.kick.delay;
@@ -367,8 +386,16 @@ export class Fighter {
   areaHit(e, opp) {
     const dx = (opp.x - this.x) * this.face, r = opp.body.r;
     if (opp.y > (e.h ?? 0.7)) return false;
-    if (e.ring) return Math.abs(dx) <= Math.max(Math.abs(e.x0), Math.abs(e.x1)) + r;
+    if (e.ring) return Math.abs(dx) <= Math.max(Math.abs(e.x0), Math.abs(e.x1)) + r && Math.abs(dx) >= (e.r0 ?? 0) - r;
     return dx >= Math.min(e.x0, e.x1) - r && dx <= Math.max(e.x0, e.x1) + r;
+  }
+  /** marca celestial (Tigre): prazo próprio de 8 s; com 3 ativas, a mais antiga dá lugar à nova */
+  addMark() {
+    if (this.ch !== 'tigre') return;
+    if (this.marks.length >= MARKS.max) this.marks.shift();
+    this.marks.push(this.m.tick + MARKS.ttl);
+    this.m.emit('marca', this, this.marks.length); this.m.sound('sino', this, { vol: 0.7 });
+    this.m.fx?.stars?.(this.owner, this.marks.length);
   }
   grab(opp) { if (opp.st === 'held' || opp.invulnerable()) return; this.holding = opp; opp.holder = this; opp.set('held'); opp.mv = null; opp.play('hitHeavy', { fade: 2, from: 6 }); this.m.sound('agarrar', this); }
   recoil(n) { this.mv = null; this.set('recoil', { stun: n }); this.play('blockHit', { fade: 2 }); }
@@ -434,8 +461,9 @@ export class Fighter {
   startFatal(opp) {
     if (!canFatal({ targetLifePct: opp.hp, furia: this.res.furia, used: this.fatalUsed })) { this.m.emit('nega', this, 'fatal'); return false; }
     this.mv = null; this.set('fatalEntry'); this.fatalHit = false;
-    this.play(this.quad ? 'fatalEntry' : 'fatalPre', { fade: 3 });
-    if (this.m.fx) this.track = new FxTrack(this.m.fx, this.owner, animCues(this.ch, this.form, this.quad ? 'fatalEntry' : 'fatalPre', null, { preview: false, ticks: 38 }).filter((c) => c.t < 30), { sound: (n, o, op) => this.m.sound(n, this, op) });
+    const stay = GUIDE_CHARS[this.ch].fatalStay, pre = this.quad ? 'fatalEntry' : stay ? 'fatal' : 'fatalPre';
+    this.play(pre, { fade: 3 });
+    if (this.m.fx) this.track = new FxTrack(this.m.fx, this.owner, animCues(this.ch, this.form, pre, null, { preview: false, ticks: 38 }).filter((c) => c.t < 30), { sound: (n, o, op) => this.m.sound(n, this, op) });
     return true;
   }
   fatalEntryStep(opp) {
@@ -449,7 +477,7 @@ export class Fighter {
   }
   fatalStep(opp) {
     const F = this.fatalSeq; F.t++;
-    if (F.biped && F.t === 120) { // forma completa entra no tick 120
+    if (F.biped && !F.stay && F.t === 120) { // forma completa entra no tick 120 (o Tigre mantém a forma)
       this.m.fx?.transform(this.owner, 'burst'); this.setForm('fera'); this.place(); this.play('fatal', { fade: 0, from: 120 });
       if (this.m.fx) { this.track = new FxTrack(this.m.fx, this.owner, animCues(this.ch, 'fera', 'fatal', null, { preview: true }), { sound: (n, o, op) => this.m.sound(n, this, op) }); this.track.advance(119.9, { fire: false }); }
     }
@@ -476,7 +504,7 @@ export class Match {
     for (const f of this.f) for (const form of ['humano', 'hibrido', 'fera']) {
       const F = f.F(form);
       for (const g of F.lib.groups) for (const it of g.items) { if (it.seq) continue; F.lib.get(it.anim, it); yield; }
-      if (F.quad) { F.lib.get('fatal'); yield; } else { F.lib.get('fatalPre'); yield; }
+      if (F.quad || GUIDE_CHARS[f.ch].fatalStay) { F.lib.get('fatal'); yield; } else { F.lib.get('fatalPre'); yield; }
     }
   }
   resetRound() {
@@ -527,7 +555,7 @@ export class Match {
       const lvl = e.level || 'medio', ok = lvl === 'medio' || (lvl === 'baixo' ? T.guardLow : !T.guardLow);
       if (ok) {
         if (this.tick - T.guardEdge <= DEFENSE.parryTicks && !special) { // aparada
-          T.play('parry', { fade: 1 }); T.res.addFuria(this.tick, FURIA.parry); A.recoil(22);
+          T.play('parry', { fade: 1 }); T.res.addFuria(this.tick, FURIA.parry); A.recoil(22); T.addMark();
           this.fx?.impact(T.owner, point, { power: 1, parry: true }); this.sound('parry', T); this.hitstop = 6; this.emit('aparada', T); return;
         }
         const chip = special ? e.dmg * DAMAGE.chipSpecial : 0;
@@ -538,20 +566,28 @@ export class Match {
       }
     }
     // dano: físico por força/resistência, energético direto; despertar +10% em especial; ímpeto na investida
-    let d = effectiveDamage({ budget: e.dmg, split: e.split, force: INDICES[A.form][0], resist: INDICES[T.form][1], special, awake: A.awake, investida: !!m?.investida, impeto: A.mv?.impeto || 0 });
+    let budget = e.dmg;
+    if (m?.counter && A.ch === 'tigre' && A.marks.length && e.type === 'react') { // contragolpe confirmado consome as marcas: +5% cada
+      const n = A.marks.length; budget *= 1 + MARKS.bonus * n; A.marks.length = 0; this.emit('marca', A, 0); this.emit('marcaUsa', A, n);
+      this.sound('sinoDesce', A, { vol: 0.8 }); this.fx?.converge(A.owner, (out) => out.copy(point), 0.18, { r: 0.9, rate: 50 });
+    }
+    let d = effectiveDamage({ budget, split: e.split, force: indexOf(A.ch, A.form)[0], resist: indexOf(T.ch, T.form)[1], special, awake: A.awake, investida: !!m?.investida, impeto: A.mv?.impeto || 0 });
     if (special) { d = capSpecial(A.mv.dealt, d); A.mv.dealt += d; }
     if (T.air || T.st === 'launched') { T.jug += e.jug ?? 25; if (T.jug > DAMAGE.juggleMax) d *= 0.3; }
     if (this.training && T.side === 1) d = Math.min(d, Math.max(0, T.hp - 1)); // boneco do treino fica em 1
     T.hp = Math.max(0, T.hp - d);
     if (A.mv) A.mv.connected = true;
+    if (A.ch === 'tigre' && m?.cut && A.mv && !A.mv.marked) { A.mv.marked = true; A.addMark(); } // especial cortante confirmado: uma marca por execução
     T.react(e, A);
     this.hitstop = Math.max(this.hitstop, e.hs || 5);
     A.combo = A.comboT > 0 ? A.combo + 1 : 1; A.comboT = 50;
     A.res.addFuria(this.tick, FURIA.hitDone); T.res.addFuria(this.tick, FURIA.hitTaken);
     A.res.addPoder(this.tick, special ? PODER.special : A.combo > 1 ? PODER.combo : 1, A.awake);
-    if (this.fx) { this.fx.impact(A.owner, point, { power: P, dir: new THREE.Vector3(A.face, 0.15, 0) }); if (e.dmg >= 4 || e.shake) this.fx.shake(e.shake || Math.min(0.45, e.dmg / 14), 0.14); }
+    const cutFx = A.ch === 'tigre' && (e.claw || m?.claw || e.blades); // metal celestial: o crescente carrega o contato; o clarão genérico fica pequeno
+    if (this.fx) { this.fx.impact(A.owner, point, { power: cutFx ? P * 0.4 : P, dir: new THREE.Vector3(A.face, 0.15, 0) }); if (e.dmg >= 4 || e.shake) this.fx.shake(e.shake || Math.min(0.45, e.dmg / 14), 0.14); }
     const box = e.boxes?.[0] || e.kick?.boxes?.[0];
-    this.sound(e.type === 'beam' ? 'pulso' : box ? hitSound(A.ch, A.form, box, e.dmg) : e.dmg >= 4 ? 'hitPesado' : 'hitLeve', T);
+    this.sound(e.type === 'beam' ? 'pulso' : e.type === 'wave' ? 'ondaHit' : e.blades ? 'corte' : box ? hitSound(A.ch, A.form, box, e.dmg, e.claw || m?.claw) : e.dmg >= 4 ? 'hitPesado' : 'hitLeve', T);
+    if (cutFx) this.fx?.crescent?.(A.owner, point, { power: P, x: !!e.x });
     this.emit('acerto', A, { dmg: d, combo: A.combo });
     if (T.hp <= 0) this.ko(T, A);
   }
@@ -574,20 +610,22 @@ export class Match {
   // ------------------------------------------------------------------ golpe fatal (cena)
   startFatal(A, T) {
     T.mv = null; T.holder = null; T.set('fatalVictim'); T.play('hitHeavy', { fade: 1 });
-    const ft = GUIDE_CHARS[A.ch].fatalTicks, biped = !A.quad;
+    const G = GUIDE_CHARS[A.ch], ft = G.fatalTicks, biped = !A.quad, stay = !!G.fatalStay;
     const t0 = A.cur?.t ?? 0; // a cena continua do tick do golpe de entrada
-    A.fatalSeq = { t: t0, T: ft, biped };
+    A.fatalSeq = { t: t0, T: ft, biped, stay };
     A.set('fatal');
     if (!biped) A.play('fatal', { fade: 0, from: t0 });
-    A.track = this.fx ? new FxTrack(this.fx, A.owner, animCues(A.ch, biped ? A.form : 'fera', biped ? 'fatalPre' : 'fatal', null, { preview: true }), { sound: (n, o, op) => this.sound(n, A, op) }) : null;
+    const anim = biped && !stay ? 'fatalPre' : 'fatal';
+    A.track = this.fx ? new FxTrack(this.fx, A.owner, animCues(A.ch, biped ? A.form : 'fera', anim, null, { preview: true }), { sound: (n, o, op) => this.sound(n, A, op) }) : null;
     A.track?.advance(t0 - 0.5, { fire: false });
     T.x = A.x + A.face * (A.body.r + T.body.r + 0.9); T.face = -A.face;
     this.fatal = { A, T }; this.emit('fatal', A);
     this.sound('grave', A, { vol: 0.8 });
   }
   fatalBeat(A, T, t) {
-    const cav = A.ch === 'cavalo';
-    const knock = cav ? 482 : 300, kof = cav ? 650 : 672;
+    const cav = A.ch === 'cavalo', tig = A.ch === 'tigre';
+    const knock = cav ? 482 : tig ? 420 : 300, kof = cav ? 650 : tig ? 470 : 672;
+    if (tig) { const i = GUIDE_CHARS.tigre.fatal.cuts.indexOf(t); if (i >= 0) { T.play(i === 6 ? 'hitHeavy' : 'hitLight', { fade: 1 }); T.cur && (T.cur.t = 0); } }
     if (t === knock) { T.knockdown(); T.set('fatalVictim'); T.cur && (T.cur.t = 0); }
     if (t === kof) { T.hp = 0; T.play('ko', { fade: 2 }); }
     if (T.cur?.name === 'knockdown' && T.cur.t > T.cur.T) T.cur.t = T.cur.T;

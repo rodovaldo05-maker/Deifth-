@@ -27,6 +27,19 @@ export const PAL_B = {
   energyCore: 0xffffff, energyMid: 0xff2c46, energyTip: 0x96001a,
 };
 
+/** Tigre Branco (Baihu): pelagem branca com listras pretas, juba dourada/creme, ouro e prata celestiais */
+export const PAL_T = {
+  white: 0xf4f3ee, whiteMid: 0xe2e1dc, whiteShade: 0xc9c9c6, whiteDeep: 0xadaeb0,
+  stripe: 0x1b1c24, stripeMid: 0x2a2c36,
+  gold: 0xd7b650, goldDeep: 0x9c7a26, goldLight: 0xf2dc8c, cream: 0xf1e6c4, creamDeep: 0xd9c690,
+  silver: 0xc6d0df, silverDeep: 0x8d97a8,
+  skin: 0xc98a5e, skinDark: 0xa36a45, face: 0xe2b48f, faceDark: 0xc49270,
+  hair: 0xeeeeec, hairShade: 0xc8cad0,
+  mouth: 0x4a1418, tongue: 0xa8454a, teeth: 0xf6f2e6, nose: 0xc98a86, earIn: 0xb98478,
+  boot: 0x1d1e25, sole: 0x0e0f13,
+  energyCore: 0xfff8d6, energyMid: 0xf5f5f0, energyTip: 0xd7b650,
+};
+
 /** chama: emissão por cor de vértice + tremulação no vertex shader (atributo aFlame = altura, semente, amplitude) */
 export function flameMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x303030, vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.25, roughness: 0.7, metalness: 0, flatShading: true });
@@ -54,6 +67,7 @@ export function flameMaterial() {
  * vermelhos, energia branca e vermelha (não é fogo: usa a mesma geometria de labareda com outra paleta).
  */
 export function makeMaterials(theme = 'cavalo') {
+  if (theme === 'tigre') return tigreMaterials();
   const B = theme === 'besta';
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...o });
   const glow = (color, emissive, i) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: i, roughness: 0.35, metalness: 0.1, flatShading: true });
@@ -76,6 +90,29 @@ export function makeMaterials(theme = 'cavalo') {
   return m;
 }
 
+/** Tigre Branco: brilho dourado (selos), olhos laranja-dourados, metal dourado/prateado polido */
+function tigreMaterials() {
+  const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...o });
+  const glow = (color, emissive, i) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: i, roughness: 0.35, metalness: 0.1, flatShading: true });
+  const m = {
+    armor: std({ metalness: 0.35, roughness: 0.45, envMapIntensity: 1.0 }),
+    paint: std({ metalness: 0.08, roughness: 0.42, envMapIntensity: 0.9 }),
+    metal: std({ metalness: 0.6, roughness: 0.3, envMapIntensity: 1.5 }),
+    skin: std({ metalness: 0, roughness: 0.66 }),
+    fur: std({ metalness: 0, roughness: 0.78 }),
+    cloth: std({ metalness: 0.03, roughness: 0.82 }),
+    hair: std({ metalness: 0.1, roughness: 0.55 }),
+    bone: std({ metalness: 0.05, roughness: 0.35 }),
+    glowC: glow(0x3a3220, 0xffe7a0, 1.2),
+    glowR: glow(0x4a2a08, 0xffa424, 1.5),
+    eye: glow(0xfff1c4, 0xffc040, 3.2),
+    flame: flameMaterial(),
+  };
+  Object.defineProperty(m, 'theme', { value: 'tigre', enumerable: false });
+  for (const [k, v] of Object.entries(m)) v.name = k;
+  return m;
+}
+
 /** cor da chama pela altura (aFlame.x): núcleo claro → corpo → borda nas pontas */
 export function flameColorOf(core, mid, tip) {
   const cCore = new THREE.Color(core), cMid = new THREE.Color(mid), cTip = new THREE.Color(tip), col = new THREE.Color();
@@ -88,6 +125,7 @@ export function flameColorOf(core, mid, tip) {
 }
 export const flameColor = flameColorOf(PAL.flameCore, PAL.flameMid, PAL.flameTip);
 export const energyColor = flameColorOf(PAL_B.energyCore, PAL_B.energyMid, PAL_B.energyTip);
+export const energyColorT = flameColorOf(PAL_T.energyCore, PAL_T.energyMid, PAL_T.energyTip);
 
 /**
  * Labareda facetada: lâmina torcida que afina até a ponta, curvada pelo "vento" (wind), com

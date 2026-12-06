@@ -49,7 +49,7 @@ const CSS = `
 }`;
 
 const PH_COL = ['#3d7bff', '#ff3b55', '#55607e'];
-const EV_COL = { sweep: '#ff5a6e', area: '#ffb03a', body: '#3fd8ff', land: '#ffb03a', react: '#ffe14d', beam: '#ff8fb0', grab: '#c98bff' };
+const EV_COL = { sweep: '#ff5a6e', area: '#ffb03a', body: '#3fd8ff', land: '#ffb03a', react: '#ffe14d', beam: '#ff8fb0', grab: '#c98bff', wave: '#f2dc8c' };
 
 /**
  * host: { scene, fx, vfx (FxSystem), sfx (Sfx), controls, cam, getChar(id), currentForm() → id | 'todos', showForm(id), charId() }
@@ -88,7 +88,7 @@ export function mountGuidePanel(host) {
 
   const libs = new Map();
   const lib = (id) => { if (!libs.has(id)) libs.set(id, new GuideAnims(host.getChar(id))); return libs.get(id); };
-  const formId = (ch, f) => (ch === 'besta' ? 'besta_' + f : f);
+  const formId = (ch, f) => (ch === 'cavalo' ? f : ch + '_' + f);
   // efeitos e som sincronizados ao tick da animação
   const owners = new Map();
   const ownerOf = (c) => { if (!owners.has(c)) owners.set(c, host.vfx.owner(c, c.char)); return owners.get(c); };
@@ -125,7 +125,8 @@ export function mountGuidePanel(host) {
           const t0 = e.tick, t1 = e.until ?? e.tick + 8;
           if (t >= t0 - 4 && t < t1) {
             const k = t < t0 ? 0.12 : 0.4;
-            if (e.ring) { const r = take(ringG, mat(col, k)); r.position.copy(ground); r.scale.setScalar(Math.max(Math.abs(e.x0), Math.abs(e.x1)) * Math.min(1, (t - t0 + 1) / Math.max(1, t1 - t0))); }
+            if (e.ring && e.r0 != null) { for (const R of [e.r0, Math.max(Math.abs(e.x0), Math.abs(e.x1))]) if (R > 0.05) { const r = take(ringG, mat(col, k)); r.position.copy(ground); r.scale.setScalar(R); } }
+            else if (e.ring) { const r = take(ringG, mat(col, k)); r.position.copy(ground); r.scale.setScalar(Math.max(Math.abs(e.x0), Math.abs(e.x1)) * Math.min(1, (t - t0 + 1) / Math.max(1, t1 - t0))); }
             else { const p = take(planeG, mat(col, k)); p.position.copy(ground).addScaledVector(_f, (e.x0 + e.x1) / 2); p.quaternion.copy(_q); p.scale.set(1.2, 1, Math.abs(e.x1 - e.x0)); }
           }
         } else if (e.type === 'land') {
@@ -136,6 +137,11 @@ export function mountGuidePanel(host) {
           if (t >= e.from && t < e.to) { const r = take(ringG, mat(col, 0.3)); r.position.copy(ground); r.scale.setScalar(e.range); }
           const tr = e.from + 4, k0 = tr + e.kick.delay;
           if (t >= k0 && t < k0 + e.kick.dur) sph(e.kick.boxes, '#ff5a6e', 0.4);
+        } else if (e.type === 'wave') { // frente de onda: faixa que avança até len, com abertura 2·half
+          if (t >= e.from && t < e.to) {
+            const d = e.len * (t - e.from + 1) / (e.to - e.from), h = 1.0 + d * Math.tan(e.half * Math.PI / 180);
+            const p = take(planeG, mat(col, 0.14)); p.quaternion.copy(_q); p.rotateX(Math.PI / 2); p.scale.set(Math.min(2.4, 0.6 + d * 0.3), 1, h); p.position.copy(ground).addScaledVector(_f, d); p.position.y = h / 2;
+          }
         } else if (e.type === 'beam') {
           if (t >= e.from - 6 && t < e.to) {
             const o = bone(c, e.bone); if (!o) continue;

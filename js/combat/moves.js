@@ -40,7 +40,7 @@ function phys(key, nome, ph, dmg, boxes, o = {}) {
 }
 /** especial: ID, comando e parâmetros da ficha */
 function special(id, key, nome, cmd, ph, o) {
-  return { id, key, nome, cmd, ph, total: ph[0] + ph[1] + ph[2], kind: 'especial', dmg: o.dmg, cd: sec(o.cd), vigor: o.vigor, events: o.events, fx: o.fx || [], sfx: o.sfx || [], motion: o.motion || [], jump: o.jump, air: !!o.air, investida: !!o.investida, armor: o.armor, hold: !!o.hold, trail: o.trail || [], cam: o.cam, note: o.note };
+  return { id, key, nome, cmd, ph, total: ph[0] + ph[1] + ph[2], kind: 'especial', dmg: o.dmg, cd: sec(o.cd), vigor: o.vigor, events: o.events, fx: o.fx || [], sfx: o.sfx || [], motion: o.motion || [], jump: o.jump, air: !!o.air, investida: !!o.investida, armor: o.armor, hold: !!o.hold, trail: o.trail || [], cam: o.cam, note: o.note, cut: !!o.cut, counter: !!o.counter };
 }
 const ev = (id, dmg, o) => ({ id, dmg, react: 'pesado', level: 'medio', split: SPLIT.contato, push: 0.8, hs: 8, jug: 40, ...o });
 

@@ -1,4 +1,4 @@
-// Catálogo de testes das animações dos guias V5.1 (Cavalo Demônio e Besta): para cada personagem e forma,
+// Catálogo de testes das animações dos guias V5.1 (Cavalo Demônio, Besta e Tigre Branco): para cada personagem e forma,
 // locomoção, defesa e reações, dash, 16 golpes físicos, 7 especiais, transformação, despertar e golpe
 // fatal. Cada item sabe o nome do clipe, os ticks, as fases [preparação, ativo, recuperação], os eventos
 // de contato e o deslocamento do corpo (root motion simulado: avanço, salto balístico e pouso).
@@ -8,10 +8,12 @@ import * as THREE from 'three';
 import { Pose } from '../characters/anim.js';
 import { bipedAnims, bipedDims, solveBipedLegs } from './poses-biped.js';
 import { bestaBipedAnims } from './poses-besta.js';
+import { tigreBipedAnims } from './poses-tigre.js';
 import { quadAnims } from './poses-quad.js';
 import { makePoseRig, solveQuadLegs } from './plant.js';
 import { MOVES, DASH, FATAL_MOVE } from './moves.js';
 import { MOVES_B, DASH_B, FATAL_B } from './moves-besta.js';
+import { MOVES_T, DASH_T, DASH_T_FORM, FATAL_T } from './moves-tigre.js';
 
 export const GRAVITY = 22; // m/s² no salto simulado
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -19,9 +21,12 @@ const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 /** dados por personagem */
 export const GUIDE_CHARS = {
   cavalo: { nome: 'Cavalo Demônio', moves: MOVES, dash: DASH, fatal: FATAL_MOVE, prefix: 'FP-22', fatalTicks: 780 },
-  besta: { nome: 'Besta', moves: MOVES_B, dash: DASH_B, fatal: FATAL_B, prefix: 'FP-16', fatalTicks: 840 },
+  besta: { nome: 'Besta', moves: MOVES_B, dash: DASH_B, fatal: FATAL_B, prefix: 'FP-16', fatalTicks: 840, awaken: 'Despertar — Predador Absoluto' },
+  tigre: { nome: 'Tigre Branco', moves: MOVES_T, dash: DASH_T, dashForm: DASH_T_FORM, fatal: FATAL_T, prefix: 'FP-11', fatalTicks: 540, awaken: 'Despertar — Soberano Celestial do Oeste', fatalStay: true },
 };
-const FORM_NAME = { cavalo: { humano: 'Humano', hibrido: 'Híbrido', fera: 'Completa' }, besta: { humano: 'Humana', hibrido: 'Híbrida', fera: 'Completa' } };
+/** dash da forma (o Tigre tem tempos próprios por forma) */
+export const dashOf = (ch, form) => GUIDE_CHARS[ch].dashForm?.[form] || GUIDE_CHARS[ch].dash;
+const FORM_NAME = { cavalo: { humano: 'Humano', hibrido: 'Híbrido', fera: 'Completa' }, besta: { humano: 'Humana', hibrido: 'Híbrida', fera: 'Completa' }, tigre: { humano: 'Humana', hibrido: 'Híbrida', fera: 'Completa' } };
 export const formName = (ch, f) => FORM_NAME[ch][f];
 
 const LOCO_B = [['idle', 'Repouso / guarda'], ['walk', 'Andar'], ['back', 'Recuar'], ['run', 'Corrida'], ['sprint', 'Arrancada'], ['brake', 'Frenagem / giro'], ['jump', 'Salto / subida'], ['fall', 'Queda (no ar)'], ['land', 'Pouso'], ['crouch', 'Agachar'], ['crouchIdle', 'Agachado'], ['rise', 'Levantar'], ['swim', 'Nado']];
@@ -34,13 +39,13 @@ const CMD = { A1: 'Ataque (1º)', A2: 'Ataque (2º)', A3: 'Ataque (3º)', Af: '�
 /** catálogo de botões: [{ id, title, items: [{ key, anim, label, sub, ticks, ph, move, kind, seq }] }] */
 export function guideCatalog(ch, form, anims) {
   const G = GUIDE_CHARS[ch], quad = form === 'fera';
-  const MV = G.moves[form].byKey;
+  const MV = G.moves[form].byKey, DS = dashOf(ch, form);
   const has = (n) => !!anims[n];
   const it = (anim, label, o = {}) => ({ key: o.key || anim, anim, label, ticks: anims[anim]?.ticks, loop: anims[anim]?.loop, ...o });
   const groups = [];
   groups.push({ id: 'loco', title: 'Locomoção', items: (quad ? LOCO_Q : LOCO_B).filter(([n]) => has(n)).map(([n, l]) => it(n, l)) });
   groups.push({ id: 'def', title: 'Defesa e reações', items: DEF.filter(([n]) => has(n)).map(([n, l]) => it(n, l)) });
-  groups.push({ id: 'dash', title: 'Dash', items: DASHES.map(([d, l]) => it('dash_' + d, l, { ph: G.dash[d].ticks, dash: G.dash[d], sub: G.dash[d].ticks.join('/') })) });
+  groups.push({ id: 'dash', title: 'Dash', items: DASHES.map(([d, l]) => it('dash_' + d, l, { ph: DS[d].ticks, dash: DS[d], sub: DS[d].ticks.join('/') })) });
   groups.push({ id: 'phys', title: 'Golpes físicos (12 famílias, 16 golpes)', items: PHYS_ORDER.map((k) => { const m = MV[k]; return it(k, `${k} · ${m.nome}`, { move: m, ph: m.ph, id: m.id, sub: `${CMD[k]} · ${m.ph.join('/')}` }); }) });
   groups.push({ id: 'spec', title: 'Especiais (7)', items: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'].map((k) => { const m = MV[k]; return it(k, m.nome, { move: m, ph: m.ph, id: m.id, sub: `${m.id} · ${m.cmd}` }); }) });
   const tr = [];
@@ -48,12 +53,13 @@ export function guideCatalog(ch, form, anims) {
   if (form !== 'hibrido') target('hibrido', `${form === 'fera' ? 'Reverter' : 'Transformar'} → ${formName(ch, 'hibrido')}`);
   if (form !== 'fera') target('fera', `Transformar → ${formName(ch, 'fera')}`);
   if (form !== 'humano') target('humano', `Reverter → ${formName(ch, 'humano')}`);
-  tr.push(it('awaken', ch === 'besta' ? 'Despertar — Predador Absoluto' : 'Despertar', { sub: '39 ticks' }));
+  tr.push(it('awaken', G.awaken || 'Despertar', { sub: '39 ticks' }));
   groups.push({ id: 'trans', title: 'Transformação e despertar', items: tr });
   const F = G.fatal;
   const fatal = [it('fatalEntry', 'Entrada do golpe fatal', { sub: `${F.cmd} · golpe de entrada` })];
-  fatal.push(quad
-    ? { key: 'fatal', label: F.nome, sub: `${F.id} · ${G.fatalTicks} ticks (${G.fatalTicks / 60} s)`, seq: [{ form, anim: 'fatalEntry' }, { form, anim: 'fatal' }], ticks: G.fatalTicks, beats: F.beats }
+  fatal.push(quad || G.fatalStay
+    ? quad ? { key: 'fatal', label: F.nome, sub: `${F.id} · ${G.fatalTicks} ticks (${G.fatalTicks / 60} s)`, seq: [{ form, anim: 'fatalEntry' }, { form, anim: 'fatal' }], ticks: G.fatalTicks, beats: F.beats }
+      : { key: 'fatal', label: F.nome, sub: `${F.id} · ${G.fatalTicks} ticks (${G.fatalTicks / 60} s), sem troca de forma`, seq: [{ form, anim: 'fatal' }], ticks: G.fatalTicks, beats: F.beats }
     : { key: 'fatal', label: F.nome, sub: `${F.id} · ${G.fatalTicks} ticks; a forma completa entra no tick 120`, seq: [{ form, anim: 'fatalPre' }, { form: 'fera', anim: 'fatal', from: 120 }], ticks: G.fatalTicks, beats: F.beats });
   groups.push({ id: 'fatal', title: 'Golpe fatal', items: fatal });
   return groups;
@@ -126,7 +132,7 @@ export class GuideAnims {
       this.rig = makePoseRig(c.skeleton, rest);
       this.solve = (P) => solveQuadLegs(P, this.rig);
     } else {
-      this.anims = this.ch === 'besta' ? bestaBipedAnims(rest, this.form) : bipedAnims(rest, this.form);
+      this.anims = this.ch === 'besta' ? bestaBipedAnims(rest, this.form) : this.ch === 'tigre' ? tigreBipedAnims(rest, this.form) : bipedAnims(rest, this.form);
       this.dims = bipedDims(rest);
       this.solve = (P) => solveBipedLegs(P, this.dims);
     }
@@ -187,9 +193,9 @@ export class GuideAnims {
 /** marcadores de eventos de um golpe para a linha do tempo: [{ from, to, label, kind }] */
 export function eventMarks(m) {
   if (!m?.events) return [];
-  const L = { sweep: 'contato', area: 'área', body: 'investida', land: 'pouso', react: 'reação', beam: 'rajada', grab: 'captura' };
+  const L = { sweep: 'contato', area: 'área', body: 'investida', land: 'pouso', react: 'reação', beam: 'rajada', grab: 'captura', wave: 'onda' };
   return m.events.map((e) => {
     const from = e.from ?? e.tick, to = e.until ?? e.to ?? (e.tick != null ? e.tick + 1 : from + 1);
-    return { from, to, kind: e.type, label: L[e.type] || e.type, pulses: e.pulses };
+    return { from, to, kind: e.type, label: e.blades ? 'lâminas' : L[e.type] || e.type, pulses: e.pulses };
   });
 }

@@ -180,7 +180,7 @@ document.getElementById('transform').onclick = () => {
   vfx.transform(vfx.owner(from, from.char), 'charge', at); sfx.play('transformar');
   setTimeout(() => {
     vfx.transform(vfx.owner(to, to.char), 'burst'); sfx.play('grave', { vol: 0.8 });
-    setTimeout(() => sfx.play(to.char === 'besta' ? 'rugidoCurto' : 'relinchoCurto'), 150);
+    setTimeout(() => sfx.play(to.char === 'besta' ? 'rugidoCurto' : to.char === 'tigre' ? 'rugidoTigreCurto' : 'relinchoCurto'), 150);
     mode = toId; anim = 'roar';
     layout();
     to.root.scale.setScalar(0.85); to.popIn = 0;

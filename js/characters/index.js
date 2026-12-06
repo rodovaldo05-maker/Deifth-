@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildBiped } from './biped.js';
 import { buildBeast } from './beast.js';
 import { buildBestaBiped, buildBestaBeast } from './besta.js';
+import { buildTigreBiped, buildTigreBeast } from './tigre.js';
 import { bipedClips, beastClips, CLIP_LABELS } from './anim.js';
 import { makeMaterials } from './materials.js';
 
@@ -15,10 +16,14 @@ export const FORMS = {
   besta_humano: { name: 'Humana', char: 'besta', form: 'humano', desc: 'Armadura branca, preta e vermelha, cabelo prateado com pontas vermelhas, gemas vermelhas' },
   besta_hibrido: { name: 'Híbrida', char: 'besta', form: 'hibrido', desc: 'Chifres vermelhos, juba e barba brancas, presas, braços de pelo com garras e cauda com espinhos' },
   besta_fera: { name: 'Completa', char: 'besta', form: 'fera', desc: 'Leão branco com chifres vermelhos, máscara, juba facetada e energia branca e vermelha' },
+  tigre_humano: { name: 'Humana', char: 'tigre', form: 'humano', desc: 'Cabelo branco com mechas pretas, regata listrada, cinto de sete estrelas, braçais pretos e calça branca' },
+  tigre_hibrido: { name: 'Híbrida', char: 'tigre', form: 'hibrido', desc: 'Homem-tigre branco listrado, juba e barba loiras, garras douradas, pés de fera e cauda listrada' },
+  tigre_fera: { name: 'Completa', char: 'tigre', form: 'fera', desc: 'Tigre branco feroz, musculoso, de listras tribais, chifres pretos e garras douradas' },
 };
 export const CHARACTERS = {
   cavalo: { name: 'Cavalo Demônio', forms: ['humano', 'hibrido', 'fera'], accent: 0x3fe4ff },
   besta: { name: 'Besta', forms: ['besta_humano', 'besta_hibrido', 'besta_fera'], accent: 0xff2d48 },
+  tigre: { name: 'Tigre Branco', forms: ['tigre_humano', 'tigre_hibrido', 'tigre_fera'], accent: 0xd7b650 },
 };
 
 export class Character {
@@ -61,6 +66,7 @@ export class Character {
 const BUILDERS = {
   humano: (m) => buildBiped('humano', m), hibrido: (m) => buildBiped('hibrido', m), fera: (m) => buildBeast(m),
   besta_humano: (m) => buildBestaBiped('humano', m), besta_hibrido: (m) => buildBestaBiped('hibrido', m), besta_fera: (m) => buildBestaBeast(m),
+  tigre_humano: (m) => buildTigreBiped('humano', m), tigre_hibrido: (m) => buildTigreBiped('hibrido', m), tigre_fera: (m) => buildTigreBeast(m),
 };
 
 /** cria o personagem pronto para animar. opts.clips = false pula o cozimento das animações (combate) */

@@ -6,20 +6,25 @@
 //                  sombra #101C40. Sobem em repouso, inclinam contra o avanço.
 //  Besta: energia branca (#FFFFFF) com fluxo vermelho #FF1737, borda carmesim #880D20 e transição rosa
 //         #FFC4CA. Sem fogo, sem raio, sem magma: núcleo, fitas, anéis, poeira e fissuras.
+//  Tigre Branco: metal celestial — branco perolado #F5F5F0, prata #C6D0DF, ouro #D7B650, clarão #FFF8D6,
+//         grafismo #242733. Crescentes finos de corte, lâminas facetadas de solo, frentes de onda curvas,
+//         selos e constelações (pontos e linhas só visuais). Sem fogo, sem raio, sem esfera genérica.
 // Nenhum efeito decide dano: só desenha eventos que a animação ou a simulação já resolveram.
 import * as THREE from 'three';
 
 export const PALETTES = {
   cavalo: { core: 0xb4f7ff, body: 0x38e5ff, edge: 0x2473bf, shadow: 0x101c40, flash: 0xe8fdff, dust: 0x5d6680, fire: true },
   besta: { core: 0xffffff, body: 0xff1737, edge: 0x880d20, shadow: 0x1c0409, flash: 0xffc4ca, dust: 0x80736c, fire: false },
+  tigre: { core: 0xf5f5f0, body: 0xc6d0df, edge: 0xd7b650, shadow: 0x242733, flash: 0xfff8d6, dust: 0x8a8578, fire: false, gain: 0.55 }, // gain: as cores claras somam luz; reduz para não estourar sobre o corpo branco
 };
 const PAL = {};
 /** paleta em cores lineares (THREE.Color), por personagem */
 export function palette(ch) {
-  return (PAL[ch] ||= Object.fromEntries(Object.entries(PALETTES[ch] || PALETTES.cavalo).map(([k, v]) => [k, typeof v === 'number' ? new THREE.Color(v) : v])));
+  const src = PALETTES[ch] || PALETTES.cavalo, g = src.gain ?? 1, lit = new Set(['core', 'body', 'edge', 'flash']);
+  return (PAL[ch] ||= Object.fromEntries(Object.entries(src).map(([k, v]) => [k, typeof v === 'number' && k !== 'gain' ? new THREE.Color(v).multiplyScalar(lit.has(k) ? g : 1) : v])));
 }
 /** escala visual de cada forma (efeitos acompanham o volume do corpo) */
-export const FX_SCALE = { humano: 1, hibrido: 1.1, fera: 1.25, besta_humano: 1, besta_hibrido: 1.15, besta_fera: 1.45 };
+export const FX_SCALE = { humano: 1, hibrido: 1.1, fera: 1.25, besta_humano: 1, besta_hibrido: 1.15, besta_fera: 1.45, tigre_humano: 1, tigre_hibrido: 1.1, tigre_fera: 1.3 };
 
 const NOISE = `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -305,6 +310,40 @@ void main(){
     float n = fbm(vec2(uv.x * 4.0, uv.y * 30.0 - uTime * 26.0));
     a = f * (0.7 + 0.6 * n) * smoothstep(0.0, 0.015, uv.y) * smoothstep(1.0, 0.88, uv.y);
     heat = f;
+  } else if (m == 10) { // crescente de corte: lâmina fina facetada, borda emissiva estreita; corre da ponta esquerda à direita e afina ao dissipar
+    vec2 q = uv * 2.0 - 1.0;
+    float rA = 0.95, rB = 0.96 + 0.05 * p, d1 = length(q - vec2(0.0, -0.35)), d2 = length(q - vec2(0.0, -0.43));
+    float body = smoothstep(rA + 0.006, rA - 0.012, d1) * smoothstep(rB - 0.006, rB + 0.012, d2);
+    float s = 1.0 - atan(q.y + 0.35, q.x) / 3.14159, head = clamp(p * 4.5, 0.0, 1.05);
+    float reveal = smoothstep(head + 0.02, head - 0.08, s) * (0.35 + 0.65 * smoothstep(head - 0.8, head, s));
+    float fac = 0.86 + 0.14 * sin(s * 37.7), edge = smoothstep(0.03, 0.0, rA - d1);
+    a = body * reveal * fac * pow(1.0 - p, 0.9) + edge * body * 0.6 * reveal;
+    heat = clamp(0.45 + 0.55 * edge - 0.35 * smoothstep(0.02, 0.0, d2 - rB), 0.0, 1.0);
+  } else if (m == 11) { // selo dourado de 6 pontas: anéis, seis marcas radiais e losango central girando devagar
+    vec2 q = uv * 2.0 - 1.0; float d = length(q);
+    float ap = smoothstep(0.0, 0.15, p), r0 = 0.8 * (0.82 + 0.18 * ap), an = atan(q.y, q.x) + uTime * 0.7 + uSeed * 6.28;
+    float r1 = smoothstep(0.035, 0.0, abs(d - r0)), r2 = smoothstep(0.02, 0.0, abs(d - r0 * 0.74));
+    float k = fract(an * 6.0 / 6.2832), mk = smoothstep(0.08, 0.0, abs(k - 0.5) - 0.02) * step(r0 * 0.77, d) * step(d, r0 * 0.97);
+    float dia = smoothstep(0.03, 0.0, abs(abs(q.x) + abs(q.y) - 0.3 * ap));
+    a = (r1 + r2 * 0.8 + mk * 0.8 + dia * 0.9 + exp(-d * d * 9.0) * 0.12) * ap * (1.0 - smoothstep(0.62, 1.0, p));
+    heat = dia * 0.9 + r1 * 0.2;
+  } else if (m == 12) { // frente de onda espiritual: arco curvo, núcleo prata, borda ouro, faixa translúcida
+    float sx = abs(uv.x * 2.0 - 1.0), n = fbm(vec2(uv.x * 9.0 + uSeed * 5.0, uv.y * 2.5 - uTime * 2.2));
+    float side = smoothstep(1.0, 0.72, sx), top = smoothstep(1.0, 0.7 + 0.14 * n, uv.y) * smoothstep(0.0, 0.06, uv.y);
+    float band = 0.5 + 0.5 * sin(uv.y * 16.0 - uTime * 7.0 + n * 4.0);
+    float rim = max(smoothstep(0.55, 0.95, sx), smoothstep(0.62, 0.95, uv.y));
+    float fr = 0.4 + 0.6 * (1.0 - abs(dot(vN, vV)));
+    float streak = smoothstep(0.45, 0.95, n) * (0.6 + 0.4 * band); // estrias de pressão em vez de um cartão cheio
+    float lead = smoothstep(0.84, 0.98, uv.y) * (1.0 - smoothstep(0.98, 1.0, uv.y)); // crista luminosa
+    a = side * top * (fr * (0.05 + 0.85 * streak) + lead * 0.9) * smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.72, 1.0, p));
+    heat = clamp(0.75 - rim * 0.7 + lead * 0.3 + (1.0 - sx) * 0.15, 0.0, 1.0);
+  } else if (m == 13) { // linha fina luminosa (constelação): desenha de A para B até uProg
+    float d = abs(uv.y * 2.0 - 1.0);
+    a = exp(-d * d * 12.0) * smoothstep(p + 0.003, p - 0.03, uv.x); heat = exp(-d * d * 40.0) * 0.85;
+  } else if (m == 14) { // estrela: núcleo e quatro raios finos
+    vec2 q = uv * 2.0 - 1.0; float d = length(q);
+    float rays = exp(-abs(q.x) * 30.0) * exp(-abs(q.y) * 3.2) + exp(-abs(q.y) * 30.0) * exp(-abs(q.x) * 3.2), core = exp(-d * d * 40.0);
+    a = core * 1.6 + rays * 0.75 + exp(-d * d * 7.0) * 0.3; heat = clamp(core + rays * 0.35, 0.0, 1.0);
   } else { // hélices do feixe
     float s = sin((uv.x * 2.0 + uv.y * uThick - uTime * 3.5) * 6.2832);
     float s2 = sin((uv.x * 2.0 - uv.y * uThick * 0.7 - uTime * 2.2 + 0.5) * 6.2832);
@@ -316,7 +355,7 @@ void main(){
   if (a < 0.002) discard;
   gl_FragColor = vec4(col * a * uBright, 1.0);
 }`;
-export const MM = { ring: 0, warn: 1, flash: 2, decal: 3, wall: 4, column: 5, dome: 6, cone: 7, beamCore: 8, beamHelix: 9 };
+export const MM = { ring: 0, warn: 1, flash: 2, decal: 3, wall: 4, column: 5, dome: 6, cone: 7, beamCore: 8, beamHelix: 9, crescent: 10, seal: 11, front: 12, line: 13, star: 14 };
 
 /** atlas de decals 4×2 (256 px): 0–3 fissuras ramificadas, 4 casco, 5 pata com garras, 6 bota, 7 marca queimada */
 function makeAtlas() {
@@ -393,6 +432,88 @@ class MeshFx {
 }
 
 // =============================================================================================
+/** lâminas de solo do Tigre: malha facetada instanciada (prata com arestas douradas), cresce em 4–6 ticks,
+ *  segura durante a janela de contato e depois afina e afunda; a malha residual não tem colisão */
+class BladeField {
+  constructor(max = 96) {
+    const g = new THREE.ConeGeometry(0.5, 1, 4, 1).translate(0, 0.5, 0); g.scale(0.36, 1, 1);
+    this.mat = new THREE.MeshStandardMaterial({ color: 0xc6d0df, metalness: 0.6, roughness: 0.28, emissive: 0xd7b650, emissiveIntensity: 0.32, flatShading: true });
+    this.edgeMat = new THREE.MeshBasicMaterial({ color: 0xe8cf7a, wireframe: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.edge = new THREE.InstancedMesh(g, this.edgeMat, max);
+    for (const m of [this.mesh, this.edge]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+    this.mesh.castShadow = true; this.edge.renderOrder = 9;
+    this.max = max; this.items = []; this._s = new THREE.Vector3(); this._p = new THREE.Vector3(); this._e = new THREE.Euler();
+  }
+  add(b) { if (this.items.length >= this.max) this.items.shift(); this.items.push(b); }
+  clear(o) { this.items = o ? this.items.filter((b) => b.owner !== o) : []; if (!this.items.length) this.mesh.count = this.edge.count = 0; }
+  update(now) {
+    this.items = this.items.filter((b) => now < b.t0 + b.grow + b.hold + b.sink);
+    let n = 0;
+    for (const b of this.items) {
+      const u = now - b.t0; if (u < 0) continue;
+      const k = u < b.grow ? 1 - (1 - u / b.grow) ** 3 : 1, s = u > b.grow + b.hold ? Math.max(0, 1 - (u - b.grow - b.hold) / b.sink) : 1;
+      if (k * s <= 0.001) continue;
+      this._p.copy(b.pos); this._p.y -= (1 - s) * b.h * 0.45;
+      _q.setFromEuler(this._e.set(b.tilt, b.yaw, b.roll, 'YXZ'));
+      this._s.set(b.w * s, b.h * k * (0.55 + 0.45 * s), b.w * s);
+      _m.compose(this._p, _q, this._s); this.mesh.setMatrixAt(n, _m); this.edge.setMatrixAt(n, _m); n++;
+    }
+    this.mesh.count = this.edge.count = n; this.mesh.visible = this.edge.visible = n > 0;
+    if (n) { this.mesh.instanceMatrix.needsUpdate = true; this.edge.instanceMatrix.needsUpdate = true; }
+  }
+}
+
+/** constelação de apresentação (fatal do Tigre): sete estrelas e linhas finas no céu, só visuais */
+class Constellation {
+  constructor(fx) {
+    this.fx = fx; this.active = false; this.o = null;
+    const mk = (mode) => { const m = new MeshFx(null); m.mesh.geometry = fx.geo.quad; m.mesh.renderOrder = 10; m.mat.uniforms.uMode.value = mode; fx.group.add(m.mesh); return m; };
+    this.stars = Array.from({ length: 7 }, () => mk(MM.star)); this.lines = Array.from({ length: 8 }, () => mk(MM.line));
+    this._x = new THREE.Vector3(); this._y = new THREE.Vector3(); this._z = new THREE.Vector3(); this._c = new THREE.Vector3();
+  }
+  start(o, pts, links, { size = 0.26 } = {}) {
+    this.o = o; this.pts = pts; this.links = links.slice(0, this.lines.length); this.size = size; this.active = true;
+    this.st = pts.map(() => ({ on: null, off: null, fd: 0.4, pulse: null, pk: 1 }));
+    for (const m of [...this.stars, ...this.lines]) { const u = m.mat.uniforms; u.uEdge.value.copy(o.pal.edge); u.uBody.value.copy(o.pal.body); u.uCore.value.copy(o.pal.core); m.mesh.visible = false; }
+    return this;
+  }
+  light(i) { if (this.st?.[i]) this.st[i].on = this.fx.now; }
+  pulse(i, k = 1) { if (this.st?.[i]) { this.st[i].pulse = this.fx.now; this.st[i].pk = k; if (this.st[i].on == null) this.st[i].on = this.fx.now; } }
+  fade(i, dur = 0.4) { if (this.st?.[i]) { this.st[i].off = this.fx.now; this.st[i].fd = dur; } }
+  alpha(i, now) {
+    const s = this.st[i]; if (s.on == null || now < s.on) return 0;
+    let a = Math.min(1, (now - s.on) / 0.1);
+    if (s.off != null) a *= Math.max(0, 1 - (now - s.off) / s.fd);
+    return a;
+  }
+  kill() { this.active = false; for (const m of [...this.stars, ...this.lines]) m.mesh.visible = false; }
+  update(now, time, camQ, camPos, bright) {
+    let any = false;
+    this.stars.forEach((m, i) => {
+      if (i >= this.pts.length) { m.mesh.visible = false; return; }
+      const a = this.alpha(i, now), s = this.st[i]; m.mesh.visible = a > 0.002; if (!m.mesh.visible) return; any = true;
+      const pu = s.pulse != null ? Math.exp(-(now - s.pulse) / 0.16) * s.pk : 0, tw = 0.9 + 0.1 * Math.sin(time * 7 + i * 1.7);
+      const sz = this.size * this.o.scale * (1 + 1.4 * pu) * tw;
+      m.mesh.position.copy(this.pts[i]); m.mesh.quaternion.copy(camQ); m.mesh.scale.set(sz, sz, 1);
+      const u = m.mat.uniforms; u.uA.value = a * (1.3 + 1.5 * pu); u.uTime.value = time; u.uBright.value = bright;
+    });
+    this.lines.forEach((m, j) => {
+      const L = this.links[j]; if (!L) { m.mesh.visible = false; return; }
+      const [ia, ib] = L, sa = this.st[ia], sb = this.st[ib];
+      const t0 = Math.max(sa.on ?? Infinity, sb.on ?? Infinity), a = Math.min(this.alpha(ia, now), this.alpha(ib, now));
+      m.mesh.visible = isFinite(t0) && now >= t0 && a > 0.002; if (!m.mesh.visible) return; any = true;
+      const A = this.pts[ia], B = this.pts[ib], len = A.distanceTo(B);
+      this._x.copy(B).sub(A).normalize(); this._c.copy(A).add(B).multiplyScalar(0.5);
+      this._z.copy(camPos).sub(this._c); this._z.addScaledVector(this._x, -this._z.dot(this._x)).normalize(); this._y.crossVectors(this._z, this._x);
+      _m.makeBasis(this._x, this._y, this._z); m.mesh.quaternion.setFromRotationMatrix(_m);
+      m.mesh.position.copy(this._c); m.mesh.scale.set(len, 0.045 * this.o.scale, 1);
+      const u = m.mat.uniforms; u.uProg.value = Math.min(1, (now - t0) / 0.16); u.uA.value = a * 0.9; u.uTime.value = time; u.uBright.value = bright;
+    });
+    if (!any && this.st.every((s) => s.off != null && now - s.off > s.fd)) this.kill();
+  }
+}
+
+// =============================================================================================
 /** dono dos efeitos: um lutador (personagem + paleta + escala) */
 export class FxOwner {
   constructor(c, ch) {
@@ -423,14 +544,17 @@ export class FxSystem {
     this.group.add(this.add.mesh, this.norm.mesh);
     this.ribbons = Array.from({ length: 28 }, () => new Ribbon()); for (const r of this.ribbons) this.group.add(r.mesh);
     this.atlas = makeAtlas();
-    this.meshes = Array.from({ length: 56 }, () => new MeshFx(this.atlas)); for (const m of this.meshes) this.group.add(m.mesh);
+    this.meshes = Array.from({ length: 64 }, () => new MeshFx(this.atlas)); for (const m of this.meshes) this.group.add(m.mesh);
     this.geo = {
       plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       cylY: new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0),
       cylZ: new THREE.CylinderGeometry(1, 1, 1, 28, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5),
       cone: new THREE.ConeGeometry(1, 1, 28, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
       sphere: new THREE.SphereGeometry(1, 28, 18),
+      quad: new THREE.PlaneGeometry(1, 1),
     };
+    this.bladeField = new BladeField(quality >= 1 ? 96 : 48); this.group.add(this.bladeField.mesh, this.bladeField.edge);
+    this.cons = null; this.camQ = new THREE.Quaternion();
     this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0, 7, 1.6); l.userData = { t: 0, ttl: 1, i0: 0 }; this.group.add(l); return l; });
     this.emitters = []; this.shakeA = 0; this.shakeT = 0; this.shakeDur = 1; this.offset = new THREE.Vector3(); this.timeScale = 1;
   }
@@ -461,7 +585,7 @@ export class FxSystem {
     r.kill(); r.start({ owner: o, pal: o.pal, w: w * o.scale, ttl, a, fire: fire ?? o.fire, until: this.now + dur, sample });
     return r;
   }
-  emitter(o, dur, step, end) { const e = { owner: o, t0: this.now, end: this.now + dur, step, done: end, acc: 0, alive: true }; this.emitters.push(e); return e; }
+  emitter(o, dur, step, end, kill) { const e = { owner: o, t0: this.now, end: this.now + dur, step, done: end, kill, acc: 0, alive: true }; this.emitters.push(e); return e; }
   light(pos, color, intensity, ttl = 0.12, dist = 7) {
     const l = this.lights.reduce((a, b) => (a.intensity <= b.intensity ? a : b));
     l.position.copy(pos); l.color.copy(color); l.distance = dist; l.userData = { t: 0, ttl, i0: intensity * this.flashK }; l.intensity = intensity * this.flashK;
@@ -469,7 +593,9 @@ export class FxSystem {
   shake(a, dur = 0.16) { if (a * this.shakeK > this.shakeA * Math.max(0, this.shakeT / this.shakeDur)) { this.shakeA = a * this.shakeK; this.shakeT = dur; this.shakeDur = dur; } }
   /** remove emissões de um dono (cancelamento, troca de forma, fim de round) */
   clear(o, hard = false) {
-    for (const e of this.emitters) if (!o || e.owner === o) e.alive = false;
+    for (const e of this.emitters) if (e.alive && (!o || e.owner === o)) { e.alive = false; e.kill?.(e); }
+    if (this.cons?.active && (!o || this.cons.o === o)) this.cons.kill();
+    if (hard || !o) this.bladeField.clear(o);
     for (const r of this.ribbons) if (r.busy && (!o || r.owner === o)) (hard ? r.kill() : r.stop());
     for (const m of this.meshes) if (m.busy && (!o || m.owner === o) && (hard || m.follow)) { m.busy = false; m.mesh.visible = false; }
     if (hard && !o) { this.add.clear(); this.norm.clear(); for (const l of this.lights) l.intensity = 0; this.shakeT = 0; }
@@ -486,6 +612,9 @@ export class FxSystem {
     }
     this.emitters = this.emitters.filter((e) => e.alive);
     for (const r of this.ribbons) r.update(this.now, camPos, this.time, this.bright);
+    this.camera.getWorldQuaternion(this.camQ);
+    this.bladeField.update(this.now);
+    if (this.cons?.active) this.cons.update(this.now, this.time, this.camQ, camPos, this.bright);
     for (const m of this.meshes) {
       if (!m.busy) continue;
       const p = (this.now - m.t0) / m.ttl;
@@ -557,7 +686,7 @@ export class FxSystem {
   fissure(o, pos, r, ttl = 1.3) { return this.decal(o, pos, Math.floor(Math.random() * 4), r * 2.2, ttl, { yaw: Math.random() * 6.28, glow: 1.2 }); }
   scorch(o, pos, r, ttl = 1.2) { return this.decal(o, pos, 7, r * 2, ttl, { yaw: Math.random() * 6.28, glow: o.fire ? 0.9 : 0.5, a: 0.8 }); }
   footprint(o, pos, kind, ttl = 0.6) {
-    const cell = kind === 'foot' ? 6 : o.ch === 'besta' ? 5 : 4, size = (kind === 'foot' ? 0.36 : 0.42) * o.scale;
+    const cell = kind === 'foot' ? 6 : o.ch === 'cavalo' ? 4 : 5, size = (kind === 'foot' ? 0.36 : 0.42) * o.scale;
     this.decal(o, pos, cell, size, ttl, { yaw: o.yaw(), glow: 1 });
     if (o.fire) for (let i = 0; i < this.n(3); i++) this.energy(o, pos.clone().add(new THREE.Vector3(rnd(-0.08, 0.08), 0.04, rnd(-0.08, 0.08))), new THREE.Vector3(0, rnd(0.6, 1.4), 0), 0.16 * o.scale, rnd(0.2, 0.35), 0.8);
   }
@@ -745,6 +874,111 @@ export class FxSystem {
     });
     return { dir, end: () => o.wpos(bone, off, new THREE.Vector3()).addScaledVector(dir, len) };
   }
+  // ------------------------------------------------------------------ metal celestial (Tigre Branco)
+  /** malha voltada para a câmera (quad), girada no plano da tela */
+  billboard(m, pos, sx, sy, rot = 0, follow = null) {
+    const rq = new THREE.Quaternion().setFromAxisAngle(Z, rot), P = pos.clone();
+    m.follow = (mm, p) => { if (follow) follow(P, p); mm.mesh.position.copy(P); mm.mesh.quaternion.copy(this.camQ).multiply(rq); mm.mesh.scale.set(sx, sy, 1); };
+    this.camera.getWorldQuaternion(this.camQ); m.follow(m, 0); return m;
+  }
+  /** crescente de corte: lâmina fina na trajetória, faíscas metálicas tangenciais, clarão de 2–3 ticks e
+   *  fragmentos de metal; x = cruzamento em X (dois crescentes) */
+  crescent(o, p, { power = 1, x = false, ang = null, size = 1, ttl = 0.22, sparks = true, frags = 0 } = {}) {
+    const P = o.pal, s = o.scale * (0.5 + 0.32 * power) * size, base = ang ?? rnd(-0.8, 0.8);
+    const angs = x ? [Math.PI / 4, -Math.PI / 4] : [base];
+    this.camera.getWorldQuaternion(this.camQ);
+    const right = _v1.set(1, 0, 0).applyQuaternion(this.camQ).clone(), up = _v2.set(0, 1, 0).applyQuaternion(this.camQ).clone();
+    for (const a of angs) {
+      this.billboard(this.mesh('quad', MM.crescent, P, { ttl, a: 2.2 }), p, s * 1.8, s * 1.8, a);
+      if (!sparks) continue;
+      const tan = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+      for (let i = 0; i < this.n(10 * power); i++) {
+        const v = tan.clone().multiplyScalar((Math.random() < 0.5 ? -1 : 1) * rnd(5, 11)).add(new THREE.Vector3(rnd(-1, 1), rnd(-0.5, 1.2), rnd(-1, 1)));
+        this.part({ p, v, s: 0.03 * o.scale, ttl: rnd(0.12, 0.3), a: 2.6, k: PK.spark, st: 0.06, drag: 4, g: 8, edge: P.edge, body: P.body, core: P.core });
+      }
+    }
+    this.part({ p, s: 0.42 * s, s1: 0.6 * s, ttl: 0.045, a: 2.4, k: PK.glow, edge: P.flash, body: P.flash, core: P.core });
+    const nf = frags || (x ? 8 : 0);
+    for (let i = 0; i < Math.min(16, this.n(nf)); i++) { const a = Math.random() * 6.28, sp = rnd(1.5, 4.5); this.part({ p: p.clone(), v: new THREE.Vector3(Math.cos(a) * sp, rnd(1, 5), Math.sin(a) * sp), s: rnd(0.04, 0.08) * o.scale, ttl: rnd(0.45, 0.8), a: 1.6, k: PK.rock, edge: P.edge, body: P.body, core: P.core, g: 12, drag: 0.6, rot: true, rv: rnd(-14, 14), floor: true }); }
+    this.light(p, P.flash, 7 * power, 0.07);
+  }
+  /** selo dourado: vertical voltado para a câmera (aparada, guarda) ou no piso (aviso de lâminas) */
+  seal(o, pos, r = 0.7, ttl = 0.4, { ground = false, bone = null, off = null, a = 1.4 } = {}) {
+    const d = r * 2 * o.scale;
+    if (ground) { const m = this.mesh('plane', MM.seal, o.pal, { owner: o, ttl, a }); m.mesh.position.copy(pos).setY(0.018); m.mesh.scale.set(d, 1, d); return m; }
+    const m = this.mesh('quad', MM.seal, o.pal, { owner: bone ? o : null, ttl, a });
+    return this.billboard(m, pos, d, d, 0, bone ? (P) => o.wpos(bone, off, P) : null);
+  }
+  /** ganho de marca: estrelas acima da cabeça (acesas = marcas ativas) e pequena onda dourada */
+  stars(o, n = 1) {
+    const c = o.wpos('head', null).add(new THREE.Vector3(0, 0.42 * o.scale, 0)), side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camQ);
+    for (let i = 0; i < 3; i++) {
+      const lit = i < n, p = c.clone().addScaledVector(side, (i - 1) * 0.22 * o.scale);
+      this.billboard(this.mesh('quad', MM.star, o.pal, { ttl: lit ? 0.9 : 0.6, a: lit ? (i === n - 1 ? 2.4 : 1.4) : 0.35 }), p, (lit ? 0.3 : 0.16) * o.scale, (lit ? 0.3 : 0.16) * o.scale, 0, (P, pr) => { P.y += 0.004; });
+    }
+    this.part({ p: c, s: 0.1, s1: 0.7 * o.scale, ttl: 0.3, a: 1.6, k: PK.wave, edge: o.pal.edge, body: o.pal.edge, core: o.pal.core });
+  }
+  /** anel de estrelas em volta do corpo (despertar do Tigre) */
+  starRing(o, { n = 7, r = 1.1, h = 1.2, ttl = 0.9 } = {}) {
+    const c = o.root().setY(h * o.scale);
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, p = c.clone().add(new THREE.Vector3(Math.cos(a) * r * o.scale, Math.sin(i * 2.1) * 0.15 * o.scale, Math.sin(a) * r * o.scale)); this.billboard(this.mesh('quad', MM.star, o.pal, { ttl: ttl * (0.75 + i * 0.05), a: 1.9 }), p, 0.32 * o.scale, 0.32 * o.scale); }
+    this.light(c, o.pal.edge, 10, 0.3, 8);
+  }
+  /** esquiva (Reflexo Divino): silhueta residual perolada ao longo dos ossos e linhas curtas */
+  dodge(o) {
+    const B = o.quad ? ['head', 'neck2', 'chest', 'spine', 'hips', 'fShin_L', 'fShin_R', 'hShin_L', 'hShin_R'] : ['head', 'chest', 'spine', 'hips', 'upperArm_L', 'upperArm_R', 'foreArm_L', 'foreArm_R', 'thigh_L', 'thigh_R', 'shin_L', 'shin_R'];
+    const back = o.fwd(_v2).clone().multiplyScalar(-1.2);
+    for (const b of B) for (let i = 0; i < this.n(2); i++) { const p = o.wpos(b, null).add(new THREE.Vector3(rnd(-0.06, 0.06), rnd(-0.06, 0.06), rnd(-0.06, 0.06))); this.part({ p, v: back.clone().multiplyScalar(rnd(0.4, 1)), s: 0.22 * o.scale, s1: 0.32 * o.scale, ttl: rnd(0.22, 0.32), a: 0.7, k: PK.glow, edge: o.pal.body, body: o.pal.body, core: o.pal.core, drag: 4, hold: true }); }
+    this.speedLines(o, 0.12);
+  }
+  /** lâminas de solo: em linha à frente (x0–x1) ou em anel (r0–r), crescendo do perto para o longe */
+  blades(o, { x0 = 0.3, x1 = 2.6, ring = false, r0 = 0, h = 0.9, hold = 0.08, n = 0 } = {}) {
+    const base = o.at(0), f = o.fwd().clone(), side = new THREE.Vector3(f.z, 0, -f.x), now = this.now, S = o.scale, P = o.pal;
+    const list = [];
+    if (ring) {
+      const R = Math.max(Math.abs(x0), Math.abs(x1)), m = n || Math.min(26, Math.max(10, Math.round((Math.PI * (R + r0)) / 0.32)));
+      for (let i = 0; i < m; i++) { const a = (i / m) * 6.28 + rnd(-0.12, 0.12), r = rnd(r0 + 0.15, R); list.push({ p: base.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), d: (r - r0) / Math.max(0.1, R - r0), out: Math.atan2(Math.cos(a), Math.sin(a)) }); }
+    } else {
+      const L = Math.abs(x1 - x0), m = n || Math.min(22, Math.max(5, Math.round(L / 0.24)));
+      for (let i = 0; i < m; i++) { const x = x0 + (x1 - x0) * ((i + rnd(0, 0.6)) / m); list.push({ p: base.clone().addScaledVector(f, x).addScaledVector(side, rnd(-0.32, 0.32) * S), d: i / m, out: o.yaw() }); }
+    }
+    for (const b of list) {
+      const delay = b.d * 0.09, hh = h * rnd(0.6, 1.1) * S;
+      this.bladeField.add({ owner: o, pos: b.p, t0: now + delay, grow: rnd(0.066, 0.1), hold: hold + rnd(0, 0.05), sink: 0.35, h: hh, w: rnd(0.16, 0.24) * S, yaw: b.out + rnd(-0.5, 0.5), tilt: rnd(0.12, 0.35), roll: rnd(-0.15, 0.15) });
+      const p = b.p.clone().setY(0.05);
+      this.emitter(o, delay + 0.01, () => {}, () => {
+        for (let i = 0; i < this.n(3); i++) this.part({ p: p.clone(), v: new THREE.Vector3(rnd(-1.2, 1.2), rnd(4, 8), rnd(-1.2, 1.2)), s: 0.03 * S, ttl: rnd(0.12, 0.25), a: 2.4, k: PK.spark, st: 0.05, drag: 3, g: 10, edge: P.edge, body: P.body, core: P.core });
+        this.part({ p: p.clone().setY(0.2), s: 0.25 * S, s1: 0.4 * S, ttl: 0.08, a: 1.3, k: PK.glow, edge: P.edge, body: P.flash, core: P.core });
+      });
+    }
+    this.dust(o, ring ? base : base.clone().addScaledVector(f, (x0 + x1) / 2), ring ? 12 : 8, { ring, power: 0.5 });
+    this.light(base.clone().addScaledVector(f, ring ? 0 : (x0 + x1) / 2).setY(0.6), P.edge, 9, 0.2);
+  }
+  /** onda espiritual: frente curva que avança de 0 a len em dur s, com faixa de pressão translúcida atrás */
+  wave(o, { len = 7, half = 22.5, dur = 0.33, h0 = 1.1, power = 1 } = {}) {
+    const base = o.at(0), yaw = o.yaw(), f = o.fwd().clone(), th = (half * Math.PI) / 180, key = 'arc' + Math.round(half * 10);
+    this.geo[key] ||= new THREE.CylinderGeometry(1, 1, 1, 36, 6, true, -th, th * 2).translate(0, 0.5, 0);
+    const grow = (k) => (mm, p) => { const r = Math.max(0.15, len * p * k); mm.mesh.position.copy(base); mm.mesh.rotation.set(0, yaw, 0); mm.mesh.scale.set(r, (h0 + r * Math.tan(th)) * (0.55 + 0.45 * k), r); };
+    const front = this.mesh(key, MM.front, o.pal, { ttl: dur, a: 1.25 * power }); front.follow = grow(1); front.follow(front, 0);
+    const band = this.mesh(key, MM.front, o.pal, { ttl: dur, a: 0.6 * power, edge: o.pal.body, body: o.pal.body }); band.follow = grow(0.82); band.follow(band, 0);
+    const side = new THREE.Vector3(f.z, 0, -f.x);
+    this.emitter(o, dur, (dt, u, e) => { // poeira e faíscas na base da frente
+      e.acc += dt * 60 * this.q; const r = len * u;
+      while (e.acc >= 1) { e.acc -= 1; const a = rnd(-th, th), p = base.clone().addScaledVector(f, Math.cos(a) * r).addScaledVector(side, Math.sin(a) * r).setY(0.05);
+        if (Math.random() < 0.5) this.part({ p, v: f.clone().multiplyScalar(rnd(2, 5)).add(new THREE.Vector3(0, rnd(0.3, 1), 0)), s: rnd(0.2, 0.35), s1: rnd(0.6, 1), ttl: rnd(0.4, 0.7), a: 0.3, k: PK.dust, edge: o.pal.dust, drag: 3, g: -0.2, rot: true }, 'norm');
+        else this.part({ p: p.setY(rnd(0.1, h0)), v: f.clone().multiplyScalar(rnd(6, 10)), s: 0.03, ttl: rnd(0.12, 0.22), a: 2, k: PK.spark, st: 0.06, edge: o.pal.edge, body: o.pal.body, core: o.pal.core }); }
+    });
+    this.groundFlash(o, base.clone().addScaledVector(f, 0.6), 0.9 * o.scale, 0.2, 0.9);
+    this.light(base.clone().addScaledVector(f, 1).setY(1), o.pal.body, 10 * power, 0.2, 9);
+  }
+  /** constelação no céu (fatal do Tigre): pts em coordenadas locais [lado, altura, frente] do atacante */
+  constellation(o, pts, links, opts = {}) {
+    this.cons ||= new Constellation(this);
+    const base = o.root().setY(0), f = o.fwd().clone(), side = new THREE.Vector3(f.z, 0, -f.x);
+    const W = pts.map(([s, h, z]) => base.clone().addScaledVector(side, s * o.scale).addScaledVector(f, z * o.scale).setY(h * o.scale));
+    return this.cons.start(o, W, links, opts);
+  }
+
   /** transformação: carga (convergência, anel encolhendo, aura) ou explosão (onda, parede, fissuras, detritos) */
   transform(o, phase, dur = 0.32) {
     const pos = o.root().setY(0);

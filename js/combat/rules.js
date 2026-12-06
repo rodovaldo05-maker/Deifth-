@@ -18,8 +18,13 @@ export const INDICES = {
   hibrido: [130, 125, 125],
   fera: [140, 135, 135],
   besta: [150, 150, 150],
+  tigre: [105, 95, 100], // Tigre Branco (V4): as diferenças de forma já estão nos danos de referência
   padrao: [100, 100, 100],
 };
+/** índices de quem luta: o Tigre usa os índices V4 em todas as formas */
+export const indexOf = (ch, form) => (ch === 'tigre' ? INDICES.tigre : INDICES[form] || INDICES.padrao);
+/** marcas celestiais do Tigre: +1 por aparada válida ou especial cortante confirmado; consumidas pelo contragolpe */
+export const MARKS = { max: 3, ttl: sec(8), bonus: 0.05 };
 export const capIndex = (v) => Math.min(INDEX_CAP, v);
 
 export const INPUT = {
