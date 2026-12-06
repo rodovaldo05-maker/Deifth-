@@ -4,6 +4,8 @@
 // "tocar todos" por seção, volumes de contato (hitboxes) e deslocamento do corpo.
 import * as THREE from 'three';
 import { GuideAnims, GUIDE_CHARS, formName, eventMarks } from './guide.js';
+import { FxTrack } from './fx.js';
+import { animCues } from './fx-cues.js';
 
 const CSS = `
 #gt{position:absolute;right:12px;top:12px;width:330px;max-height:calc(100% - 24px);display:flex;flex-direction:column;background:rgba(10,14,28,.84);border:1px solid #1f2b4d;border-radius:10px;backdrop-filter:blur(6px);font:12px/1.3 system-ui,Segoe UI,Roboto,sans-serif;color:#dfe8ff;z-index:3}
@@ -50,7 +52,8 @@ const PH_COL = ['#3d7bff', '#ff3b55', '#55607e'];
 const EV_COL = { sweep: '#ff5a6e', area: '#ffb03a', body: '#3fd8ff', land: '#ffb03a', react: '#ffe14d', beam: '#ff8fb0', grab: '#c98bff' };
 
 /**
- * host: { scene, fx, controls, cam, getChar(id), currentForm() → id | 'todos', showForm(id), charId() }
+ * host: { scene, fx, vfx (FxSystem), sfx (Sfx), controls, cam, getChar(id), currentForm() → id | 'todos', showForm(id), charId() }
+ * Com vfx, o painel também avança os efeitos no tempo da linha do tempo (câmera lenta e tick a tick).
  * Retorna { update(dt), refresh(), stop(), active(), capture(key, tick) }.
  */
 export function mountGuidePanel(host) {
@@ -61,7 +64,7 @@ export function mountGuidePanel(host) {
   <canvas class="tl" id="gtTL"></canvas>
   <div class="ctl"><button id="gtRe" title="Do início">⟲</button><button id="gtPrev" title="Tick anterior">◀</button><button id="gtPlay" title="Tocar / pausar">▶</button><button id="gtNext" title="Próximo tick">▶|</button><button id="gtLoop" title="Repetir">🔁</button>
   <div class="sp" id="gtSp"></div></div>
-  <div class="opt"><label><input type="checkbox" id="gtHit" checked> Hitboxes</label><label><input type="checkbox" id="gtRoot" checked> Deslocamento</label><label><input type="checkbox" id="gtCam" checked> Câmera acompanha</label></div>
+  <div class="opt"><label><input type="checkbox" id="gtHit" checked> Hitboxes</label><label><input type="checkbox" id="gtRoot" checked> Deslocamento</label><label><input type="checkbox" id="gtCam" checked> Câmera acompanha</label><label><input type="checkbox" id="gtFx" checked> Efeitos</label><label><input type="checkbox" id="gtSnd" checked> Som</label><label title="Mostra o impacto no tick ativo, como se houvesse um alvo"><input type="checkbox" id="gtSim" checked> Contato simulado</label></div>
   <div id="gtGroups"></div></div>`;
   document.body.appendChild(root);
   const tog = document.createElement('button'); tog.id = 'gtTog'; tog.textContent = '🎬 Testes'; document.body.appendChild(tog);
@@ -86,6 +89,17 @@ export function mountGuidePanel(host) {
   const libs = new Map();
   const lib = (id) => { if (!libs.has(id)) libs.set(id, new GuideAnims(host.getChar(id))); return libs.get(id); };
   const formId = (ch, f) => (ch === 'besta' ? 'besta_' + f : f);
+  // efeitos e som sincronizados ao tick da animação
+  const owners = new Map();
+  const ownerOf = (c) => { if (!owners.has(c)) owners.set(c, host.vfx.owner(c, c.char)); return owners.get(c); };
+  function makeTrack(s, c) {
+    if (!host.vfx) return null;
+    const L = lib(s.id), item = s.anim === S.item.anim ? S.item : null;
+    const cues = $('gtFx').checked ? animCues(L.ch, L.form, s.anim, item, { preview: $('gtSim').checked, ticks: s.r.anim.ticks }) : [];
+    const tr = new FxTrack(host.vfx, ownerOf(c), cues, { land: s.r.rm.land, sound: (n, o, op) => { if ($('gtSnd').checked) host.sfx?.play(n, op); } });
+    if (s.from) tr.advance(s.from - 0.01, { fire: false });
+    return tr;
+  }
 
   // ---------------------------------------------------------------- volumes de contato
   const hb = new THREE.Group(); hb.renderOrder = 10; host.scene.add(hb);
@@ -160,13 +174,14 @@ export function mountGuidePanel(host) {
       const from = S.c;
       S.switching = true; host.showForm(s.id); S.switching = false; S.form = s.id;
       const to = host.getChar(s.id);
-      if (from && from !== to) { host.fx?.burst?.(to.root.position); to.root.scale.setScalar(0.85); to.popIn = 0; }
+      if (from && from !== to) { if (!host.vfx) host.fx?.burst?.(to.root.position); to.root.scale.setScalar(0.85); to.popIn = 0; }
     }
     const c = host.getChar(s.id); S.c = c;
     c.mixer.stopAllAction();
     const a = c.mixer.clipAction(s.r.clip); a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.paused = true;
     c.cur = a; c.then = null; S.act = a;
-    if (s.anim === 'T_out') host.fx?.charge?.(c.root.position, s.r.anim.ticks / 60);
+    if (s.anim === 'T_out' && !host.vfx) host.fx?.charge?.(c.root.position, s.r.anim.ticks / 60);
+    S.track = makeTrack(s, c); S.prevLt = s.from - 0.01;
   }
   function stepAt(g) { let i = S.steps.length - 1; while (i > 0 && g < S.steps[i].start) i--; return i; }
   /** aplica o tick global g: escolhe o passo, posiciona o clipe e o deslocamento */
@@ -184,6 +199,11 @@ export function mountGuidePanel(host) {
     if ($('gtCam').checked && host.controls) { const d = new THREE.Vector3(off.x - S.lastOff.x, 0, off.z - S.lastOff.z); host.controls.target.add(d); host.cam.position.add(d); }
     S.lastOff.copy(off);
     c.mixer.update(0); // aplica a pose deste tick antes de medir os volumes de contato
+    c.root.updateMatrixWorld(true);
+    if (S.track) { // dispara efeitos/sons dos ticks atravessados; voltar no tempo limpa as emissões
+      if (lt < S.prevLt) { S.track.reset(); S.prevLt = -1; }
+      S.track.advance(lt, { fire: S.playing || lt - S.prevLt <= 8 }); S.prevLt = lt;
+    }
     drawHitboxes(c, S.steps.length === 1 ? S.item.move : null, lt, rm);
     return lt;
   }
@@ -196,12 +216,20 @@ export function mountGuidePanel(host) {
   function stop() {
     if (!S.item) return;
     resetRoot();
-    if (S.c) { S.c.root.position.set(0, 0, 0); S.c.mixer.stopAllAction(); S.c.cur = null; }
+    if (S.c) { S.c.root.position.set(0, 0, 0); S.c.mixer.stopAllAction(); S.c.cur = null; if (host.vfx) host.vfx.clear(ownerOf(S.c)); }
+    S.track = null;
     S.item = null; S.playing = false; S.queue = null; S.pending = null; S.c = null; S.act = null;
     used = 0; for (const o of pool) o.visible = false;
     renderNow(); markButtons(); drawTL();
   }
   function update(dt) {
+    step(dt);
+    if (host.vfx) { // efeitos andam no tempo da linha do tempo: param no pause, desaceleram em câmera lenta
+      const adv = S.item ? Math.max(0, Math.min(0.1, (S.g - (S.fxG ?? S.g)) / 60)) : dt;
+      S.fxG = S.g; host.vfx.update(adv);
+    }
+  }
+  function step(dt) {
     if (S.pending) { S.gapT -= dt; if (S.gapT <= 0) { const nx = S.pending; S.pending = null; play(nx, { queue: S.queue }); } return; }
     if (!S.item) return;
     if (S.playing) { S.g += dt * 60 * S.speed; if (S.g >= S.total) finish(); }
@@ -295,10 +323,13 @@ export function mountGuidePanel(host) {
 
   /** captura (modo ?az): posiciona o item no tick global g sem tocar */
   function capture(key, g) {
-    const f = host.currentForm(); if (f === 'todos') return false;
-    const item = lib(f).items.get(key); if (!item) return false;
-    if (S.item !== item) { play(item); }
-    S.playing = false; S.g = Math.min(g, S.total); apply(); return true;
+    const f = host.currentForm(); if (f === 'todos' && !S.item) return false;
+    const item = S.item?.key === key ? S.item : f !== 'todos' && lib(f).items.get(key); if (!item) return false;
+    if (S.item !== item || g < S.g) { play(item); S.fxG = 0; }
+    const target = Math.min(g, S.total);
+    S.playing = false;
+    if (host.vfx) { while (S.g < target - 1e-6) { S.g = Math.min(target, Math.floor(S.g) + 1); apply(); host.vfx.update(Math.max(0, (S.g - S.fxG) / 60)); S.fxG = S.g; } } // simula os efeitos tick a tick até o quadro pedido
+    S.g = target; apply(); return true;
   }
   refresh();
   return { update, refresh, stop, active: () => !!S.item, capture, state: S };
