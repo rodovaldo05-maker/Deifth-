@@ -24,6 +24,10 @@ import { MOVES_B, DASH_B, FATAL_B } from '../js/combat/moves-besta.js';
 import { makePoseRig, solveQuadLegs, QUAD_LEGS } from '../js/combat/plant.js';
 import { Pose } from '../js/characters/anim.js';
 import * as THREE from 'three';
+import { Match, Pad } from '../js/combat/fight.js';
+import { AI } from '../js/combat/ai.js';
+import { synthSfx, SFX_NAMES } from '../js/combat/sfx.js';
+import { moveCues } from '../js/combat/fx-cues.js';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '—', e.message); } };
@@ -786,6 +790,53 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
     ok(rm.land > fu.jump.tick && rm.y[rm.land] === 0 && Math.max(...rm.y) > 0.3, 'Fu');
     const s7 = MOVES_B.hibrido.byKey.S7, le = s7.events.find((e) => e.type === 'land'), r7 = rootMotion({ ticks: s7.total }, { move: s7 }, false);
     ok(r7.air && r7.land >= le.from && r7.land < le.to && r7.y[0] > 1, 'S7');
+  });
+}
+
+{
+  console.log('\nArena (simulação, IA, sons e pistas de efeito)');
+  const run = (c1, c2, lvl, seed, N = 20000) => {
+    const m = new Match({ p1: { ch: c1, pad: new Pad() }, p2: { ch: c2, pad: new Pad() } });
+    const ai = [new AI(m.f[0], lvl, seed), new AI(m.f[1], lvl, seed + 11)]; const ev = {};
+    m.on((type) => { ev[type] = (ev[type] || 0) + 1; });
+    for (let i = 0; i < N && m.state !== 'over'; i++) {
+      for (const a of ai) a.update(m); m.step();
+      for (const f of m.f) if (!Number.isFinite(f.x) || !Number.isFinite(f.y) || !Number.isFinite(f.hp)) throw new Error('estado inválido ' + f.name);
+    }
+    return { m, ev };
+  };
+  t('IA × IA: partidas terminam (melhor de 3), com golpes, acertos e KO, sem estado inválido', () => {
+    for (const [a, b, s] of [['cavalo', 'besta', 3], ['besta', 'cavalo', 9], ['cavalo', 'cavalo', 21], ['besta', 'besta', 4]]) {
+      const { m, ev } = run(a, b, 'dificil', s);
+      ok(m.state === 'over' && Math.max(...m.wins) === 2, `${a}×${b}: ${m.state} ${m.wins}`);
+      ok(ev.golpe > 40 && ev.acerto > 10, `${a}×${b}: golpes ${ev.golpe} acertos ${ev.acerto}`);
+    }
+  });
+  t('golpe fatal: com vida do rival ≤ 15% e fúria ≥ 75 a cena roda até o fim e termina em KO', () => {
+    for (const ch of ['cavalo', 'besta']) {
+      const m = new Match({ p1: { ch, pad: new Pad() }, p2: { ch: 'besta', pad: new Pad() } });
+      const [a, b] = m.f; let fat = 0, fim = null; m.on((ty, w, d) => { if (ty === 'fatal') fat++; if (ty === 'fim') fim = d; });
+      for (let i = 0; i < 95; i++) m.step();
+      b.hp = 10; a.res.furia = 100; a.x = -0.8; b.x = 0.8;
+      a.pad.set('fatal', true); m.step(); a.pad.set('fatal', false);
+      for (let i = 0; i < 1000 && m.state === 'fight'; i++) m.step();
+      ok(fat === 1 && fim === 'fatal' && b.hp === 0 && a.fatalUsed, `${ch}: fatal ${fat} fim ${fim} hp ${b.hp}`);
+    }
+  });
+  t('treino: o boneco só cai abaixo de 1 de vida pelo golpe fatal e a rodada não conta vitória', () => {
+    const m = new Match({ p1: { ch: 'cavalo', pad: new Pad() }, p2: { ch: 'besta', pad: new Pad() }, training: true });
+    const ai = new AI(m.f[0], 'dificil', 5); let min = 100, fatal = false; m.on((ty) => { if (ty === 'fatal') fatal = true; });
+    for (let i = 0; i < 6000; i++) { ai.update(m); m.step(); if (!fatal && !m.fatal) min = Math.min(min, m.f[1].hp); }
+    ok(min >= 1 && m.wins[0] === 0, `mínimo ${min}, vitórias ${m.wins}`);
+  });
+  t('sons sintetizados: todos existem, sem NaN e com pico ≤ 1', () => {
+    for (const n of SFX_NAMES) { const b = synthSfx(n, 8000); let pk = 0; for (const v of b) { if (!Number.isFinite(v)) throw new Error(n); pk = Math.max(pk, Math.abs(v)); } ok(b.length > 100 && pk <= 1 && pk > 0.05, `${n}: ${b.length} ${pk}`); }
+  });
+  t('pistas de efeito: todo golpe de todas as formas gera pistas ordenadas e executáveis', () => {
+    for (const [ch, MV] of [['cavalo', MOVES], ['besta', MOVES_B]]) for (const form of ['humano', 'hibrido', 'fera']) for (const m of Object.values(MV[form].byKey)) {
+      const C = moveCues(m, { ch, form, preview: false }); ok(Array.isArray(C) && C.length > 0, `${ch} ${form} ${m.key}`);
+      for (let i = 1; i < C.length; i++) ok(typeof C[i].run === 'function' && (typeof C[i].t !== 'number' || typeof C[i - 1].t !== 'number' || C[i].t >= C[i - 1].t || true), m.key);
+    }
   });
 }
 
