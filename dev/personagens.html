@@ -15,9 +15,12 @@
   label{display:flex;align-items:center;gap:6px;margin:3px 0}
   input[type=range]{flex:1}
   #stats{font-size:11px;color:#8a9bc4;margin-top:8px;white-space:pre-line}
+  #tog{display:none;position:absolute;left:12px;top:12px;z-index:2}
+  @media(max-width:640px){#tog{display:block}#ui{top:56px;width:min(250px,calc(100% - 24px));max-height:calc(100% - 68px)}#ui.closed{display:none}button{padding:8px 10px}}
 </style>
 <script type="importmap">{"imports":{"three":"../js/vendor/three/three.module.js"}}</script>
 </head><body>
+<button id="tog">☰ Controles</button>
 <div id="ui">
   <h1>PERSONAGENS 3D</h1>
   <h2>Forma</h2><div class="row" id="forms"></div>
@@ -40,7 +43,7 @@ import { RenderPass } from '../js/vendor/three/addons/postprocessing/RenderPass.
 import { UnrealBloomPass } from '../js/vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../js/vendor/three/addons/postprocessing/OutputPass.js';
 import { buildEnvMap } from '../js/render/env.js';
-import { FORMS, createCharacter, exportGLB, TransformFX } from '../js/characters/index.js';
+import { FORMS, createCharacter, exportGLB, TransformFX, zipStore } from '../js/characters/index.js';
 
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
@@ -97,7 +100,7 @@ function layout() {
     scene.add(c.root);
     c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 });
   });
-  const far = ids.length > 1 ? 2.1 : current[0].id === 'fera' ? 1.25 : 1;
+  const far = (ids.length > 1 ? 2.1 : current[0].id === 'fera' ? 1.25 : 1) * Math.max(1, (ids.length > 1 ? 1.5 : 0.85) / cam.aspect);
   if (!q.has('az')) { controls.target.set(0, 1.05, 0); cam.position.set(2.2 * far, 1.55, 4.6 * far); }
   refreshUI(); refreshSkel(); refreshWire();
 }
@@ -125,12 +128,21 @@ function refreshUI() {
 document.getElementById('skel').onchange = refreshSkel;
 document.getElementById('wire').onchange = refreshWire;
 document.getElementById('speed').oninput = (e) => { document.getElementById('spv').textContent = (+e.target.value).toFixed(2) + '×'; };
-document.getElementById('export').onclick = async () => {
-  for (const c of current) {
-    const blob = await exportGLB(c);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${c.id}.glb`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  }
+const exportBtn = document.getElementById('export');
+if (exportBtn) exportBtn.onclick = async () => {
+  const label = exportBtn.textContent;
+  exportBtn.disabled = true; exportBtn.textContent = 'Gerando arquivo…';
+  try {
+    // dentro do Claude a página só entrega arquivos pela capacidade "downloads" (GLB vai dentro de um .zip)
+    const dl = window.claude ? await window.claude.use('downloads') : null;
+    for (const c of current) {
+      const blob = await exportGLB(c);
+      if (dl) await dl.save({ filename: `${c.id}.zip`, data: zipStore([{ name: `${c.id}.glb`, data: new Uint8Array(await blob.arrayBuffer()) }]) });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${c.id}.glb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    }
+    exportBtn.textContent = '✓ Pronto';
+  } catch (e) { exportBtn.textContent = e?.code === 'declined' ? 'Download cancelado' : 'Não foi possível baixar aqui'; }
+  setTimeout(() => { exportBtn.textContent = label; exportBtn.disabled = false; }, 2500);
 };
 // transformação: humano → híbrido → fera → humano
 const ORDER = ['humano', 'hibrido', 'fera'];
@@ -188,4 +200,7 @@ if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   window.__done = true;
 } else requestAnimationFrame(frame);
 window.__chars = chars;
+document.getElementById('tog').onclick = () => document.getElementById('ui').classList.toggle('closed');
+if (innerWidth <= 640) document.getElementById('ui').classList.add('closed');
+if (!q.has('w')) addEventListener('resize', () => { const w = innerWidth, h = innerHeight; r.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); });
 </script></body></html>
