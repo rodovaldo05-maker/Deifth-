@@ -16,6 +16,7 @@ import { v3, TAU, Rig, Builder, hloft, tube, horn, blob, shell, panel, ribbon, c
 import { PAL_B as P, makeMaterials, flameTongue, energyColor } from './materials.js';
 import { bipedBones, handFrame, FINGERS, HEAD_C, SIDES } from './biped.js';
 import { beastBones } from './beast.js';
+import { faceKit, lowerLip } from './face.js';
 
 const C = (h) => new THREE.Color(h);
 const uvLine = (u0, v0, u1, v1, n = 16) => Array.from({ length: n + 1 }, (_, i) => [lerp(u0, u1, i / n), lerp(v0, v1, i / n)]);
@@ -105,10 +106,11 @@ export function buildBestaBiped(form = 'humano', mats = makeMaterials('besta')) 
   const vOf = (y) => Math.asin(clamp((y - 0.05) / hr[1], -0.99, 0.99)) / Math.PI + 0.5;
   const onHead = (t, y) => head.surf(t / TAU, vOf(y));
   B.add(head, 'skin', 'head', skinC, 0.07);
-  const jawRings = [[-0.035, 0.09, 0.078, 0.042], [-0.068, 0.092, 0.084, 0.034], [-0.098, 0.074, 0.083, 0.026], [-0.123, 0.05, 0.077, 0.02], [-0.139, 0.03, 0.062, 0.015]];
+  const jawRings = [[-0.035, 0.088, 0.076, 0.042], [-0.068, 0.087, 0.082, 0.034], [-0.098, 0.068, 0.082, 0.026], [-0.123, 0.046, 0.076, 0.02], [-0.139, 0.029, 0.063, 0.015]];
   const jaw = hloft(jawRings.map(([y, rx, rf, rb]) => [Hc.y + y, rx, rf, rb, Hc.z + 0.002]), 18, { sq: 0.3, jit: 0.0012, k: 9 });
   B.add(jaw, 'skin', 'jaw', skinC, 0.06);
-  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.025), [0.058, 0.026, 0.04], { detail: 1 }), 'skin', 'head', P.mouth, 0);
+  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.012), [0.052, 0.024, 0.036], { detail: 1 }), 'skin', 'head', P.mouth, 0); // interior (aparece com a boca aberta)
+  const fk = faceKit(B, head, onHead, { front, rH: 0.092 });
   for (let i = -3; i <= 3; i++) { // dentes; caninos longos (presas) na híbrida
     const t = front + i * 0.16, fang = Math.abs(i) === 2;
     const up = onHead(t, -0.05).p.addScaledVector(v3(Math.cos(t), 0, Math.sin(t)), -0.012);
@@ -116,30 +118,18 @@ export function buildBestaBiped(form = 'humano', mats = makeMaterials('besta')) 
     const lo = jaw.surf(t / TAU, 0.02).p.addScaledVector(v3(Math.cos(t), 0, Math.sin(t)), -0.012);
     B.add(horn(lo, v3(0, 1, 0.1), Math.abs(i) === 3 && hyb ? 0.03 : 0.011, 0.0055, { n: 4, segs: 1 }), 'bone', 'jaw', P.teeth, 0.03);
   }
-  { // nariz (cunha facetada)
-    const zf = onHead(front, -0.005).p.z - Hc.z;
-    const Q = (x, y, z) => v3(x, Hc.y + y, Hc.z + zf + z - 0.1);
-    const T = Q(0, 0.036, 0.098), TL = Q(0.014, 0.018, 0.097), TR = Q(-0.014, 0.018, 0.097), Tip = Q(0, -0.022, 0.13), NL = Q(0.027, -0.03, 0.102), NR = Q(-0.027, -0.03, 0.102), Bb = Q(0, -0.034, 0.11);
-    const S = new Soup(), hint = Q(0, 0, 0.08);
-    S.tri(T, TL, Tip, hint); S.tri(T, Tip, TR, hint); S.tri(TL, NL, Tip, hint); S.tri(TR, Tip, NR, hint); S.tri(NL, Bb, Tip, hint); S.tri(NR, Tip, Bb, hint);
-    B.add(S, 'skin', 'head', P.skin, 0.05);
-  }
+  // nariz com ponte, ponta e asas; boca fechada com lábio de baixo na mandíbula
+  fk.nose({ col: P.skin, dark: 0x3a1410 });
+  fk.mouth({ y: -0.045, W: 0.025, frown: 0.011, col: 0x3a1210 });
+  lowerLip(B, jaw.geo, { c: v3(0, Hc.y - 0.057, Hc.z + 0.04), W: 0.016, H: 0.006, bulge: 0.002, col: 0xb8765a });
   for (const [s] of SIDES) {
-    // olhos vermelhos luminosos com brilho central quente, inclinados (expressão feroz)
-    const e = onHead(front - s * 0.4, 0.013);
-    const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), e.n).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 0, 1), s * 0.24));
-    B.add(blob(e.p.clone().addScaledVector(e.n, -0.003), [0.025, 0.013, 0.008], { detail: 0, q }), 'skin', 'head', 0x24100e, 0.02);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.0004), [0.0168, 0.0074, 0.006], { detail: 1, q }), 'glowR', 'head', 0xffffff, 0);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.0032), [0.0052, 0.0046, 0.003], { detail: 0, q }), 'eye', 'head', 0xffffff, 0);
-    // sobrancelhas prateadas grossas
-    const bp = [[0.11, 0.036], [0.36, 0.047], [0.7, 0.064]].map(([a, y]) => { const r = onHead(front - s * a, y); return r.p.addScaledVector(r.n, 0.003); });
-    B.add(tube(bp, [[0.0085, 0.0055], [0.0095, 0.006], [0.004, 0.003]], { n: 4, up: v3(0, 1, 0), cap1: true }), 'hair', 'head', P.hairShade, 0.04);
-    // marcas vermelhas: duas listras na maçã do rosto + uma sob o olho
-    for (const [o, l] of [[0, 1], [0.12, 0.85]]) {
-      const a0 = front - s * (0.62 + o), a1 = front - s * (0.42 + o);
-      B.add(ribbon(head.surf, uvLine(a0 / TAU, vOf(-0.012 - o * 0.1), a1 / TAU, vOf(-0.05 - o * 0.12) * l + vOf(-0.012) * (1 - l), 8), { w: 0.0075, w1: 0.0025, h: 0.002, lift: -0.0004 }), 'paint', 'head', P.red, 0.03);
-    }
-    B.add(ribbon(head.surf, uvLine((front - s * 0.3) / TAU, vOf(-0.002), (front - s * 0.5) / TAU, vOf(-0.006), 6), { w: 0.005, w1: 0.002, h: 0.0018, lift: -0.0004 }), 'paint', 'head', P.red, 0.03);
+    // olhos vermelhos (íris luminosa; na híbrida o olho inteiro brilha), cantos externos erguidos
+    if (hyb) fk.eye(s, { a: 0.4, y: 0.011, W: 0.0168, H: 0.0084, tilt: 0.2, sclera: ['glowR', 0xffffff], iris: ['eye', 0xffffff, 0.0054, 0.001, 0.0008], lid: [0x1a0608, 0.0038], lower: 0x8a4a36 });
+    else fk.eye(s, { a: 0.4, y: 0.011, W: 0.0168, H: 0.0088, tilt: 0.17, sclera: ['skin', 0xf4eee8], iris: ['iris', 0xffffff, 0.0062, 0.0008, 0.0006], pupil: [0x1a0406, 'round', 0.0027], shine: true, lid: [0x1d0a08, 0.0036], lower: 0x9a5a44 });
+    // sobrancelhas brancas grossas e anguladas
+    fk.brow(s, [[0.012, 0.022], [0.026, 0.028], [0.042, 0.034], [0.06, 0.038]], { w: 0.014, w1: 0.006, h: 0.0078, col: 0xe2e5ec });
+    // marcas vermelhas: riscos diagonais na maçã do rosto, de baixo do olho para fora e para baixo (dois no lado direito, um no esquerdo)
+    for (const o of s < 0 ? [0, 0.011] : [0.004]) B.add(ribbon(fk.surf, [[s * (0.044 + o), -0.006 - o * 0.2], [s * (0.056 + o), -0.022 - o * 0.25], [s * (0.067 + o), -0.04 - o * 0.3]], { w: 0.0072, w1: 0.0022, h: 0.0016, lift: -0.0003 }), 'paint', 'head', P.red, 0.03);
     // orelhas: humanas / pontudas e peludas na híbrida
     const ea = onHead(s > 0 ? 0 : Math.PI, 0.0);
     if (hyb) B.add(tuft(ea.p.clone().addScaledVector(ea.n, -0.004), v3(s * 0.8, 0.45, -0.4), 0.1, 0.026, v3(0, 0, 1), { segs: 3, flat: 0.35, curl: v3(0, 0.015, -0.01) }), 'fur', 'head', P.fur, 0.05);
@@ -155,14 +145,14 @@ export function buildBestaBiped(form = 'humano', mats = makeMaterials('besta')) 
     const dirOf = (az, el) => v3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     const spikes = [];
     // franja: mechas caindo sobre a testa (para frente e para baixo) e topete erguido atrás delas
-    for (let i = 0; i < 6; i++) { const az = (i - 2.5) * 0.24; spikes.push({ az, el: 0.5, dir: v3(Math.sin(az) * 0.9, -0.25, 1), L: 0.075 + 0.02 * (2.5 - Math.abs(i - 2.5)), r: 0.024, bend: v3(Math.sin(az) * 0.012, -0.03, -0.006) }); }
+    for (let i = 0; i < 6; i++) { const az = (i - 2.5) * 0.26; spikes.push({ az, el: 0.52, dir: v3(Math.sin(az) * 0.5, 1, 0.38), L: 0.085 + 0.02 * (2.5 - Math.abs(i - 2.5)), r: 0.026, bend: v3(Math.sin(az) * 0.01, 0, -0.012) }); }
     for (let i = 0; i < 5; i++) { const az = (i - 2) * 0.3; spikes.push({ az, el: 0.78, dir: v3(Math.sin(az) * 0.6, 1, 0.42), L: 0.12 + 0.035 * (2 - Math.abs(i - 2)), r: 0.027, bend: v3(Math.sin(az) * 0.02, 0.0, -0.06) }); }
     // coroa, laterais e nuca: fileiras varridas para trás e para cima
-    for (const [el, n, L, up, a0] of [[1.12, 5, 0.2, 0.85, 0.6], [0.8, 8, 0.25, 0.5, 0.75], [0.42, 10, 0.24, 0.12, 1.15], [0.05, 9, 0.19, -0.25, 1.45], [-0.3, 7, 0.15, -0.55, 1.75]]) {
+    for (const [el, n, L, up, a0] of [[1.12, 5, 0.19, 1.0, 0.6], [0.8, 8, 0.2, 0.75, 0.75], [0.42, 10, 0.16, 0.4, 1.15], [0.05, 9, 0.12, 0.0, 1.45], [-0.3, 7, 0.09, -0.4, 1.75]]) {
       for (let j = 0; j < n; j++) {
         const az = lerp(a0, TAU - a0, n === 1 ? 0.5 : j / (n - 1)) + (rand() - 0.5) * 0.15;
         const d = dirOf(az, el);
-        spikes.push({ az, el, dir: v3(d.x * 1.25, d.y * 0.5 + up, d.z * 0.45 - 0.85), L: L * (0.85 + 0.3 * rand()), r: 0.03 * (0.9 + 0.25 * rand()), bend: v3(d.x * 0.02, 0.025 * up - 0.02, -0.03) });
+        spikes.push({ az, el, dir: v3(d.x * 0.7, d.y * 0.5 + up, d.z * 0.4 - 0.7), L: L * (0.85 + 0.3 * rand()), r: 0.03 * (0.9 + 0.25 * rand()), bend: v3(d.x * 0.012, 0.02 * up - 0.01, -0.025) });
       }
     }
     spikes.forEach((sp, i) => {

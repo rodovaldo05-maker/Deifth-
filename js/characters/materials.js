@@ -83,6 +83,7 @@ export function makeMaterials(theme = 'cavalo') {
     glowC: B ? glow(0x3b3033, 0xfff0f2, 1.05) : glow(0x0c3346, 0x1fd2ff, 1.45),
     glowR: B ? glow(0x45050e, 0xff102e, 1.55) : glow(0x3a050e, 0xff1435, 1.25),
     eye: B ? glow(0xfff1c4, 0xff5a14, 3.4) : glow(0xe8ffff, 0x7ef6ff, 3.2),
+    iris: B ? glow(0x5a0812, 0xff1c34, 0.95) : glow(0x0c3a4e, 0x2ad8ff, 1.0), // íris (olho de esclera branca)
     flame: flameMaterial(),
   };
   Object.defineProperty(m, 'theme', { value: theme, enumerable: false });
@@ -106,6 +107,7 @@ function tigreMaterials() {
     glowC: glow(0x3a3220, 0xffe7a0, 1.2),
     glowR: glow(0x4a2a08, 0xffa424, 1.5),
     eye: glow(0xfff1c4, 0xffc040, 3.2),
+    iris: glow(0x6a4a0c, 0xf2aa14, 0.55), // íris âmbar-dourada
     flame: flameMaterial(),
   };
   Object.defineProperty(m, 'theme', { value: 'tigre', enumerable: false });

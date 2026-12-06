@@ -16,6 +16,7 @@ import { v3, TAU, Rig, Builder, hloft, tube, horn, blob, panel, ribbon, cut, scu
 import { PAL_T as P, makeMaterials } from './materials.js';
 import { bipedBones, handFrame, FINGERS, HEAD_C, SIDES } from './biped.js';
 import { bestaBeastBones } from './besta.js';
+import { faceKit, lowerLip } from './face.js';
 
 const C = (h) => new THREE.Color(h);
 const uvLine = (u0, v0, u1, v1, n = 16) => Array.from({ length: n + 1 }, (_, i) => [lerp(u0, u1, i / n), lerp(v0, v1, i / n)]);
@@ -135,35 +136,32 @@ export function buildTigreBiped(form = 'humano', mats = makeMaterials('tigre')) 
   const jawRings = [[-0.035, 0.09, 0.078, 0.042], [-0.068, 0.092, 0.084, 0.034], [-0.098, 0.074, 0.083, 0.026], [-0.123, 0.05, 0.077, 0.02], [-0.139, 0.03, 0.062, 0.015]];
   const jaw = hloft(jawRings.map(([y, rx, rf, rb]) => [Hc.y + y, rx * (hyb ? 1.06 : 1), rf, rb, Hc.z + 0.002]), 18, { sq: 0.3, jit: 0.0012, k: 9 });
   B.add(jaw, 'skin', 'jaw', faceC, 0.06);
-  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.025), [0.05, 0.022, 0.04], { detail: 1 }), 'skin', 'head', P.mouth, 0);
+  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.012), [0.048, 0.022, 0.036], { detail: 1 }), 'skin', 'head', P.mouth, 0); // interior (aparece com a boca aberta)
+  const fk = faceKit(B, head, onHead, { front, rH: hyb ? 0.096 : 0.09 });
   if (hyb) for (const s of [1, -1]) { // presas curtas
     const up = onHead(front - s * 0.3, -0.05).p.addScaledVector(v3(Math.cos(front - s * 0.3), 0, Math.sin(front - s * 0.3)), -0.01);
     B.add(horn(up, v3(0, -1, 0.15), 0.03, 0.007, { n: 4, segs: 2, bend: v3(0, 0, 0.004) }), 'bone', 'head', P.teeth, 0.03);
   }
-  { // nariz (cunha facetada; rosado e largo na híbrida)
-    const zf = onHead(front, -0.005).p.z - Hc.z, wN = hyb ? 1.35 : 1;
-    const Q = (x, y, z) => v3(x * wN, Hc.y + y, Hc.z + zf + z - 0.1);
-    const T = Q(0, 0.036, 0.098), TL = Q(0.014, 0.018, 0.097), TR = Q(-0.014, 0.018, 0.097), Tip = Q(0, -0.022, 0.13), NL = Q(0.027, -0.03, 0.102), NR = Q(-0.027, -0.03, 0.102), Bb = Q(0, -0.034, 0.11);
-    const S = new Soup(), hint = Q(0, 0, 0.08);
-    S.tri(T, TL, Tip, hint); S.tri(T, Tip, TR, hint); S.tri(TL, NL, Tip, hint); S.tri(TR, Tip, NR, hint); S.tri(NL, Bb, Tip, hint); S.tri(NR, Tip, Bb, hint);
-    B.add(S, 'skin', 'head', hyb ? P.faceDark : P.skin, 0.05);
-    if (hyb) B.add(blob(Q(0, -0.024, 0.128), [0.02, 0.011, 0.01], { detail: 1 }), 'skin', 'head', P.nose, 0.03);
-  }
+  // nariz (largo com almofada rosada na híbrida); boca fechada com lábio de baixo na mandíbula
+  fk.nose({ k: hyb ? 1.3 : 1, col: hyb ? P.face : P.skin, dark: 0x2a1410, pad: hyb ? P.nose : null });
+  fk.mouth({ y: -0.045, W: hyb ? 0.024 : 0.025, frown: 0.009, col: 0x3a1a14 });
+  lowerLip(B, jaw.geo, { c: v3(0, Hc.y - 0.057, Hc.z + 0.04), W: 0.016, H: 0.006, bulge: 0.002, col: hyb ? P.faceDark : 0xb07650 });
+  const stroke = (pts, w, w1, col = P.stripe) => B.add(ribbon(fk.surf, pts, { w, w1, h: 0.0018, lift: -0.0003 }), 'skin', 'head', col, 0.02);
   for (const [s] of SIDES) {
-    // olhos dourados luminosos
-    const e = onHead(front - s * 0.4, 0.013);
-    const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), e.n).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 0, 1), s * (hyb ? 0.28 : 0.16)));
-    B.add(blob(e.p.clone().addScaledVector(e.n, -0.003), [0.025, 0.013, 0.008], { detail: 0, q }), 'skin', 'head', 0x2a1a10, 0.02);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.0004), [0.0168, 0.0076, 0.006], { detail: 1, q }), 'glowC', 'head', 0xffffff, 0);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.0032), [hyb ? 0.0028 : 0.0048, 0.0046, 0.003], { detail: 0, q }), 'glowR', 'head', 0xffffff, 0);
+    // olhos dourados: humano com esclera branca e pupila redonda; híbrido amarelo inteiro com pupila em fenda
+    if (hyb) fk.eye(s, { a: 0.4, y: 0.011, W: 0.0172, H: 0.0088, tilt: 0.2, sclera: ['skin', 0xe2b22c], iris: ['iris', 0xffffff, 0.0072, 0.0006, 0.0005], pupil: [0x140a04, 'slit', 0.0034], shine: true, lid: [0x120c0a, 0.0042], lower: 0x3a2418 });
+    else fk.eye(s, { a: 0.4, y: 0.011, W: 0.0166, H: 0.0084, tilt: 0.12, sclera: ['skin', 0xf6f2ea], iris: ['iris', 0xffffff, 0.006, 0.0008, 0.0005], pupil: [0x1a1008, 'round', 0.0025], shine: true, lid: [0x1a120e, 0.0034], lower: 0x9a6a48 });
     // sobrancelhas brancas / creme grossas
-    const bp = [[0.11, 0.036], [0.36, 0.047], [0.7, 0.064]].map(([a, y]) => { const r = onHead(front - s * a, y); return r.p.addScaledVector(r.n, 0.003); });
-    B.add(tube(bp, [[0.0085, 0.0055], [0.0095, 0.006], [0.004, 0.003]], { n: 4, up: v3(0, 1, 0), cap1: true }), 'hair', 'head', hyb ? P.cream : P.hairShade, 0.04);
+    fk.brow(s, [[0.012, 0.023], [0.026, 0.028], [0.042, 0.033], [0.06, 0.036]], { w: hyb ? 0.015 : 0.013, w1: 0.006, h: 0.0075, col: hyb ? 0xf2ead2 : 0xe9e9e6 });
     const ea = onHead(s > 0 ? 0 : Math.PI, 0.0);
     if (hyb) {
-      // listras do rosto: testa e maçãs
-      for (const [a0, y0, a1, y1, w] of [[0.62, -0.01, 0.95, -0.03, 0.011], [0.66, -0.045, 1.0, -0.06, 0.01], [0.6, -0.075, 0.92, -0.085, 0.008], [0.12, 0.075, 0.3, 0.105, 0.008], [0.3, 0.07, 0.58, 0.1, 0.009], [0.5, 0.045, 0.8, 0.075, 0.009]])
-        stripe(B, head.surf, arcUV([(front - s * a0) / TAU, vOf(y0)], [(front - s * a1) / TAU, vOf(y1)], 0, 8), [w, 0.002], 'head', { mat: 'skin', h: 0.003, lift: -0.0006 });
+      // listras pretas do rosto: duas na testa, arco sobre a sobrancelha, três nas bochechas afinando para o nariz
+      stroke([[s * 0.005, 0.036], [s * 0.008, 0.06], [s * 0.006, 0.086]], 0.0065, 0.0018);
+      stroke([[s * 0.022, 0.048], [s * 0.04, 0.057], [s * 0.062, 0.052]], 0.0075, 0.002);
+      stroke([[s * 0.072, 0.04], [s * 0.062, 0.03], [s * 0.066, 0.016]], 0.006, 0.0018);
+      stroke([[s * 0.094, -0.004], [s * 0.074, -0.012], [s * 0.054, -0.012]], 0.01, 0.0018);
+      stroke([[s * 0.096, -0.03], [s * 0.076, -0.034], [s * 0.058, -0.042]], 0.01, 0.0018);
+      stroke([[s * 0.088, -0.054], [s * 0.074, -0.056], [s * 0.064, -0.062]], 0.008, 0.0016);
       // orelhas de felino: brancas com miolo rosado, no alto da cabeça
       const er = onHead(front - s * 1.25, 0.095);
       const eb = er.p.clone().addScaledVector(er.n, -0.008);
@@ -172,36 +170,37 @@ export function buildTigreBiped(form = 'humano', mats = makeMaterials('tigre')) 
     } else B.add(blob(ea.p.clone().addScaledVector(ea.n, 0.004), [0.011, 0.031, 0.021], { detail: 1, jit: 0.002 }), 'skin', 'head', P.skinDark, 0.05);
   }
 
-  // ---------------- cabelo branco penteado para trás com mechas pretas / juba loira ----------------
+  // ---------------- cabelo branco penteado para trás (mechas que seguem o crânio), mechas pretas ----------------
   {
     const g = head.geo.clone(); const pa = g.attributes.position; const tmp = v3();
     for (let i = 0; i < pa.count; i++) { tmp.fromBufferAttribute(pa, i); const d = tmp.clone().sub(hc).normalize(); tmp.addScaledVector(d, 0.006); pa.setXYZ(i, tmp.x, tmp.y, tmp.z); }
-    const capG = cut(g, (c) => { const y = c.y - Hc.y, z = c.z - Hc.z; return (z > 0.03 && y < 0.082) || (y < 0.028 && z > -0.035) || y < -0.03 || (z > 0.07 && y < 0.098); });
+    const capG = cut(g, (c) => { const y = c.y - Hc.y, z = c.z - Hc.z; return (z > 0.03 && y < 0.088) || (y < 0.028 && z > -0.035) || y < -0.03 || (z > 0.07 && y < 0.098); });
     B.add(capG, 'hair', 'head', yGradient([[Hc.y + 0.0, hyb ? P.creamDeep : P.hairShade], [Hc.y + 0.12, hyb ? P.cream : P.hair]]), 0.05);
-    const dirOf = (az, el) => v3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
-    const spikes = [];
-    // topete: mechas da testa erguidas e varridas para trás
-    for (let i = 0; i < 5; i++) { const az = (i - 2) * 0.26; spikes.push({ az, el: 0.66, dir: v3(Math.sin(az) * 0.4, hyb ? 0.6 : 0.42, -0.85), L: 0.12 + 0.03 * (2 - Math.abs(i - 2)), r: 0.03, bend: v3(0, -0.025, -0.05) }); }
-    for (const [el, n, L, up, a0] of [[1.12, 5, hyb ? 0.19 : 0.15, 0.25, 0.6], [0.8, 8, hyb ? 0.2 : 0.16, 0.08, 0.85], [0.42, 10, hyb ? 0.2 : 0.13, -0.05, 1.2], [0.05, 9, hyb ? 0.2 : 0.11, -0.3, 1.5], [-0.3, 7, hyb ? 0.18 : 0.09, -0.55, 1.8]]) {
-      for (let j = 0; j < n; j++) {
-        const az = lerp(a0, TAU - a0, n === 1 ? 0.5 : j / (n - 1)) + (rand() - 0.5) * 0.12;
-        const d = dirOf(az, el);
-        spikes.push({ az, el, dir: v3(d.x * (hyb ? 0.85 : 0.55), d.y * 0.3 + up - (hyb ? 0.15 : 0.05), d.z * 0.3 - 1.0), L: L * (0.85 + 0.3 * rand()), r: 0.03 * (0.9 + 0.25 * rand()), bend: v3(d.x * 0.01, -0.012, -0.03) });
+    const E = (x0, b, off) => { const r = onDir(v3(x0 / hr[0], Math.cos(b), Math.sin(b))); return r.p.addScaledVector(r.n, off); };
+    const xs = [-0.078, -0.06, -0.042, -0.022, 0, 0.022, 0.042, 0.06, 0.078];
+    xs.forEach((x0, i) => {
+      const path = [], rad = [], N = 10;
+      for (let j = 0; j <= N; j++) {
+        const t = j / N, b = lerp(1.12, -1.0, t);
+        const lift = 0.006 + (hyb ? 0.03 : 0.022) * Math.exp(-(((t - 0.16) / 0.17) ** 2)) * (1 - Math.abs(x0) / 0.12) + 0.006 * t;
+        path.push(E(x0 * (1 - 0.2 * t), b, lift));
+        rad.push([0.017 * (1 - 0.35 * t) * (j === 0 ? 0.45 : 1), 0.0075 * (j === 0 ? 0.5 : 1)]);
+      }
+      const black = Math.abs(Math.abs(x0) - 0.042) < 0.005; // duas mechas pretas no alto das laterais
+      const col = black ? distGrad(path[0], 0.25, [[0, P.stripe], [1, P.stripeMid]]) : hyb ? distGrad(path[0], 0.25, [[0, 0xfaf6e8], [0.6, P.cream], [1, P.creamDeep]]) : distGrad(path[0], 0.25, [[0, 0xffffff], [0.6, P.hair], [1, P.hairShade]]);
+      B.add(tube(path, rad, { n: 4, up: v3(0, 1, 0.3), rot: Math.PI / 4, apex1: 0.02, jit: 0.001, k: i }), 'hair', { auto: ['head', 'hair1'], soft: 0.03 }, col, 0.05);
+    });
+    if (hyb) { // pelagem espetada nas laterais e na nuca, varrida para trás
+      const dirOf = (az, el) => v3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+      for (const [el, n, L, a0] of [[0.42, 8, 0.11, 1.25], [0.05, 9, 0.12, 1.45], [-0.3, 7, 0.1, 1.8]]) {
+        for (let j = 0; j < n; j++) {
+          const az = lerp(a0, TAU - a0, j / (n - 1)) + (rand() - 0.5) * 0.12, d = dirOf(az, el);
+          const r = onDir(d), base = r.p.clone().addScaledVector(r.n, -0.006), LL = L * (0.85 + 0.3 * rand());
+          const dir = v3(d.x * 0.8, 0.1 - (el < 0 ? 0.35 : 0), d.z * 0.3 - 0.9);
+          B.add(horn(base, dir, LL, 0.028, { n: 4, segs: 3, flat: 0.5, up: v3().crossVectors(r.n, dir).normalize(), bend: v3(d.x * 0.01, -0.012, -0.02), jit: 0.002, k: j + n }), 'hair', { auto: ['head', 'hair1', 'hair2'], soft: 0.035 }, distGrad(base, LL, [[0, P.creamDeep], [0.35, P.cream], [1, 0xffffff]]), 0.05);
+        }
       }
     }
-    spikes.forEach((sp, i) => {
-      const L = sp.L * (hyb ? 1.2 : 0.95);
-      const r = onDir(dirOf(sp.az, sp.el));
-      const base = r.p.clone().addScaledVector(r.n, -0.008);
-      const up = v3().crossVectors(r.n, sp.dir).normalize();
-      const g2 = horn(base, sp.dir, L, sp.r * (hyb ? 1.12 : 1), { n: 4, segs: 3, flat: 0.5, bend: sp.bend, up, jit: 0.002, k: i });
-      // mechas pretas nas laterais do topo (humana) / pontas creme e douradas (híbrida)
-      const streak = !hyb && sp.el > 0.3 && sp.el < 1.0 && Math.abs(Math.sin(sp.az)) > 0.55 && (i % 3 !== 1);
-      const col = hyb ? distGrad(base, L, [[0, P.creamDeep], [0.3, P.cream], [0.75, 0xfaf6e8], [1, rand() < 0.4 ? P.goldLight : 0xffffff]])
-        : streak ? distGrad(base, L, [[0, P.stripe], [0.7, P.stripeMid], [1, P.stripe]]) : distGrad(base, L, [[0, P.hairShade], [0.25, P.hair], [1, 0xffffff]]);
-      const back = base.y > Hc.y + 0.08 && base.z < Hc.z - 0.02;
-      B.add(g2, 'hair', back ? { auto: ['head', 'hair1', 'hair2'], soft: 0.035 } : 'head', col, 0.05);
-    });
   }
   if (hyb) {
     // barba loira pontuda e costeletas
@@ -211,12 +210,12 @@ export function buildTigreBiped(form = 'humano', mats = makeMaterials('tigre')) 
       const r = jaw.surf(t / TAU, Math.min(0.95, v));
       const L = 0.035 + 0.07 * c ** 2 + 0.01 * rand();
       const base = r.p.clone().addScaledVector(r.n, -0.004);
-      B.add(tuft(base, r.n.clone().multiplyScalar(0.5).add(v3(0, -1.6, 0.2)), L, 0.016, r.n, { k: i, droop: 0.05 }), 'hair', 'jaw', distGrad(base, L, [[0, P.creamDeep], [0.5, P.cream], [1, P.goldLight]]), 0.06);
+      B.add(tuft(base, r.n.clone().multiplyScalar(0.5).add(v3(0, -1.6, 0.2)), L, 0.016, r.n, { k: i, droop: 0.05 }), 'hair', 'jaw', distGrad(base, L, [[0, P.creamDeep], [0.5, P.cream], [1, 0xffffff]]), 0.06);
     }
     for (const [s] of SIDES) for (let i = 0; i < 7; i++) {
       const r = onHead(front - s * (0.95 + i * 0.13), -0.05 + i * 0.014);
       const base = r.p.clone().addScaledVector(r.n, -0.004);
-      B.add(tuft(base, r.n.clone().add(v3(0, -0.5, -0.9)), 0.06, 0.02, r.n, { k: i + 20 }), 'hair', 'head', distGrad(base, 0.06, [[0, P.cream], [1, 0xffffff]]), 0.06);
+      B.add(tuft(base, r.n.clone().add(v3(0, -0.5, -0.9)), 0.07, 0.022, r.n, { k: i + 20 }), 'hair', 'head', distGrad(base, 0.07, [[0, P.cream], [1, 0xffffff]]), 0.06);
     }
   }
 

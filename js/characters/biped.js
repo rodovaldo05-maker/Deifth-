@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { v3, TAU, Rig, Builder, hloft, tube, horn, blob, shell, panel, ribbon, cracks, cut, rng, gauss, adiff, frames, yGradient, Soup, lerp, smooth } from './kit.js';
 import { PAL, makeMaterials, flameTongue, flameColor } from './materials.js';
+import { faceKit, lowerLip } from './face.js';
 
 export const SIDES = [[1, 'L'], [-1, 'R']];
 // dedo: [nome, deslocamento em z na base, falanges, abertura]
@@ -123,13 +124,14 @@ export function buildBiped(form = 'humano', mats = makeMaterials()) {
   const onDir = (d) => { d = d.clone().normalize(); return head.surf(Math.atan2(d.z, d.x) / TAU, Math.asin(Math.max(-1, Math.min(1, d.y))) / Math.PI + 0.5); };
   const vOf = (y) => Math.asin(Math.max(-0.99, Math.min(0.99, (y - 0.05) / hr[1]))) / Math.PI + 0.5;
   const onHead = (t, y) => head.surf(t / TAU, vOf(y));
-  const faceCol = hyb ? yGradient([[Hc.y - 0.05, 0x5a5fb8], [Hc.y + 0.0, 0x9a6a58], [Hc.y + 0.05, 0xb07448]]) : C(PAL.skinHuman);
+  const faceCol = hyb ? yGradient([[Hc.y - 0.05, 0x3d4fc0], [Hc.y + 0.03, 0x4a5ccc], [Hc.y + 0.15, 0x5a63c8]]) : C(PAL.skinHuman);
   B.add(head, 'skin', 'head', faceCol, 0.07);
   // mandíbula (peça separada: a boca abre de verdade)
-  const jawRings = [[-0.035, 0.086, 0.076, 0.04], [-0.068, 0.088, 0.082, 0.032], [-0.098, 0.07, 0.08, 0.025], [-0.123, 0.047, 0.074, 0.02], [-0.138, 0.028, 0.06, 0.015]];
+  const jawRings = [[-0.035, 0.084, 0.074, 0.04], [-0.068, 0.083, 0.08, 0.032], [-0.098, 0.064, 0.079, 0.025], [-0.123, 0.043, 0.074, 0.02], [-0.138, 0.027, 0.062, 0.015]];
   const jaw = hloft(jawRings.map(([y, rx, rf, rb]) => [Hc.y + y, rx, rf, rb, Hc.z + 0.002]), 18, { sq: 0.25, jit: 0.0012, k: 9 });
   B.add(jaw, 'skin', 'jaw', hyb ? C(0x3d4fc0) : C(PAL.skinHuman), 0.06);
-  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.025), [0.056, 0.026, 0.04], { detail: 1 }), 'skin', 'head', PAL.mouth, 0);
+  B.add(blob(v3(0, Hc.y - 0.06, Hc.z + 0.012), [0.05, 0.024, 0.036], { detail: 1 }), 'skin', 'head', PAL.mouth, 0); // interior (aparece com a boca aberta)
+  const fk = faceKit(B, head, onHead, { front, rH: 0.09 });
   // dentes
   for (let i = -3; i <= 3; i++) {
     const t = front + i * 0.16;
@@ -142,24 +144,15 @@ export function buildBiped(form = 'humano', mats = makeMaterials()) {
     const b = jaw.surf((front - s * 0.42) / TAU, 0.08).p;
     B.add(horn(b, v3(s * 0.08, 1, 0.3), 0.04, 0.008, { n: 4, segs: 2, bend: v3(0, 0, 0.004) }), 'bone', 'jaw', PAL.teeth, 0.03);
   }
-  // nariz (cunha facetada)
-  {
-    const zf = onHead(front, -0.005).p.z - Hc.z;
-    const P = (x, y, z) => v3(x, Hc.y + y, Hc.z + zf + z - 0.1);
-    const T = P(0, 0.036, 0.098), TL = P(0.013, 0.018, 0.097), TR = P(-0.013, 0.018, 0.097), Tip = P(0, -0.022, 0.132), NL = P(0.025, -0.03, 0.103), NR = P(-0.025, -0.03, 0.103), Bb = P(0, -0.034, 0.112);
-    const S = new Soup(), hint = P(0, 0, 0.08);
-    S.tri(T, TL, Tip, hint); S.tri(T, Tip, TR, hint); S.tri(TL, NL, Tip, hint); S.tri(TR, Tip, NR, hint); S.tri(NL, Bb, Tip, hint); S.tri(NR, Tip, Bb, hint);
-    B.add(S, 'skin', 'head', hyb ? 0x9a6650 : PAL.skinHuman, 0.05);
-  }
+  // nariz com ponte, ponta e asas; boca fechada com lábio de baixo na mandíbula
+  fk.nose({ col: hyb ? 0x4658c8 : PAL.skinHuman, dark: 0x2a0f0c });
+  fk.mouth({ y: -0.045, W: 0.025, frown: 0.011, col: 0x2b100c });
+  lowerLip(B, jaw.geo, { c: v3(0, Hc.y - 0.057, Hc.z + 0.04), W: 0.016, H: 0.006, bulge: 0.002, col: hyb ? 0x32409e : 0x8a4b30 });
   for (const [s] of SIDES) {
-    // olhos luminosos, levemente inclinados (expressão furiosa)
-    const e = onHead(front - s * 0.4, 0.013);
-    const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), e.n).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 0, 1), s * 0.2));
-    B.add(blob(e.p.clone().addScaledVector(e.n, -0.003), [0.024, 0.013, 0.008], { detail: 0, q }), 'skin', 'head', 0x2a1410, 0.02);
-    B.add(blob(e.p.clone().addScaledVector(e.n, 0.0005), [0.0165, 0.0072, 0.006], { detail: 1, q }), 'eye', 'head', 0xffffff, 0);
-    // sobrancelhas grossas e anguladas
-    const bp = [[0.12, 0.03], [0.36, 0.04], [0.68, 0.055]].map(([a, y]) => { const r = onHead(front - s * a, y); return r.p.addScaledVector(r.n, 0.004); });
-    B.add(tube(bp, [[0.011, 0.007], [0.012, 0.008], [0.005, 0.004]], { n: 4, up: v3(0, 1, 0), cap1: true }), 'hair', 'head', PAL.hair, 0.04);
+    // olhos ciano luminosos, cantos externos erguidos (expressão furiosa), pálpebra grossa escura
+    fk.eye(s, { a: 0.4, y: 0.011, W: 0.0168, H: 0.0084, tilt: 0.17, sclera: ['glowC', 0xffffff], iris: ['eye', 0xffffff, 0.0058, 0.001, 0.0008], lid: [0x090b16, 0.0036], lower: hyb ? 0x24307a : 0x5c3020 });
+    // sobrancelhas grossas e anguladas, a ponta de dentro baixa
+    fk.brow(s, [[0.012, 0.022], [0.026, 0.028], [0.042, 0.034], [0.06, 0.037]], { w: 0.014, w1: 0.006, h: 0.0075, col: PAL.hair });
     // orelhas
     const ea = onHead(s > 0 ? 0 : Math.PI, 0.0);
     if (hyb) B.add(horn(ea.p.clone().addScaledVector(ea.n, -0.004), v3(s * 0.75, 0.5, -0.45), 0.12, 0.022, { n: 4, segs: 3, flat: 0.35, bend: v3(0, 0.02, -0.01) }), 'skin', 'head', 0x3c55c4, 0.05);
@@ -172,13 +165,13 @@ export function buildBiped(form = 'humano', mats = makeMaterials()) {
   {
     const g = head.geo.clone(); const pa = g.attributes.position; const tmp = v3();
     for (let i = 0; i < pa.count; i++) { tmp.fromBufferAttribute(pa, i); const d = tmp.clone().sub(hc).normalize(); tmp.addScaledVector(d, 0.0045); pa.setXYZ(i, tmp.x, tmp.y, tmp.z); }
-    const capG = cut(g, (c) => { const y = c.y - Hc.y, z = c.z - Hc.z; return (z > 0.03 && y < 0.105) || (y < 0.035 && z > -0.05) || (y < -0.03) || (z > 0.06 && y < 0.118); });
+    const capG = cut(g, (c) => { const y = c.y - Hc.y, z = c.z - Hc.z; return (z > 0.03 && y < 0.09) || (y < 0.035 && z > -0.05) || (y < -0.03) || (z > 0.06 && y < 0.1); });
     const sideC = C(0x232b50), topC = C(PAL.hair);
     B.add(capG, 'hair', 'head', (p) => (Math.abs(p.x) > 0.065 && p.y < Hc.y + 0.1 ? sideC : topC), 0.05);
     const E = (x0, b) => { const r = onDir(v3(x0 / 0.094, Math.cos(b), Math.sin(b))); return r.p.addScaledVector(r.n, 0.009); };
     [-0.062, -0.042, -0.021, 0, 0.021, 0.042, 0.062].forEach((x0, i) => {
       const path = [], rad = [];
-      for (let j = 0; j <= 8; j++) { const t = j / 8, b = lerp(0.98, -0.62, t); path.push(E(x0 * (1 - 0.5 * t ** 1.5), b)); rad.push([0.015 * (1 - 0.35 * t) * (j === 0 ? 0.5 : 1), 0.0075]); }
+      for (let j = 0; j <= 8; j++) { const t = j / 8, b = lerp(1.12, -0.62, t); path.push(E(x0 * (1 - 0.5 * t ** 1.5), b)); rad.push([0.015 * (1 - 0.35 * t) * (j === 0 ? 0.5 : 1), 0.0075]); }
       const cyan = Math.abs(x0) > 0.03 && Math.abs(x0) < 0.05;
       if (cyan) rad.forEach((r) => { r[0] *= 0.6; r[1] *= 0.8; });
       B.add(tube(path, rad, { n: 4, up: v3(0, 1, 0.3), rot: Math.PI / 4 }), cyan ? 'glowC' : 'hair', { auto: ['head', 'hair1'], soft: 0.03 }, PAL.hair, 0.05);
