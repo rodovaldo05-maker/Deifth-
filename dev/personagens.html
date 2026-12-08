@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personagens — visualizador 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#05070d;color:#dfe8ff;font:13px/1.35 system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  canvas{display:block}
+  #ui{position:absolute;left:12px;top:12px;width:250px;max-height:calc(100% - 24px);overflow:auto;background:rgba(10,14,28,.78);border:1px solid #1f2b4d;border-radius:10px;padding:10px 12px;backdrop-filter:blur(6px)}
+  #ui h1{font-size:15px;margin:0 0 8px;letter-spacing:.04em;color:#7fe7ff}
+  #ui h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8a9bc4;margin:10px 0 5px}
+  .row{display:flex;flex-wrap:wrap;gap:4px}
+  button{background:#141c34;color:#dfe8ff;border:1px solid #2a3a66;border-radius:6px;padding:5px 8px;font:inherit;cursor:pointer}
+  button:hover{border-color:#4fd6ff}
+  button.on{background:#0f3a52;border-color:#3fd8ff;color:#fff}
+  button.big{width:100%;margin-top:6px;padding:8px;background:linear-gradient(90deg,#0b4d6c,#2b1a6a);border-color:#3fd8ff;font-weight:600}
+  label{display:flex;align-items:center;gap:6px;margin:3px 0}
+  input[type=range]{flex:1}
+  #stats{font-size:11px;color:#8a9bc4;margin-top:8px;white-space:pre-line}
+  #tog{display:none;position:absolute;left:12px;top:12px;z-index:2}
+  @media(max-width:640px){#tog{display:block}#ui{top:56px;width:min(250px,calc(100% - 24px));max-height:calc(100% - 68px)}#ui.closed{display:none}button{padding:8px 10px}}
+</style>
+<script type="importmap">{"imports":{"three":"../js/vendor/three/three.module.js"}}</script>
+</head><body>
+<button id="tog">☰ Controles</button>
+<div id="ui">
+  <h1>PERSONAGENS 3D</h1>
+  <h2>Personagem</h2><div class="row" id="chars"></div>
+  <h2>Forma</h2><div class="row" id="forms"></div>
+  <button class="big" id="transform">⚡ Transformar</button>
+  <a href="arena.html" id="arenaLink"><button class="big" style="background:linear-gradient(90deg,#8a0c14,#c8962e);border-color:#f6cf5c">⚔ Arena de luta</button></a>
+  <h2>Animações de vitrine</h2><div class="row" id="anims"></div>
+  <div style="font-size:11px;color:#8a9bc4;margin-top:4px">Os testes das animações dos guias V5.1 ficam no painel à direita.</div>
+  <h2>Opções</h2>
+  <label>Velocidade <input type="range" id="speed" min="0" max="2" step="0.05" value="1"><span id="spv">1.00×</span></label>
+  <label><input type="checkbox" id="rot"> Girar câmera</label>
+  <label><input type="checkbox" id="skel"> Mostrar esqueleto</label>
+  <label><input type="checkbox" id="wire"> Aramado</label>
+  <label><input type="checkbox" id="bloom" checked> Brilho (bloom)</label>
+  <button id="export" style="width:100%;margin-top:6px">⬇ Exportar GLB (modelo + esqueleto + animações)</button>
+  <div id="stats"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '../js/vendor/three/addons/controls/OrbitControls.js';
+import { EffectComposer } from '../js/vendor/three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../js/vendor/three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../js/vendor/three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../js/vendor/three/addons/postprocessing/OutputPass.js';
+import { buildEnvMap } from '../js/render/env.js';
+import { FORMS, CHARACTERS, createCharacter, exportGLB, zipStore } from '../js/characters/index.js';
+import { mountGuidePanel } from '../js/combat/guide-panel.js';
+import { FxSystem } from '../js/combat/fx.js';
+import { Sfx } from '../js/combat/sfx.js';
+
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: q.has('shot') });
+r.setPixelRatio(q.has('w') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(W, H);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.environment = buildEnvMap(r, 'studio');
+scene.environmentIntensity = 0.8;
+{ // fundo: gradiente escuro
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3a4668'); gr.addColorStop(0.6, '#1c2238'); gr.addColorStop(1, '#0c0f1a');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+const cam = new THREE.PerspectiveCamera(32, W / H, 0.05, 100);
+const controls = new OrbitControls(cam, r.domElement);
+controls.enableDamping = true; controls.target.set(0, 1.05, 0);
+cam.position.set(2.2, 1.6, 4.6);
+// chão: disco com reflexo suave e anel luminoso
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0x1a2034, roughness: 0.8, metalness: 0.1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.58, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2fd8ff).multiplyScalar(1.6) }));
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; scene.add(ring);
+// luzes: chave quente, recorte ciano, recorte violeta, preenchimento
+const key = new THREE.DirectionalLight(0xfff1e0, 3.2); key.position.set(3, 5, 4); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3.5, bottom: -1, near: 0.5, far: 15 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.035;
+scene.add(key);
+const rim1 = new THREE.DirectionalLight(0x48d8ff, 2.2); rim1.position.set(-4, 3, -3); scene.add(rim1);
+const rim2 = new THREE.DirectionalLight(0x8a5cff, 1.4); rim2.position.set(4, 2, -4); scene.add(rim2);
+scene.add(new THREE.HemisphereLight(0xa8bcff, 0x1a1c26, 0.9));
+const fill = new THREE.DirectionalLight(0xc8d6ff, 0.9); fill.position.set(-3, 2, 4); scene.add(fill);
+
+const composer = new EffectComposer(r);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.32, 0.35, 0.88);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const vfx = new FxSystem(scene, cam, { quality: innerWidth <= 640 ? 0.6 : 1 }); // efeitos das habilidades (guias V5.1, seção 07)
+const sfx = new Sfx(); // sons sintetizados; o áudio só liga depois do primeiro toque/clique
+addEventListener('pointerdown', () => sfx.unlock());
+const chars = {};
+const getChar = (id) => (chars[id] ||= createCharacter(id));
+let current = [], mode = q.get('form') || 'humano', anim = q.get('anim') || 'idle';
+let charId = FORMS[mode]?.char || q.get('char') || 'cavalo';
+if (mode === 'todos' && q.get('char')) charId = q.get('char');
+let skelHelpers = [];
+let panel = null; // painel de testes das animações dos guias V5.1
+
+function layout() {
+  for (const c of Object.values(chars)) c.root.removeFromParent();
+  const ids = mode === 'todos' ? CHARACTERS[charId].forms : [mode];
+  if (mode !== 'todos') charId = FORMS[mode].char;
+  const acc = new THREE.Color(CHARACTERS[charId].accent);
+  rim1.color.copy(acc).lerp(new THREE.Color(0xffffff), 0.35);
+  ring.material.userData.base = acc; ring.material.color.copy(acc).multiplyScalar(1.5);
+  current = ids.map((id) => getChar(id));
+  current.forEach((c, i) => {
+    const quad = c.built.kind === 'quad';
+    c.root.position.set(ids.length > 1 ? (i - (ids.length - 1) / 2) * 2.1 : 0, 0, ids.length > 1 && quad ? -0.3 : 0);
+    c.root.rotation.y = ids.length > 1 && quad ? -0.5 : 0;
+    scene.add(c.root);
+    c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 });
+  });
+  const far = (ids.length > 1 ? 2.1 : current[0].built.kind === 'quad' ? 1.25 : 1) * Math.max(1, (ids.length > 1 ? 1.5 : 0.85) / cam.aspect);
+  if (!q.has('az')) { controls.target.set(0, 1.05, 0); cam.position.set(2.2 * far, 1.55, 4.6 * far); }
+  refreshUI(); refreshSkel(); refreshWire();
+  panel?.refresh();
+}
+function refreshSkel() {
+  skelHelpers.forEach((h) => h.removeFromParent()); skelHelpers = [];
+  if (!document.getElementById('skel').checked) return;
+  for (const c of current) { const h = new THREE.SkeletonHelper(c.root); h.material.depthTest = false; h.material.linewidth = 2; scene.add(h); skelHelpers.push(h); }
+}
+function refreshWire() { const on = document.getElementById('wire').checked; for (const c of Object.values(chars)) for (const m of c.meshes) m.material.wireframe = on; }
+function refreshUI() {
+  document.getElementById('arenaLink').style.display = ['cavalo', 'besta', 'tigre'].includes(charId) ? '' : 'none'; // os cinco novos seres ficam só no laboratório
+  const cb = document.getElementById('chars'); cb.innerHTML = '';
+  for (const [id, ch] of Object.entries(CHARACTERS)) {
+    const b = document.createElement('button'); b.textContent = ch.name; b.className = id === charId ? 'on' : '';
+    b.onclick = () => { if (id === charId) return; charId = id; mode = mode === 'todos' ? 'todos' : ch.forms[0]; layout(); }; cb.appendChild(b);
+  }
+  const fb = document.getElementById('forms'); fb.innerHTML = '';
+  for (const id of [...CHARACTERS[charId].forms, 'todos']) {
+    const f = FORMS[id] || { name: 'Todas' };
+    const b = document.createElement('button'); b.textContent = f.name; b.className = id === mode ? 'on' : '';
+    b.onclick = () => { mode = id; layout(); }; fb.appendChild(b);
+  }
+  const ab = document.getElementById('anims'); ab.innerHTML = '';
+  const names = mode === 'todos' ? ['idle', 'walk', 'run', 'roar', 'hit', 'death'] : current[0].clipNames;
+  for (const n of names) {
+    const b = document.createElement('button'); b.textContent = current[0].clipLabel(n); b.className = n === anim ? 'on' : '';
+    b.onclick = () => { panel?.stop(); anim = n; for (const c of current) c.play(c.clipNames.includes(n) ? n : 'idle'); refreshUI(); }; ab.appendChild(b);
+  }
+  const s = current.map((c) => `${FORMS[c.id].name}: ${c.tris.toLocaleString('pt-BR')} triângulos · ${c.bones} ossos · ${c.clipNames.length} animações`).join('\n');
+  document.getElementById('stats').textContent = s;
+}
+document.getElementById('skel').onchange = refreshSkel;
+document.getElementById('wire').onchange = refreshWire;
+document.getElementById('speed').oninput = (e) => { document.getElementById('spv').textContent = (+e.target.value).toFixed(2) + '×'; };
+const exportBtn = document.getElementById('export');
+if (exportBtn) exportBtn.onclick = async () => {
+  const label = exportBtn.textContent;
+  exportBtn.disabled = true; exportBtn.textContent = 'Gerando arquivo…';
+  try {
+    // dentro do Claude a página só entrega arquivos pela capacidade "downloads" (GLB vai dentro de um .zip)
+    const dl = window.claude ? await window.claude.use('downloads') : null;
+    for (const c of current) {
+      const blob = await exportGLB(c);
+      if (dl) await dl.save({ filename: `${c.id}.zip`, data: zipStore([{ name: `${c.id}.glb`, data: new Uint8Array(await blob.arrayBuffer()) }]) });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${c.id}.glb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    }
+    exportBtn.textContent = '✓ Pronto';
+  } catch (e) { exportBtn.textContent = e?.code === 'declined' ? 'Download cancelado' : 'Não foi possível baixar aqui'; }
+  setTimeout(() => { exportBtn.textContent = label; exportBtn.disabled = false; }, 2500);
+};
+// transformação: humana → híbrida → completa → humana (dentro do personagem escolhido)
+let busy = false;
+document.getElementById('transform').onclick = () => {
+  if (busy || mode === 'todos') return;
+  busy = true; panel?.stop();
+  const ORDER = CHARACTERS[charId].forms;
+  const from = getChar(mode), toId = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length], to = getChar(toId);
+  const lead = from.clipNames.includes('transform') ? 'transform' : 'roar';
+  const dur = from.play(lead, { once: true });
+  const at = Math.min(dur * 0.72, 1.7);
+  vfx.transform(vfx.owner(from, from.char), 'charge', at); sfx.play('transformar');
+  setTimeout(() => {
+    vfx.transform(vfx.owner(to, to.char), 'burst'); sfx.play('grave', { vol: 0.8 });
+    setTimeout(() => sfx.play(to.char === 'besta' ? 'rugidoCurto' : to.char === 'tigre' ? 'rugidoTigreCurto' : 'relinchoCurto'), 150);
+    mode = toId; anim = 'roar';
+    layout();
+    to.root.scale.setScalar(0.85 * (to.scale || 1)); to.popIn = 0;
+    to.play('roar', { once: true, fade: 0, then: 'idle' });
+    setTimeout(() => { anim = 'idle'; refreshUI(); busy = false; }, 1600);
+  }, at * 1000);
+};
+
+let last = performance.now(), tt = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; tt += dt;
+  const sp = +document.getElementById('speed').value;
+  panel?.update(dt);
+  for (const c of current) {
+    c.update(dt * sp);
+    if (c.popIn !== undefined) { c.popIn = Math.min(1, c.popIn + dt * 3); const k = 1 - (1 - c.popIn) ** 3; c.root.scale.setScalar((0.85 + 0.15 * k) * (c.scale || 1)); if (c.popIn >= 1) delete c.popIn; }
+  }
+  ring.material.color.copy(ring.material.userData.base || new THREE.Color(0x2fd8ff)).multiplyScalar(1.3 + 0.3 * Math.sin(tt * 2));
+  if (document.getElementById('rot').checked) { const a = 0.25 * dt; const p = cam.position.clone().sub(controls.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.copy(controls.target).add(p); }
+  controls.update();
+  bloom.enabled = document.getElementById('bloom').checked;
+  vfx.applyShake(cam); composer.render(); vfx.unapplyShake(cam);
+  requestAnimationFrame(frame);
+}
+panel = mountGuidePanel({ scene, vfx, sfx, controls, cam, getChar, currentForm: () => mode, showForm: (id) => { mode = id; anim = 'idle'; layout(); }, accent: () => CHARACTERS[charId].accent, char: () => charId });
+layout();
+if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
+  const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 8) * Math.PI / 180, d = +(q.get('d') || 4.5), ty = +(q.get('ty') || 1.05);
+  controls.target.set(+(q.get('tx') || 0), ty, +(q.get('tz') || 0));
+  cam.position.set(controls.target.x + Math.sin(az) * Math.cos(el) * d, ty + Math.sin(el) * d, controls.target.z + Math.cos(az) * Math.cos(el) * d);
+  if (q.get('fov')) { cam.fov = +q.get('fov'); cam.updateProjectionMatrix(); }
+  document.getElementById('ui').style.display = q.has('ui') ? '' : 'none';
+  if (q.has('skel')) { document.getElementById('skel').checked = true; refreshSkel(); }
+  controls.update();
+  const ts = (q.get('grid') || q.get('t') || '0').split(',').map(Number);
+  const out = document.createElement('canvas'); out.width = W * ts.length; out.height = H; const g2 = out.getContext('2d');
+  const gk = q.get('guide'); // ?guide=S1&t=10,20 → ticks do item do guia
+  if (q.has('gui')) document.getElementById('gt').style.display = ''; else document.getElementById('gt').style.display = 'none';
+  ts.forEach((t, i) => {
+    if (gk) { panel.capture(gk, t); for (const c of current) { c.update(0); } }
+    else for (const c of current) { c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 }); c.cur.time = t; c.update(0); c.time = t; c.update(0); }
+    vfx.update(0); composer.render(); g2.drawImage(r.domElement, i * W, 0);
+  });
+  document.body.innerHTML = ''; document.body.style.overflow = 'visible'; document.body.appendChild(out);
+  window.__done = true;
+} else requestAnimationFrame(frame);
+window.__chars = chars; window.__view = { cam, controls }; window.__fx = vfx; window.__panel = panel;
+const tog = document.getElementById('tog'); if (tog) tog.onclick = () => document.getElementById('ui').classList.toggle('closed');
+if (innerWidth <= 640) document.getElementById('ui')?.classList.add('closed');
+if (!q.has('w')) addEventListener('resize', () => { const w = innerWidth, h = innerHeight; r.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); });
+</script></body></html>
