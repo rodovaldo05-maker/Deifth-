@@ -768,6 +768,7 @@ console.log('Testes das animações dos guias V5.1 (Cavalo Demônio e Besta)');
     ok(['n', 'f', 'b', 'u', 'd'].map((d) => DASH_B[d].ticks.join('/')).join(' ') === '4/10/12 4/10/12 4/9/13 5/10/14 5/10/14');
   });
   for (const id of Object.keys(FORMS)) {
+    if (!GUIDE_CHARS[FORMS[id].char]) continue; // modelos só do laboratório (sem guia de combate)
     const c = createCharacter(id, { clips: false });
     const L = new GuideAnims(c);
     const G = GUIDE_CHARS[c.char], MV = G.moves[c.form].byKey;

@@ -291,6 +291,10 @@ export function mountGuidePanel(host) {
     if (S.item && f !== S.form && !S.switching) stop();
     const box = $('gtGroups'); box.innerHTML = ''; btns = new Map();
     const accent = '#' + (host.accent?.() ?? 0x3fd8ff).toString(16).padStart(6, '0'); root.style.setProperty('--acc', accent);
+    const ch = host.char?.() ?? (f === 'todos' ? null : host.getChar(f)?.char);
+    const off = !!ch && !GUIDE_CHARS[ch]; // modelos sem guia de combate (só visualização no laboratório)
+    root.style.display = tog.style.display = off ? 'none' : ''; fitView();
+    if (off) return;
     if (f === 'todos') { $('gtSub').textContent = 'Guia V5.1'; box.innerHTML = '<div class="hint">Escolha uma forma (Humano, Híbrido ou Completa) para testar as animações do guia.</div>'; return; }
     const L = lib(f);
     $('gtSub').textContent = `${GUIDE_CHARS[L.ch].nome} · ${formName(L.ch, L.form)}`;

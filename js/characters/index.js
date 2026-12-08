@@ -5,6 +5,8 @@ import { buildBiped } from './biped.js';
 import { buildBeast } from './beast.js';
 import { buildBestaBiped, buildBestaBeast } from './besta.js';
 import { buildTigreBiped, buildTigreBeast } from './tigre.js';
+import { buildHumano } from './novos-humanos.js';
+import { buildFenixHibrido, buildFenixFera, buildYeteFera, buildGuardiaoFera, buildOrientalFera, buildOcidentalFera } from './novos-feras.js';
 import { bipedClips, beastClips, CLIP_LABELS } from './anim.js';
 import { makeMaterials } from './materials.js';
 
@@ -19,11 +21,28 @@ export const FORMS = {
   tigre_humano: { name: 'Humana', char: 'tigre', form: 'humano', desc: 'Cabelo branco com mechas pretas, regata listrada, cinto de sete estrelas, braçais pretos e calça branca' },
   tigre_hibrido: { name: 'Híbrida', char: 'tigre', form: 'hibrido', desc: 'Homem-tigre branco listrado, juba e barba loiras, garras douradas, pés de fera e cauda listrada' },
   tigre_fera: { name: 'Completa', char: 'tigre', form: 'fera', desc: 'Tigre branco feroz, musculoso, de listras tribais, chifres pretos e garras douradas' },
+  // guia V5.1 dos cinco frutos (scale: tamanho da forma gigante; o esqueleto é o mesmo das coreografias)
+  yete_humano: { name: 'Humana', char: 'yete', form: 'humano', desc: 'Casaco azul-marinho com gola de pelo branco, cabelo branco espetado, barba curta e braçadeiras de gelo' },
+  yete_fera: { name: 'Completa', char: 'yete', form: 'fera', scale: 1.42, desc: 'Gigante azul-marinho de pelo em lascas brancas, chifres azuis curvos, garras e rachaduras de gelo ciano' },
+  oriental_humano: { name: 'Humana', char: 'oriental', form: 'humano', desc: 'Túnica vermelha transpassada com gola creme e frisos dourados, cabelo vermelho longo e chifres dourados' },
+  oriental_fera: { name: 'Completa', char: 'oriental', form: 'fera', scale: 1.12, desc: 'Dragão serpentino vermelho de ventre creme, crista e chifres dourados, juba carmesim e bigodes longos' },
+  ocidental_humano: { name: 'Humana', char: 'ocidental', form: 'humano', desc: 'Armadura negra de placas com frisos e espinhos dourados, cabelo preto com mecha dourada' },
+  ocidental_fera: { name: 'Completa', char: 'ocidental', form: 'fera', scale: 1.12, desc: 'Dragão negro de divisas douradas, chifres e espinhos dourados e asas de morcego com membrana negra e ouro' },
+  fenix_humano: { name: 'Humana', char: 'fenix', form: 'humano', desc: 'Jaqueta azul com frisos dourados e faixa laranja, cabelo azul com pontas em chama, penas nos ombros' },
+  fenix_hibrido: { name: 'Híbrida', char: 'fenix', form: 'hibrido', desc: 'Braços que viram asas de fogo, peito de penas, pernas de ave com garras douradas e cauda de penas' },
+  fenix_fera: { name: 'Completa', char: 'fenix', form: 'fera', scale: 1.18, desc: 'Ave bípede de penas azul, violeta, laranja e ouro, bico cinza, crista de chama e cauda longa' },
+  guardiao_humano: { name: 'Humana', char: 'guardiao', form: 'humano', desc: 'Túnica verde com tabardo de folhas, braçais de madeira, semente esmeralda e cabelo castanho com folhas' },
+  guardiao_fera: { name: 'Guardião Orgânico', char: 'guardiao', form: 'fera', scale: 1.5, desc: 'Colosso de casca com placas douradas, cristais verdes, galhada, folhagem e rachaduras verdes luminosas' },
 };
 export const CHARACTERS = {
   cavalo: { name: 'Cavalo Demônio', forms: ['humano', 'hibrido', 'fera'], accent: 0x3fe4ff },
   besta: { name: 'Besta', forms: ['besta_humano', 'besta_hibrido', 'besta_fera'], accent: 0xff2d48 },
   tigre: { name: 'Tigre Branco', forms: ['tigre_humano', 'tigre_hibrido', 'tigre_fera'], accent: 0xd7b650 },
+  yete: { name: 'Yete', forms: ['yete_humano', 'yete_fera'], accent: 0x7fe8ff },
+  oriental: { name: 'Dragão Oriental', forms: ['oriental_humano', 'oriental_fera'], accent: 0xff3a20 },
+  ocidental: { name: 'Dragão Ocidental', forms: ['ocidental_humano', 'ocidental_fera'], accent: 0xf2b21c },
+  fenix: { name: 'Fênix', forms: ['fenix_humano', 'fenix_hibrido', 'fenix_fera'], accent: 0xff9a20 },
+  guardiao: { name: 'Guardião', forms: ['guardiao_humano', 'guardiao_fera'], accent: 0x3cff6a },
 };
 
 export class Character {
@@ -67,6 +86,11 @@ const BUILDERS = {
   humano: (m) => buildBiped('humano', m), hibrido: (m) => buildBiped('hibrido', m), fera: (m) => buildBeast(m),
   besta_humano: (m) => buildBestaBiped('humano', m), besta_hibrido: (m) => buildBestaBiped('hibrido', m), besta_fera: (m) => buildBestaBeast(m),
   tigre_humano: (m) => buildTigreBiped('humano', m), tigre_hibrido: (m) => buildTigreBiped('hibrido', m), tigre_fera: (m) => buildTigreBeast(m),
+  yete_humano: (m) => buildHumano('yete', m), yete_fera: buildYeteFera,
+  oriental_humano: (m) => buildHumano('oriental', m), oriental_fera: buildOrientalFera,
+  ocidental_humano: (m) => buildHumano('ocidental', m), ocidental_fera: buildOcidentalFera,
+  fenix_humano: (m) => buildHumano('fenix', m), fenix_hibrido: buildFenixHibrido, fenix_fera: buildFenixFera,
+  guardiao_humano: (m) => buildHumano('guardiao', m), guardiao_fera: buildGuardiaoFera,
 };
 
 /** cria o personagem pronto para animar. opts.clips = false pula o cozimento das animações (combate) */
@@ -74,9 +98,10 @@ export function createCharacter(id, { clips: withClips = true } = {}) {
   const f = FORMS[id]; if (!f) throw new Error('forma inexistente: ' + id);
   const mats = makeMaterials(f.char);
   const built = BUILDERS[id](mats);
+  if (f.scale) built.group.scale.setScalar(f.scale); // formas gigantes: o esqueleto todo cresce junto
   const clips = !withClips ? [] : built.kind === 'quad' ? beastClips(built.rest) : bipedClips(built.rest, f.form);
   const c = new Character(id, built, clips);
-  c.char = f.char; c.form = f.form;
+  c.char = f.char; c.form = f.form; c.scale = f.scale || 1;
   return c;
 }
 
@@ -84,7 +109,7 @@ export function createCharacter(id, { clips: withClips = true } = {}) {
 export async function exportGLB(c) {
   const { GLTFExporter } = await import('../vendor/three/addons/exporters/GLTFExporter.js');
   const was = c.root.position.clone(), wr = c.root.rotation.clone(), ws = c.root.scale.clone();
-  c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.scale.set(1, 1, 1);
+  c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.scale.setScalar(c.scale || 1);
   c.mixer.stopAllAction(); c.skeleton.pose();
   const out = await new GLTFExporter().parseAsync(c.root, { binary: true, animations: c.clips, onlyVisible: true });
   c.root.position.copy(was); c.root.rotation.copy(wr); c.root.scale.copy(ws);

@@ -68,6 +68,7 @@ export function flameMaterial() {
  */
 export function makeMaterials(theme = 'cavalo') {
   if (theme === 'tigre') return tigreMaterials();
+  if (NOVOS_GLOW[theme]) return novosMaterials(theme);
   const B = theme === 'besta';
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...o });
   const glow = (color, emissive, i) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: i, roughness: 0.35, metalness: 0.1, flatShading: true });
@@ -111,6 +112,37 @@ function tigreMaterials() {
     flame: flameMaterial(),
   };
   Object.defineProperty(m, 'theme', { value: 'tigre', enumerable: false });
+  for (const [k, v] of Object.entries(m)) v.name = k;
+  return m;
+}
+
+/** brilhos dos cinco frutos do guia V5.1: [cor, emissão, intensidade] de frisos/veias (glowC), núcleo
+ *  quente (glowR), olhos e íris; metal: polimento dos adornos (ouro dos dragões, gelo do Yete, ouro e
+ *  madeira do Guardião) */
+const NOVOS_GLOW = {
+  yete: { glowC: [0x0c3346, 0x7fe8ff, 1.4], glowR: [0x0a1a40, 0x2a7bff, 1.2], eye: [0xe8ffff, 0x7ef6ff, 3.0], iris: [0x0c3a4e, 0x5ad8ff, 0.9], metal: [0.55, 0.3], armor: [0.2, 0.55] },
+  oriental: { glowC: [0x3a2a08, 0xffc840, 1.3], glowR: [0x45050e, 0xff3a20, 1.4], eye: [0xfff1c4, 0xffb020, 3.2], iris: [0x6a3a08, 0xffa018, 0.7], metal: [0.85, 0.26], armor: [0.3, 0.45] },
+  ocidental: { glowC: [0x3a2a08, 0xffb020, 1.4], glowR: [0x401004, 0xff6a10, 1.5], eye: [0xfff1c4, 0xffa020, 3.4], iris: [0x6a3a08, 0xff9a18, 0.7], metal: [0.85, 0.28], armor: [0.3, 0.42] },
+  fenix: { glowC: [0x0c2a52, 0x48b8ff, 1.4], glowR: [0x4a2008, 0xff9a20, 1.5], eye: [0xfff1c4, 0xffa030, 3.2], iris: [0x6a3a08, 0xffb030, 0.7], metal: [0.8, 0.28], armor: [0.3, 0.45] },
+  guardiao: { glowC: [0x0a3a10, 0x3cff5a, 1.4], glowR: [0x4a3a08, 0xffd040, 1.0], eye: [0xeaffe0, 0x50ff70, 3.2], iris: [0x0c4a14, 0x3cff6a, 0.8], metal: [0.75, 0.3], armor: [0.1, 0.6] },
+};
+function novosMaterials(theme) {
+  const G = NOVOS_GLOW[theme];
+  const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...o });
+  const glow = ([color, emissive, i]) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: i, roughness: 0.35, metalness: 0.1, flatShading: true });
+  const m = {
+    armor: std({ metalness: G.armor[0], roughness: G.armor[1], envMapIntensity: 1.0 }),
+    paint: std({ metalness: 0.1, roughness: 0.4, envMapIntensity: 0.9 }),
+    metal: std({ metalness: G.metal[0], roughness: G.metal[1], envMapIntensity: 1.4 }),
+    skin: std({ metalness: 0, roughness: 0.66 }),
+    fur: std({ metalness: 0, roughness: 0.8 }),
+    cloth: std({ metalness: 0.04, roughness: 0.84 }),
+    hair: std({ metalness: 0.12, roughness: 0.52 }),
+    bone: std({ metalness: 0.05, roughness: 0.4 }),
+    glowC: glow(G.glowC), glowR: glow(G.glowR), eye: glow(G.eye), iris: glow(G.iris),
+    flame: flameMaterial(),
+  };
+  Object.defineProperty(m, 'theme', { value: theme, enumerable: false });
   for (const [k, v] of Object.entries(m)) v.name = k;
   return m;
 }

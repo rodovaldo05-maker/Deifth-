@@ -111,7 +111,7 @@ function layout() {
   current = ids.map((id) => getChar(id));
   current.forEach((c, i) => {
     const quad = c.built.kind === 'quad';
-    c.root.position.set(ids.length > 1 ? (i - 1) * 2.1 : 0, 0, ids.length > 1 && quad ? -0.3 : 0);
+    c.root.position.set(ids.length > 1 ? (i - (ids.length - 1) / 2) * 2.1 : 0, 0, ids.length > 1 && quad ? -0.3 : 0);
     c.root.rotation.y = ids.length > 1 && quad ? -0.5 : 0;
     scene.add(c.root);
     c.play(c.clipNames.includes(anim) ? anim : 'idle', { fade: 0 });
@@ -128,6 +128,7 @@ function refreshSkel() {
 }
 function refreshWire() { const on = document.getElementById('wire').checked; for (const c of Object.values(chars)) for (const m of c.meshes) m.material.wireframe = on; }
 function refreshUI() {
+  document.getElementById('arenaLink').style.display = ['cavalo', 'besta', 'tigre'].includes(charId) ? '' : 'none'; // os cinco novos seres ficam só no laboratório
   const cb = document.getElementById('chars'); cb.innerHTML = '';
   for (const [id, ch] of Object.entries(CHARACTERS)) {
     const b = document.createElement('button'); b.textContent = ch.name; b.className = id === charId ? 'on' : '';
@@ -173,7 +174,7 @@ document.getElementById('transform').onclick = () => {
   if (busy || mode === 'todos') return;
   busy = true; panel?.stop();
   const ORDER = CHARACTERS[charId].forms;
-  const from = getChar(mode), toId = ORDER[(ORDER.indexOf(mode) + 1) % 3], to = getChar(toId);
+  const from = getChar(mode), toId = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length], to = getChar(toId);
   const lead = from.clipNames.includes('transform') ? 'transform' : 'roar';
   const dur = from.play(lead, { once: true });
   const at = Math.min(dur * 0.72, 1.7);
@@ -183,7 +184,7 @@ document.getElementById('transform').onclick = () => {
     setTimeout(() => sfx.play(to.char === 'besta' ? 'rugidoCurto' : to.char === 'tigre' ? 'rugidoTigreCurto' : 'relinchoCurto'), 150);
     mode = toId; anim = 'roar';
     layout();
-    to.root.scale.setScalar(0.85); to.popIn = 0;
+    to.root.scale.setScalar(0.85 * (to.scale || 1)); to.popIn = 0;
     to.play('roar', { once: true, fade: 0, then: 'idle' });
     setTimeout(() => { anim = 'idle'; refreshUI(); busy = false; }, 1600);
   }, at * 1000);
@@ -196,7 +197,7 @@ function frame(now) {
   panel?.update(dt);
   for (const c of current) {
     c.update(dt * sp);
-    if (c.popIn !== undefined) { c.popIn = Math.min(1, c.popIn + dt * 3); const k = 1 - (1 - c.popIn) ** 3; c.root.scale.setScalar(0.85 + 0.15 * k); if (c.popIn >= 1) delete c.popIn; }
+    if (c.popIn !== undefined) { c.popIn = Math.min(1, c.popIn + dt * 3); const k = 1 - (1 - c.popIn) ** 3; c.root.scale.setScalar((0.85 + 0.15 * k) * (c.scale || 1)); if (c.popIn >= 1) delete c.popIn; }
   }
   ring.material.color.copy(ring.material.userData.base || new THREE.Color(0x2fd8ff)).multiplyScalar(1.3 + 0.3 * Math.sin(tt * 2));
   if (document.getElementById('rot').checked) { const a = 0.25 * dt; const p = cam.position.clone().sub(controls.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.copy(controls.target).add(p); }
@@ -205,7 +206,7 @@ function frame(now) {
   vfx.applyShake(cam); composer.render(); vfx.unapplyShake(cam);
   requestAnimationFrame(frame);
 }
-panel = mountGuidePanel({ scene, vfx, sfx, controls, cam, getChar, currentForm: () => mode, showForm: (id) => { mode = id; anim = 'idle'; layout(); }, accent: () => CHARACTERS[charId].accent });
+panel = mountGuidePanel({ scene, vfx, sfx, controls, cam, getChar, currentForm: () => mode, showForm: (id) => { mode = id; anim = 'idle'; layout(); }, accent: () => CHARACTERS[charId].accent, char: () => charId });
 layout();
 if (q.has('az')) { // modo captura: ?form=..&anim=..&t=1.2&az=30&el=10&d=4&ty=1
   const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 8) * Math.PI / 180, d = +(q.get('d') || 4.5), ty = +(q.get('ty') || 1.05);
