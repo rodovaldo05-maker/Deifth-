@@ -2,6 +2,7 @@
 // importação. Puro: funciona no navegador e no Node (testes).
 
 import { LAYER_TYPES, ANCHOR_IDS, defaultParams, sanitizeParam } from '../engine/layer-types.js';
+import { ANIMATION_IDS } from '../engine/animations.js';
 
 export const SCHEMA_VERSION = 1;
 export const LIMITS = {
@@ -22,7 +23,7 @@ export function newLayerId(type, existing = []) {
 }
 
 export function createProject(name = 'Novo efeito') {
-  return { schemaVersion: SCHEMA_VERSION, name, duration: 5, seed: 42, loop: true, layers: [] };
+  return { schemaVersion: SCHEMA_VERSION, name, duration: 5, seed: 42, loop: true, animation: 'parado', layers: [] };
 }
 
 export function createLayer(type, { id, name, params, ...rest } = {}, existing = []) {
@@ -35,7 +36,7 @@ export function createLayer(type, { id, name, params, ...rest } = {}, existing =
     visible: true,
     start: 0,
     end: 5,
-    anchor: 'mundo',
+    anchor: def.defaultAnchor || 'mundo',
     offset: [0, 0, 0],
     ...rest,
     params: { ...defaultParams(type), ...(params || {}) },
@@ -77,8 +78,10 @@ export function validateProject(input) {
     duration: num(data.duration, 5, LIMITS.durationMin, LIMITS.durationMax),
     seed: Math.floor(num(data.seed, 42, 0, 4294967295)),
     loop: data.loop !== false,
+    animation: ANIMATION_IDS.includes(data.animation) ? data.animation : 'parado',
     layers: [],
   };
+  if (data.animation !== undefined && data.animation !== project.animation) warnings.push(`Animação "${data.animation}" desconhecida; usando "parado".`);
   if (data.duration !== project.duration) warnings.push('Duração ajustada para o intervalo permitido.');
 
   if (data.layers.length > LIMITS.layers) warnings.push(`Só as primeiras ${LIMITS.layers} camadas foram importadas.`);

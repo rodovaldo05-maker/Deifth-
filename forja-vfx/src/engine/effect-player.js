@@ -14,16 +14,24 @@ import { RibbonsLayer } from './layers/ribbons-layer.js';
 import { PoolLayer } from './layers/pool-layer.js';
 import { ShockwaveLayer } from './layers/shockwave-layer.js';
 import { OrbLayer } from './layers/orb-layer.js';
+import { TrailLayer } from './layers/trail-layer.js';
+import { BeamLayer } from './layers/beam-layer.js';
+import { SlashLayer } from './layers/slash-layer.js';
+import { ShieldLayer } from './layers/shield-layer.js';
 
 const FACTORIES = {
   particles: ParticlesLayer, aura: AuraLayer, lightning: LightningLayer,
   flame: FlameLayer, crystals: CrystalsLayer, ribbons: RibbonsLayer,
   pool: PoolLayer, shockwave: ShockwaveLayer, orb: OrbLayer,
+  trail: TrailLayer, beam: BeamLayer, slash: SlashLayer, shield: ShieldLayer,
 };
 
 export class EffectPlayer {
-  // env: { resolveAnchor(name, out[3]), pixelScale() }
+  // env: { resolveAnchor(name, out[3]), pixelScale(), poseAt?(t) }
+  // poseAt posiciona o manequim no instante t, antes de cada passo da
+  // simulação: camadas presas às mãos e pés seguem a animação.
   constructor(env) {
+    this.poseAt = env.poseAt || (() => {});
     this.group = new THREE.Group();
     this.group.name = 'efeito';
     this.instances = new Map(); // id -> { inst, type }
@@ -123,6 +131,7 @@ export class EffectPlayer {
     }
     const layers = this.definition?.layers || [];
     while (this.simTime + SIM_STEP <= target + 1e-9) {
+      this.poseAt(this.simTime);
       for (const layer of layers) {
         if (layer.visible === false) continue;
         this.instances.get(layer.id)?.inst.step(SIM_STEP, this.simTime);
@@ -132,6 +141,7 @@ export class EffectPlayer {
   }
 
   render() {
+    this.poseAt(this.time);
     let particles = 0;
     for (const layer of this.definition?.layers || []) {
       const entry = this.instances.get(layer.id);

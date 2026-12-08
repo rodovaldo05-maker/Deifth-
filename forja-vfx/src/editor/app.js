@@ -7,6 +7,7 @@ import { Timeline } from './timeline.js';
 import { toast, confirmDialog } from './feedback.js';
 import { LAYER_TYPES } from '../engine/layer-types.js';
 import { Viewport } from '../engine/viewport.js';
+import { ANIMATIONS } from '../engine/animations.js';
 import { validateProject, serializeProject, fileNameFor, createProject } from '../io/project.js';
 import { PRESETS, CATEGORIES } from '../../assets/presets/presets.js';
 
@@ -61,6 +62,7 @@ export class EditorApp {
     $('dirtyDot').hidden = !this.state.dirty;
     $('vpEmpty').hidden = this.state.project.layers.length > 0;
     $('btnLoop').setAttribute('aria-pressed', String(this.state.project.loop));
+    $('animSelect').value = this.state.project.animation || 'parado';
   }
 
   syncEngine() {
@@ -235,6 +237,8 @@ export class EditorApp {
 
   loadPreset(preset, { silent = false } = {}) {
     this.state.load(preset.build(), { presetId: preset.id });
+    const view = preset.view || 'frente';
+    if (view !== this.viewport.view) this.viewport.frameCamera(view);
     this.syncEngine();
     this.player.seek(0);
     this.play();
@@ -321,6 +325,9 @@ export class EditorApp {
     $('btnPause').addEventListener('click', () => this.pause());
     $('btnRestart').addEventListener('click', () => this.restart());
     $('btnLoop').addEventListener('click', () => this.state.setProjectField('loop', !this.state.project.loop));
+    const anim = $('animSelect');
+    for (const [id, label] of ANIMATIONS) anim.add(new Option(label, id));
+    anim.addEventListener('change', () => this.state.setProjectField('animation', anim.value));
     $('btnTracks').addEventListener('click', e => {
       const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
       e.currentTarget.setAttribute('aria-pressed', String(on));

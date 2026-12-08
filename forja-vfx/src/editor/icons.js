@@ -35,6 +35,10 @@ const P = {
   wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
   energy: '<circle cx="12" cy="12" r="3" fill="currentColor"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-60 12 12)"/>',
   smoke: '<path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.5-1.5A3.5 3.5 0 1 1 17 18z"/><path d="M9 21h6"/>',
+  trail: '<path d="M3 19c4-1 7-4 9-8s5-6 9-7"/><path d="M3 15c3-1 5-3 6.5-5.5" opacity=".55"/><circle cx="20" cy="4.5" r="1.6" fill="currentColor"/>',
+  beam: '<circle cx="5" cy="12" r="3"/><path d="M8 10h13M8 14h13M8 12h11"/>',
+  slash: '<path d="M4 20C6 10 12 5 21 3c-6 4-10 9-12 17"/>',
+  shield: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M12 8l3 1.7v3.6L12 15l-3-1.7V9.7z"/>',
   impact: '<path d="M12 2l2 6 6-3-3 6 6 2-6 2 3 6-6-3-2 6-2-6-6 3 3-6-6-2 6-2-3-6 6 3z"/>',
 };
 

@@ -4,6 +4,7 @@
 // (sem cabelo, roupa ou acessórios) e escalado para ~1,8 m de altura.
 
 import * as THREE from 'three';
+import { BASE_POSE } from './animations.js';
 
 const BODYK = 0.76;
 const WORLD_SCALE = 0.665; // corpo original ≈ 2,7 u → ≈ 1,8 m
@@ -215,18 +216,34 @@ export class Mannequin {
 
   // Pose de prontidão: pés afastados, braços levemente abertos.
   pose() {
-    this.armL.rotation.set(0.05, 0, -0.2);
-    this.armR.rotation.set(0.05, 0, 0.2);
-    this.armL.userData.fore.rotation.set(-0.35, 0, 0.05);
-    this.armR.userData.fore.rotation.set(-0.35, 0, -0.05);
-    this.legL.rotation.set(0, 0, -0.06);
-    this.legR.rotation.set(0, 0, 0.06);
-    this.legL.userData.knee.rotation.set(0, 0, 0.06);
-    this.legR.userData.knee.rotation.set(0, 0, -0.06);
+    this.applyPose(BASE_POSE);
+  }
+
+  // Aplica uma pose (ver animations.js). Os pivôs são os do corpo_base.
+  applyPose(P) {
+    this.armL.rotation.set(...P.aL);
+    this.armR.rotation.set(...P.aR);
+    this.armL.userData.fore.rotation.set(...P.fL);
+    this.armR.userData.fore.rotation.set(...P.fR);
+    this.legL.rotation.set(...P.lL);
+    this.legR.rotation.set(...P.lR);
+    this.legL.userData.knee.rotation.set(...P.kL);
+    this.legR.userData.knee.rotation.set(...P.kR);
+    this.body.rotation.set(...P.body);
+    this.body.position.y = P.bob;
+    this.root.rotation.y = P.spin;
+    this.root.updateMatrixWorld(true);
   }
 
   // Posição de mundo de um ponto de ligação (funciona com o manequim oculto).
+  // 'maos' é o ponto médio entre as duas mãos (rajadas com as duas mãos).
   anchorWorld(name, out) {
+    if (name === 'maos') {
+      const a = this.anchorWorld('maoE', out), x = a[0], y = a[1], z = a[2];
+      this.anchorWorld('maoD', out);
+      out[0] = (out[0] + x) / 2; out[1] = (out[1] + y) / 2; out[2] = (out[2] + z) / 2;
+      return out;
+    }
     const a = this.anchors[name];
     if (!a) { out[0] = out[1] = out[2] = 0; return out; }
     a.updateWorldMatrix(true, false);

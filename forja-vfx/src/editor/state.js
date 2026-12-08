@@ -41,8 +41,9 @@ export class EditorState extends EventTarget {
       for (const l of p.layers) { l.start = Math.min(l.start, d - 0.05); l.end = Math.min(Math.max(l.end, l.start + 0.05), d); }
     } else if (key === 'seed') p.seed = Math.max(0, Math.min(4294967295, Math.floor(Number(value) || 0)));
     else if (key === 'loop') p.loop = !!value;
+    else if (key === 'animation') p.animation = String(value);
     this.markDirty();
-    this.emit(key === 'duration' ? 'timing' : 'params');
+    this.emit(key === 'duration' ? 'timing' : key === 'animation' ? 'structure' : 'params');
   }
 
   setLayerField(id, key, value) {

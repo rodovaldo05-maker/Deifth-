@@ -116,3 +116,29 @@ test('direção "para dentro" aproxima as partículas do centro', () => {
   for (let i = 0; i < sim.count; i++) minDist = Math.min(minDist, Math.hypot(sim.pos[i * 3], sim.pos[i * 3 + 1], sim.pos[i * 3 + 2]));
   assert.ok(minDist < 0.75, `esperado < 0,75 m, veio ${minDist}`);
 });
+
+test('animações: determinísticas, ciclo cabe na duração e emenda sem salto', async () => {
+  const { sampleAnimation, cyclePeriod, ANIMATION_IDS } = await import('../src/engine/animations.js');
+  for (const id of ANIMATION_IDS) {
+    for (const dur of [1, 2.5, 5]) {
+      const per = cyclePeriod(id, dur);
+      const reps = dur / per;
+      assert.ok(Math.abs(reps - Math.round(reps)) < 1e-9, `${id} ${dur}`);
+      const a = sampleAnimation(id, 0, dur), b = sampleAnimation(id, dur - 1e-6, dur);
+      for (const k of ['aL', 'aR', 'lL', 'lR', 'body']) for (let i = 0; i < 3; i++) assert.ok(Math.abs(a[k][i] - b[k][i]) < 1e-3, `${id}.${k} emenda`);
+      assert.deepEqual(sampleAnimation(id, 0.37, dur), sampleAnimation(id, 0.37, dur));
+    }
+  }
+  // o giro faz uma volta completa por ciclo
+  assert.ok(Math.abs(sampleAnimation('girar', 0.5, 1).spin - Math.PI) < 1e-9);
+});
+
+test('projeto guarda a animação e corrige valores desconhecidos', async () => {
+  const { validateProject, createProject } = await import('../src/io/project.js');
+  const p = createProject('x');
+  assert.equal(p.animation, 'parado');
+  assert.equal(validateProject({ ...p, animation: 'soco' }).project.animation, 'soco');
+  const bad = validateProject({ ...p, animation: 'voar' });
+  assert.equal(bad.project.animation, 'parado');
+  assert.equal(bad.warnings.length, 1);
+});

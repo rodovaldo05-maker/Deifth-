@@ -58,6 +58,9 @@ void main(){
     hotK = pow(max(0.0, dot(reflect(vec3(0, 0, -1), n), normalize(vec3(-0.4, 0.6, 0.7)))), 20.0);
     a = smoothstep(1.0, 0.85, d);
     life = smoothstep(0.0, 0.03, vT) * (1.0 - smoothstep(0.8, 1.0, vT));
+  } else if (uSprite == 5) {     // risco vertical (chuva): fino na tela, sem girar
+    a = (1.0 - smoothstep(0.02, 0.08, abs(c.x))) * (1.0 - smoothstep(0.25, 0.5, abs(c.y)));
+    hotK = 0.25 * (1.0 - smoothstep(0.0, 0.03, abs(c.x)));
   } else {                       // brilho suave
     if (d > 1.0) discard;
     a = 1.0 - smoothstep(0.15, 1.0, d);
@@ -69,7 +72,7 @@ void main(){
   ${OUTPUT}
 }`;
 
-const SPRITES = { soft: 0, spark: 1, shard: 2, smoke: 3, drop: 4 };
+const SPRITES = { soft: 0, spark: 1, shard: 2, smoke: 3, drop: 4, streak: 5 };
 
 export class ParticlesLayer extends BaseLayer {
   constructor(layer, ctx) {

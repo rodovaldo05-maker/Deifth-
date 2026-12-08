@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Mannequin } from './mannequin.js';
 import { EffectPlayer } from './effect-player.js';
+import { sampleAnimation } from './animations.js';
 
 const BACKGROUNDS = {
   dark: { bg: 0x0d1117, fog: 0x0d1117, floor: 0x121821, grid1: 0x1f6f80, grid2: 0x1c2a36 },
@@ -45,13 +46,17 @@ export class Viewport {
     this.mannequin = new Mannequin();
     this.scene.add(this.mannequin.root);
 
-    const tmp = [0, 0, 0];
+    const tmp = [0, 0, 0], pose = {};
     this.player = new EffectPlayer({
       resolveAnchor: (name, out) => {
         if (!name || name === 'mundo') { out[0] = out[1] = out[2] = 0; return out; }
         return this.mannequin.anchorWorld(name, out || tmp);
       },
       pixelScale: () => this.pixelScale,
+      poseAt: t => {
+        const def = this.player.definition;
+        this.mannequin.applyPose(sampleAnimation(def?.animation || 'parado', t, def?.duration || 5, pose));
+      },
     });
     this.scene.add(this.player.group);
 
@@ -119,11 +124,18 @@ export class Viewport {
     this.applySettings();
   }
 
-  frameCamera() {
+  // view: 'frente' (padrão) ou 'lado' (3/4, para golpes e rajadas para a frente)
+  frameCamera(view = this.view || 'frente') {
+    this.view = view;
     // telas baixas (celular deitado) aproximam um pouco a câmera
     const k = this.container && this.container.clientHeight < 420 ? 0.78 : 1;
-    this.camera.position.set(1.6 * k, 1.1 + 0.65 * k, 5.4 * k);
-    this.controls.target.set(0, 1.05, 0);
+    if (view === 'lado') {
+      this.camera.position.set(5.2 * k, 1.1 + 0.8 * k, 3.4 * k);
+      this.controls.target.set(0, 1.05, 1.1);
+    } else {
+      this.camera.position.set(1.6 * k, 1.1 + 0.65 * k, 5.4 * k);
+      this.controls.target.set(0, 1.05, 0);
+    }
     this.controls.update();
   }
 

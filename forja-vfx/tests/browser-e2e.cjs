@@ -72,6 +72,20 @@ const res = {};
   await p.click('#layerList .layer-item.selected [data-act="del"]'); await p.click('.modal .primary');
   const n2 = await p.evaluate(() => forja.state.project.layers.length);
   res.layers = { afterAdd: n1, hiddenVisibleFlag: hidden, afterDelete: n2 };
+  // animação do manequim: a mão se move, o rastro é determinístico no scrub e o seletor muda o projeto
+  await p.evaluate(() => { forja.state.dirty = false; });
+  await p.click('[data-preset="giro"]'); await p.waitForTimeout(300);
+  res.animation = await p.evaluate(() => {
+    const P = forja.player; P.pause();
+    const hand = t => { P.seek(t); P.render(); return forja.viewport.mannequin.anchorWorld('maoD', [0, 0, 0]).map(v => v.toFixed(4)).join(','); };
+    const trail = () => [...P.instances.values()].filter(e => e.type === 'trail').map(e => Array.from(e.inst.ribbon.position.slice(0, e.inst.ribbon.points * 6)).map(v => v.toFixed(4)).join(',')).join('|');
+    const h1 = hand(0.1), h2 = hand(0.6);
+    P.seek(1.3); P.render(); const a = trail();
+    P.seek(0.2); P.seek(1.9); P.seek(1.3); P.render(); const b = trail();
+    return { anim: forja.state.project.animation, handMoves: h1 !== h2, trailDeterministic: a === b && a.length > 100 };
+  });
+  await p.selectOption('#animSelect', 'soco'); await p.waitForTimeout(200);
+  res.animation.selected = await p.evaluate(() => forja.state.project.animation);
   // memória ao trocar efeitos
   await p.evaluate(() => { forja.state.dirty = false; });
   const memA = await p.evaluate(async () => { const { PRESETS } = await import('/assets/presets/presets.js'); const av = PRESETS.filter(x => x.available); for (let i = 0; i < 70; i++) { forja.loadPreset(av[i % av.length], { silent: true }); await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
@@ -108,6 +122,7 @@ const res = {};
   if (!res.badFileToast) fails.push('arquivo inválido sem mensagem');
   if (res.layers.afterAdd !== 3 || res.layers.afterDelete !== 2 || res.layers.hiddenVisibleFlag !== false) fails.push('camadas');
   if (res.memory.after70MoreSwitches.geometries > res.memory.afterWarmup.geometries || res.memory.after70MoreSwitches.textures > res.memory.afterWarmup.textures || res.memory.after70MoreSwitches.programs > res.memory.afterWarmup.programs) fails.push('memória cresceu ao trocar efeitos');
+  if (res.animation.anim !== 'girar' || !res.animation.handMoves || !res.animation.trailDeterministic || res.animation.selected !== 'soco') fails.push('animação do manequim');
   if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
   console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
   process.exit(fails.length ? 1 : 0);

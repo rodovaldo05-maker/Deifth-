@@ -1,6 +1,7 @@
 // Painel de propriedades: gerado a partir do esquema do tipo de camada.
 // Mostra só os controles aplicáveis; os avançados ficam numa seção recolhida.
 
+import { ANIMATIONS } from '../engine/animations.js';
 import { LAYER_TYPES, GROUP_LABELS, ANCHORS } from '../engine/layer-types.js';
 import { icon } from './icons.js';
 
@@ -54,7 +55,7 @@ function colorField({ label, value, onInput }) {
   return f;
 }
 
-function selectField({ label, value, options, onInput }) {
+function selectField({ label, value, options, hint, onInput }) {
   const id = 'f' + (++uid);
   const f = el('div', 'field');
   f.innerHTML = `<div class="field-row"><label for="${id}"></label><select class="sel" id="${id}"></select></div>`;
@@ -63,6 +64,7 @@ function selectField({ label, value, options, onInput }) {
   for (const [v, t] of options) { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); }
   s.value = value;
   s.addEventListener('change', () => onInput(s.value));
+  if (hint) f.appendChild(el('div', 'hint', '')).textContent = hint;
   return f;
 }
 
@@ -120,6 +122,8 @@ export class PropertiesPanel {
     this.root.appendChild(rangeField({ label: 'Semente aleatória', value: p.seed, min: 0, max: 9999, step: 1,
       hint: 'Mesma semente = mesmo resultado em toda reprodução.', onInput: v => s.setProjectField('seed', v) }));
     this.root.appendChild(boolField({ label: 'Repetir em loop', value: p.loop, onInput: v => s.setProjectField('loop', v) }));
+    this.root.appendChild(selectField({ label: 'Animação do manequim', value: p.animation || 'parado', options: ANIMATIONS,
+      hint: 'O ciclo se ajusta à duração do efeito. Camadas presas a mãos e pés acompanham o movimento.', onInput: v => s.setProjectField('animation', v) }));
   }
 
   renderLayer(layer) {
@@ -131,6 +135,7 @@ export class PropertiesPanel {
     head.appendChild(name);
     head.appendChild(el('span', 'type-badge', def.label));
     this.root.appendChild(head);
+    if (def.hint) this.root.appendChild(el('p', 'type-hint', '')).textContent = def.hint;
 
     const p = layer.params;
     const visible = def.params.filter(spec => !spec.when || spec.when(p));

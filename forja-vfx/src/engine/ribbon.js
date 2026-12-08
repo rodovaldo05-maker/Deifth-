@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 
-const VERT = /* glsl */`
+export const RIBBON_VERT = /* glsl */`
 attribute vec3 aTangent;
 attribute float aSide;
 attribute float aWidth;
@@ -49,7 +49,7 @@ void main() {
 
 export function makeRibbonMaterial(core) {
   return new THREE.ShaderMaterial({
-    vertexShader: VERT,
+    vertexShader: RIBBON_VERT,
     fragmentShader: FRAG,
     uniforms: {
       uWidthScale: { value: 1 },
@@ -104,7 +104,7 @@ export class RibbonGeometry {
 
   begin() { this.points = 0; this.indices = 0; }
 
-  // pts: array plano xyz; w: largura relativa por ponto; alpha: escalar
+  // pts: array plano xyz; w: largura relativa por ponto; alpha: escalar ou um valor por ponto
   addStrip(pts, w, alpha, widthMul = 1) {
     const n = pts.length / 3;
     if (n < 2 || this.points + n > this.capacity) return;
@@ -118,7 +118,7 @@ export class RibbonGeometry {
         this.position[k] = pts[i * 3]; this.position[k + 1] = pts[i * 3 + 1]; this.position[k + 2] = pts[i * 3 + 2];
         this.tangent[k] = tx; this.tangent[k + 1] = ty; this.tangent[k + 2] = tz;
         this.width[v + s] = w[i] * widthMul;
-        this.alpha[v + s] = alpha;
+        this.alpha[v + s] = typeof alpha === 'number' ? alpha : alpha[i];
       }
       if (i < n - 1) {
         const a = v, b = v + 1, c = v + 2, d = v + 3;

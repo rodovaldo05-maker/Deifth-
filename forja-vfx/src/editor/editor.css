@@ -164,6 +164,7 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
 .tracks-toggle[aria-pressed="true"] { color: var(--accent); }
 .time { margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .time #timeNow { min-width: 58px; display: inline-block; text-align: right; }
+.anim-pick select { height: 34px; max-width: 170px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); }
 .dur input { width: 58px; height: 30px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); text-align: right; }
 .tl-body { margin-top: 6px; }
 .tl-ruler-row, .tl-track { display: grid; grid-template-columns: 130px 1fr; align-items: center; }
@@ -240,8 +241,16 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
   .file-actions { padding-left: 4px; }
   .tl-ruler-row, .tl-track { grid-template-columns: 70px 1fr; }
   .time { margin-left: 2px; }
+  .transport { gap: 5px; flex-wrap: wrap; row-gap: 6px; }
+  .anim-pick { flex: 1 1 auto; min-width: 0; }
+  .anim-pick select { max-width: none; width: 100%; }
+  .timeline { min-width: 0; }
+  .vp-hint { display: none; }
+  .vp-tools { top: auto; bottom: 10px; }
 }
 @media (pointer: coarse) {
   .layer-main { height: 44px; }
   .layer-item .mini { width: 40px; height: 40px; }
 }
+
+.type-hint { margin: -4px 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
