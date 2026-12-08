@@ -1,7 +1,7 @@
 // Teste de ponta a ponta no navegador (Playwright + Chromium).
 // Rodar: npm run test:browser   (sobe o servidor local na porta 8091)
 // Verifica: presets, determinismo do scrub, propriedade alterando a imagem,
-// salvar/abrir, arquivo inválido, camadas, memória ao trocar efeitos e layout de celular.
+// salvar/abrir, arquivo inválido, camadas, memória ao trocar entre todos os efeitos e layout de celular.
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
@@ -74,11 +74,9 @@ const res = {};
   res.layers = { afterAdd: n1, hiddenVisibleFlag: hidden, afterDelete: n2 };
   // memória ao trocar efeitos
   await p.evaluate(() => { forja.state.dirty = false; });
-  const memA = await p.evaluate(async () => {
-  await new Promise(r => setTimeout(r, 600)); for (const id of ['raios','aura','particulas']) { forja.loadPreset({ ...(await import('/assets/presets/presets.js')).PRESETS.find(x => x.id === id) }, { silent: true }); await new Promise(r => setTimeout(r, 120)); } return forja.viewport.memoryInfo(); });
-  const memB = await p.evaluate(async () => {
-  await new Promise(r => setTimeout(r, 600)); const { PRESETS } = await import('/assets/presets/presets.js'); for (let i = 0; i < 60; i++) { forja.loadPreset(PRESETS[i % 3], { silent: true }); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
-  res.memory = { afterWarmup: memA, after60Switches: memB };
+  const memA = await p.evaluate(async () => { const { PRESETS } = await import('/assets/presets/presets.js'); const av = PRESETS.filter(x => x.available); for (let i = 0; i < 70; i++) { forja.loadPreset(av[i % av.length], { silent: true }); await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
+  const memB = await p.evaluate(async () => { const { PRESETS } = await import('/assets/presets/presets.js'); const av = PRESETS.filter(x => x.available); for (let i = 0; i < 70; i++) { forja.loadPreset(av[i % av.length], { silent: true }); await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
+  res.memory = { afterWarmup: memA, after70MoreSwitches: memB };
   res.drawCalls = await p.evaluate(() => forja.viewport.stats.calls);
   // fundo claro
   await p.click('#vpBackground'); await p.waitForTimeout(300);
@@ -109,7 +107,7 @@ const res = {};
   if (res.reopened.color !== '#ff2a2a') fails.push('salvar/abrir perdeu dados');
   if (!res.badFileToast) fails.push('arquivo inválido sem mensagem');
   if (res.layers.afterAdd !== 3 || res.layers.afterDelete !== 2 || res.layers.hiddenVisibleFlag !== false) fails.push('camadas');
-  if (JSON.stringify(res.memory.afterWarmup.geometries) !== JSON.stringify(res.memory.after60Switches.geometries) || res.memory.afterWarmup.textures !== res.memory.after60Switches.textures) fails.push('memória cresceu ao trocar efeitos');
+  if (res.memory.after70MoreSwitches.geometries > res.memory.afterWarmup.geometries || res.memory.after70MoreSwitches.textures > res.memory.afterWarmup.textures || res.memory.after70MoreSwitches.programs > res.memory.afterWarmup.programs) fails.push('memória cresceu ao trocar efeitos');
   if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
   console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
   process.exit(fails.length ? 1 : 0);

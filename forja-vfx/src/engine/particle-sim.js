@@ -130,10 +130,11 @@ export class ParticleSim {
     // direção
     let dx, dy, dz;
     const u4 = r(), u5 = r();
-    if (p.direction === 'radial') {
+    if (p.direction === 'radial' || p.direction === 'inward') {
       const len = Math.hypot(ox, oy, oz);
       if (len > 1e-5) { dx = ox / len; dy = oy / len; dz = oz / len; }
       else { const c = u4 * 2 - 1, s = Math.sqrt(1 - c * c), ph = u5 * Math.PI * 2; dx = Math.cos(ph) * s; dy = c; dz = Math.sin(ph) * s; }
+      if (p.direction === 'inward') { dx = -dx; dy = -dy; dz = -dz; }
     } else {
       const ang = Math.min(180, p.spread) * DEG;
       const cosT = 1 - u4 * (1 - Math.cos(ang)), sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT)), ph = u5 * Math.PI * 2;

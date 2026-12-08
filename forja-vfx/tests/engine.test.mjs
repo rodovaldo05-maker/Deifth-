@@ -107,3 +107,12 @@ test('raios: o tempo determina o estado (sem depender do histórico)', () => {
   assert.deepEqual(x, y);
   assert.ok(x.alpha >= 0 && x.alpha <= 1);
 });
+
+test('direção "para dentro" aproxima as partículas do centro', () => {
+  const p = { ...defaultParams('particles'), direction: 'inward', shape: 'sphere', shapeSize: 1, speed: 1, speedVar: 0, gravity: 0, drag: 0, rate: 50, lifetime: 5 };
+  const sim = run(p, 2, 0.5);
+  // partícula mais antiga: nasceu a ~1 m do centro e andou ~0,5 m para dentro
+  let minDist = Infinity;
+  for (let i = 0; i < sim.count; i++) minDist = Math.min(minDist, Math.hypot(sim.pos[i * 3], sim.pos[i * 3 + 1], sim.pos[i * 3 + 2]));
+  assert.ok(minDist < 0.75, `esperado < 0,75 m, veio ${minDist}`);
+});

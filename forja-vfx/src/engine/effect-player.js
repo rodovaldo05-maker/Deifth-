@@ -8,8 +8,18 @@ import { SIM_STEP } from './particle-sim.js';
 import { ParticlesLayer } from './layers/particles-layer.js';
 import { AuraLayer } from './layers/aura-layer.js';
 import { LightningLayer } from './layers/lightning-layer.js';
+import { FlameLayer } from './layers/flame-layer.js';
+import { CrystalsLayer } from './layers/crystals-layer.js';
+import { RibbonsLayer } from './layers/ribbons-layer.js';
+import { PoolLayer } from './layers/pool-layer.js';
+import { ShockwaveLayer } from './layers/shockwave-layer.js';
+import { OrbLayer } from './layers/orb-layer.js';
 
-const FACTORIES = { particles: ParticlesLayer, aura: AuraLayer, lightning: LightningLayer };
+const FACTORIES = {
+  particles: ParticlesLayer, aura: AuraLayer, lightning: LightningLayer,
+  flame: FlameLayer, crystals: CrystalsLayer, ribbons: RibbonsLayer,
+  pool: PoolLayer, shockwave: ShockwaveLayer, orb: OrbLayer,
+};
 
 export class EffectPlayer {
   // env: { resolveAnchor(name, out[3]), pixelScale() }
