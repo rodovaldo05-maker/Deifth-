@@ -30,6 +30,8 @@ export class EditorApp {
       throw err;
     }
     this.player = this.viewport.player;
+    // pede o serviço de downloads cedo (só existe na página do claude.ai)
+    if (window.claude?.use) this.downloadsP = window.claude.use('downloads').catch(() => null);
 
     this.props = new PropertiesPanel($('props'), this.state);
     this.timeline = new Timeline(this.state, this.player, { onScrubStart: () => this.pause() });
@@ -134,8 +136,25 @@ export class EditorApp {
     });
   }
 
-  saveFile() {
+  async saveFile() {
     const p = this.state.project;
+    // Dentro da página do claude.ai o download direto é bloqueado: usa o
+    // serviço de downloads da plataforma (o usuário confirma o arquivo).
+    if (window.claude?.use) {
+      this.downloadsP ||= window.claude.use('downloads').catch(() => null);
+      const dl = await this.downloadsP;
+      if (!dl) { toast('Salvar não está disponível nesta visualização. Abra o arquivo standalone para salvar.', 'error', 6000); return; }
+      try {
+        await dl.save({ filename: fileNameFor(p), data: serializeProject(p) });
+        this.state.dirty = false;
+        $('dirtyDot').hidden = true;
+        toast(`Arquivo “${fileNameFor(p)}” salvo.`, 'ok');
+      } catch (err) {
+        const msg = { declined: 'Salvamento cancelado.', rate_limited: 'Aguarde um instante e tente de novo.', host_unavailable: 'Este app não consegue salvar arquivos; abra a página no navegador.' }[err?.code];
+        toast(msg || 'Não foi possível salvar: ' + (err?.message || err), err?.code === 'declined' ? '' : 'error', 6000);
+      }
+      return;
+    }
     const blob = new Blob([serializeProject(p)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
