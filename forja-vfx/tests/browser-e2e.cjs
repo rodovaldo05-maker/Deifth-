@@ -1,0 +1,116 @@
+// Teste de ponta a ponta no navegador (Playwright + Chromium).
+// Rodar: npm run test:browser   (sobe o servidor local na porta 8091)
+// Verifica: presets, determinismo do scrub, propriedade alterando a imagem,
+// salvar/abrir, arquivo inválido, camadas, memória ao trocar efeitos e layout de celular.
+const { spawn } = require('child_process');
+const os = require('os');
+const path = require('path');
+const fsx = require('fs');
+const server = spawn(process.execPath, [path.join(__dirname, '../tools/serve.mjs')], { env: { ...process.env, PORT: '8091' }, stdio: 'ignore' });
+process.on('exit', () => server.kill());
+const OUT = fsx.mkdtempSync(path.join(os.tmpdir(), 'forja-e2e-')) + '/';
+const { chromium, devices } = require('playwright');
+const dir = OUT;
+const res = {};
+(async () => {
+  await new Promise(r => setTimeout(r, 600));
+  const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await p.goto('http://localhost:8091/');
+  await p.waitForTimeout(1500);
+  const shots = {};
+  for (const id of ['raios','aura','particulas']) {
+    await p.click(`[data-preset="${id}"]`);
+    await p.evaluate(() => { forja.pause(); forja.player.seek(2.0); });
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: dir + 'e2e-' + id + '.png' });
+  }
+  // determinismo do scrub
+  res.determinism = await p.evaluate(() => {
+    const P = forja.player; P.pause();
+    const snap = () => [...P.instances.values()].filter(e => e.type === 'particles').map(e => Array.from(e.inst.sim.pos.slice(0, e.inst.sim.count * 3)).map(v => v.toFixed(5)).join(',')).join('|');
+    P.seek(3.0); const a = snap();
+    P.seek(0.5); P.seek(4.2); P.seek(3.0); const b = snap();
+    return { equal: a === b, length: a.length };
+  });
+  // propriedade -> resultado visível (mesmo instante, cor diferente)
+  const vp = await p.$('#viewport');
+  const before = await vp.screenshot();
+  await p.evaluate(() => { const l = forja.state.project.layers[0]; forja.state.select(l.id); });
+  await p.waitForTimeout(200);
+  const color = await p.$('#props input[type=color]');
+  await color.evaluate(el => { el.value = '#ff2a2a'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await p.waitForTimeout(300);
+  const after = await vp.screenshot();
+  res.propertyChangesImage = !before.equals(after);
+  res.projectColorAfter = await p.evaluate(() => forja.state.project.layers[0].params.color);
+  await p.screenshot({ path: dir + 'e2e-color.png' });
+  // salvar -> abrir
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#btnSave')]);
+  const saved = dir + 'saved.forja.json';
+  await dl.saveAs(saved);
+  res.savedName = dl.suggestedFilename();
+  await p.click('[data-preset="raios"]');
+  await p.waitForTimeout(300);
+  await p.setInputFiles('#fileInput', saved);
+  await p.waitForTimeout(600);
+  res.reopened = await p.evaluate(() => ({ name: forja.state.project.name, layers: forja.state.project.layers.length, color: forja.state.project.layers[0].params.color, playing: forja.player.playing }));
+  // arquivo inválido
+  fsx.writeFileSync(dir + 'bad.json', '{"foo": 1');
+  await p.setInputFiles('#fileInput', dir + 'bad.json');
+  await p.waitForTimeout(300);
+  res.badFileToast = await p.evaluate(() => [...document.querySelectorAll('.toast.error')].map(t => t.textContent).pop());
+  // camadas: adicionar, ocultar, excluir
+  await p.click('#btnAddLayer'); await p.click('#addLayerMenu [data-type="lightning"]');
+  const n1 = await p.evaluate(() => forja.state.project.layers.length);
+  await p.click('#layerList .layer-item.selected [data-act="vis"]');
+  const hidden = await p.evaluate(() => forja.state.selected.visible);
+  await p.click('#layerList .layer-item.selected [data-act="del"]'); await p.click('.modal .primary');
+  const n2 = await p.evaluate(() => forja.state.project.layers.length);
+  res.layers = { afterAdd: n1, hiddenVisibleFlag: hidden, afterDelete: n2 };
+  // memória ao trocar efeitos
+  await p.evaluate(() => { forja.state.dirty = false; });
+  const memA = await p.evaluate(async () => {
+  await new Promise(r => setTimeout(r, 600)); for (const id of ['raios','aura','particulas']) { forja.loadPreset({ ...(await import('/assets/presets/presets.js')).PRESETS.find(x => x.id === id) }, { silent: true }); await new Promise(r => setTimeout(r, 120)); } return forja.viewport.memoryInfo(); });
+  const memB = await p.evaluate(async () => {
+  await new Promise(r => setTimeout(r, 600)); const { PRESETS } = await import('/assets/presets/presets.js'); for (let i = 0; i < 60; i++) { forja.loadPreset(PRESETS[i % 3], { silent: true }); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
+  res.memory = { afterWarmup: memA, after60Switches: memB };
+  res.drawCalls = await p.evaluate(() => forja.viewport.stats.calls);
+  // fundo claro
+  await p.click('#vpBackground'); await p.waitForTimeout(300);
+  await p.screenshot({ path: dir + 'e2e-light.png' });
+  await p.click('#vpBackground');
+  // sem layers (novo)
+  await p.click('#btnNew'); await p.waitForTimeout(300);
+  res.newEmpty = await p.evaluate(() => ({ layers: forja.state.project.layers.length, emptyHint: !document.getElementById('vpEmpty').hidden }));
+  res.errors = errs;
+  // celular deitado
+  const m = await b.newContext({ ...devices['Pixel 7 landscape'] });
+  const mp = await m.newPage();
+  const merrs = [];
+  mp.on('pageerror', e => merrs.push(e.message));
+  await mp.goto('http://localhost:8091/'); await mp.waitForTimeout(1500);
+  await mp.screenshot({ path: dir + 'm-main.png' });
+  await mp.tap('#btnLeftDrawer'); await mp.waitForTimeout(400);
+  await mp.screenshot({ path: dir + 'm-left.png' });
+  await mp.tap('[data-preset="aura"]'); await mp.waitForTimeout(600);
+  await mp.tap('#btnRightDrawer'); await mp.waitForTimeout(400);
+  await mp.screenshot({ path: dir + 'm-right.png' });
+  res.mobile = { errors: merrs, settings: await mp.evaluate(() => forja.viewport.settings) };
+  console.log(JSON.stringify(res, null, 1));
+  await b.close();
+  const fails = [];
+  if (!res.determinism.equal) fails.push('scrub não determinístico');
+  if (!res.propertyChangesImage) fails.push('alterar propriedade não mudou a imagem');
+  if (res.reopened.color !== '#ff2a2a') fails.push('salvar/abrir perdeu dados');
+  if (!res.badFileToast) fails.push('arquivo inválido sem mensagem');
+  if (res.layers.afterAdd !== 3 || res.layers.afterDelete !== 2 || res.layers.hiddenVisibleFlag !== false) fails.push('camadas');
+  if (JSON.stringify(res.memory.afterWarmup.geometries) !== JSON.stringify(res.memory.after60Switches.geometries) || res.memory.afterWarmup.textures !== res.memory.after60Switches.textures) fails.push('memória cresceu ao trocar efeitos');
+  if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
+  console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
+  process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,16 @@
+{
+  "name": "forja-vfx-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Forja VFX Studio — editor de efeitos visuais 3D (HTML/Three.js/WebGL2)",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/engine.test.mjs tests/io.test.mjs",
+    "test:browser": "node tests/browser-e2e.cjs",
+    "build:standalone": "node tools/build-standalone.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
