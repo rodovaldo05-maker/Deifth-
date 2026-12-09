@@ -116,7 +116,9 @@ export class PropertiesPanel {
     const intro = el('p', 'props-empty');
     intro.textContent = p.layers.length
       ? 'Nenhuma camada selecionada. Abaixo estão as opções do efeito inteiro.'
-      : 'Efeito vazio. Escolha um preset na biblioteca ou use “+ Camada”.';
+      : parseGameAnim(p.animation) && p.gameFx !== false
+        ? 'Golpe do FrutoPerdido Arena: a animação e os efeitos vêm do jogo. Use “+ Camada” para somar efeitos do Forja por cima.'
+        : 'Efeito vazio. Escolha um preset na biblioteca ou use “+ Camada”.';
     this.root.appendChild(intro);
     this.root.appendChild(el('div', 'group-title', 'Efeito'));
     this.root.appendChild(rangeField({ label: 'Duração do efeito', value: p.duration, min: 0.5, max: 60, step: 0.1, unit: 's',

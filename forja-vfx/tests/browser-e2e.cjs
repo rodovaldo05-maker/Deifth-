@@ -103,6 +103,14 @@ const res = {};
       anim: forja.state.project.animation, duration: forja.state.project.duration, handMoves: h0 !== hHit, deterministic: hHit === again,
       marks: document.querySelectorAll('#tlRuler .tl-ev').length, optgroups: document.querySelectorAll('#animSelect optgroup').length };
   }));
+  // golpes como efeitos separados na biblioteca
+  await p.evaluate(() => { forja.state.dirty = false; });
+  await p.click('[data-cat="tigre"]'); await p.waitForTimeout(100);
+  res.gameAnim.libTigre = await p.$$eval('#libList .lib-item', l => l.length);
+  await p.click('[data-preset="jogo-tigre-humano-S1"]'); await p.waitForTimeout(300);
+  Object.assign(res.gameAnim, await p.evaluate(() => { const P = forja.player; P.pause(); let peak = 0; for (let k = 1; k <= 10; k++) { P.seek(P.duration * k / 10); peak = Math.max(peak, forja.viewport.gameFx.liveCount); }
+    return { presetAnim: forja.state.project.animation, presetLayers: forja.state.project.layers.length, presetFx: peak }; }));
+  await p.click('[data-cat="todos"]'); await p.waitForTimeout(100);
   await p.selectOption('#animSet', 'forja'); await p.waitForTimeout(150);
   res.gameAnim.backToOwn = await p.evaluate(() => forja.state.project.animation);
   // memória ao trocar efeitos
@@ -143,7 +151,7 @@ const res = {};
   if (res.memory.after70MoreSwitches.geometries > res.memory.afterWarmup.geometries || res.memory.after70MoreSwitches.textures > res.memory.afterWarmup.textures || res.memory.after70MoreSwitches.programs > res.memory.afterWarmup.programs) fails.push('memória cresceu ao trocar efeitos');
   if (res.animation.anim !== 'girar' || !res.animation.handMoves || !res.animation.trailDeterministic || res.animation.selected !== 'soco') fails.push('animação do manequim');
   const g = res.gameAnim;
-  if (g.idleAfterSet !== 'jogo:cavalo:humano:idle' || g.anim !== 'jogo:cavalo:humano:A1' || !g.handMoves || !g.deterministic || g.marks < 1 || g.optgroups < 5 || g.duration < 1 || g.backToOwn !== 'parado' || !(g.fxParticles > 0) || !g.fxDeterministic || g.fxOff !== 0) fails.push('animações do jogo');
+  if (g.idleAfterSet !== 'jogo:cavalo:humano:idle' || g.anim !== 'jogo:cavalo:humano:A1' || !g.handMoves || !g.deterministic || g.marks < 1 || g.optgroups < 5 || g.duration < 1 || g.backToOwn !== 'parado' || !(g.fxParticles > 0) || !g.fxDeterministic || g.fxOff !== 0 || g.libTigre < 40 || g.presetAnim !== 'jogo:tigre:humano:S1' || g.presetLayers !== 0 || !(g.presetFx > 0)) fails.push('animações do jogo');
   if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
   console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
   process.exit(fails.length ? 1 : 0);

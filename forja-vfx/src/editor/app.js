@@ -11,6 +11,7 @@ import { bindAnimPicker, gameAnimInfo, gameAnimExists } from './anim-picker.js';
 import { isGameAnim } from '../engine/game-anim-ids.js';
 import { validateProject, serializeProject, fileNameFor, createProject } from '../io/project.js';
 import { PRESETS, CATEGORIES } from '../../assets/presets/presets.js';
+import { gameLibrary, findGamePreset, GAME_CHARS } from './game-presets.js';
 
 const $ = id => document.getElementById(id);
 
@@ -68,7 +69,8 @@ export class EditorApp {
     }
     $('projectName').value = this.state.project.name;
     $('dirtyDot').hidden = !this.state.dirty;
-    $('vpEmpty').hidden = this.state.project.layers.length > 0;
+    const pj = this.state.project;
+    $('vpEmpty').hidden = pj.layers.length > 0 || (isGameAnim(pj.animation) && pj.gameFx !== false);
     $('btnLoop').setAttribute('aria-pressed', String(this.state.project.loop));
     this.syncAnimPicker?.();
   }
@@ -197,7 +199,7 @@ export class EditorApp {
   // ---------- biblioteca ----------
   bindLibrary() {
     const cats = $('libCategories');
-    for (const [id, label] of CATEGORIES) {
+    for (const [id, label] of [...CATEGORIES, ...GAME_CHARS]) {
       const b = document.createElement('button');
       b.className = 'chip'; b.role = 'tab'; b.dataset.cat = id; b.textContent = label;
       b.setAttribute('aria-selected', String(id === this.category));
@@ -214,7 +216,7 @@ export class EditorApp {
     $('libList').addEventListener('click', async e => {
       const b = e.target.closest('[data-preset]');
       if (!b || b.disabled) return;
-      const preset = PRESETS.find(p => p.id === b.dataset.preset);
+      const preset = PRESETS.find(p => p.id === b.dataset.preset) || findGamePreset(b.dataset.preset);
       if (!(await this.confirmDiscard())) return;
       this.loadPreset(preset);
       this.closeDrawers();
@@ -223,24 +225,48 @@ export class EditorApp {
   }
 
   renderLibrary() {
-    const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const q = norm(this.query.trim());
     const list = $('libList');
     list.innerHTML = '';
-    const items = PRESETS.filter(p => (this.category === 'todos' || p.category === this.category) && (!q || norm(p.name + ' ' + p.description).includes(q)));
-    for (const p of items) {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.className = 'lib-item' + (p.id === this.state.presetId ? ' active' : '');
-      b.dataset.preset = p.id;
-      b.disabled = !p.available;
-      b.title = p.available ? p.description : `${p.description} — ainda não implementado (Etapa ${p.stage}).`;
-      b.innerHTML = icon(p.icon) + '<span></span>' + (p.available ? '' : `<span class="tag">Etapa ${p.stage}</span>`);
-      b.querySelector('span').textContent = p.name;
-      li.appendChild(b);
-      list.appendChild(li);
+    const words = q.split(/\s+/).filter(Boolean);
+    const match = p => { const t = norm(p.name + ' ' + (p.tag || '') + ' ' + p.description); return words.every(w => t.includes(w)); };
+    const isGameCat = GAME_CHARS.some(([c]) => c === this.category);
+    // efeitos do Forja primeiro; depois os golpes do jogo, em seções por personagem, forma e tipo
+    const sections = [];
+    if (!isGameCat) sections.push({ title: null, items: PRESETS.filter(p => (this.category === 'todos' || p.category === this.category) && match(p)) });
+    if (this.category === 'todos' || isGameCat) {
+      for (const s of gameLibrary()) {
+        if (isGameCat && s.char !== this.category) continue;
+        const items = s.items.filter(match);
+        if (items.length) sections.push({ title: s.title, items });
+      }
     }
-    if (!items.length) list.innerHTML = '<li class="lib-empty">Nenhum efeito encontrado.</li>';
+    let count = 0;
+    for (const sec of sections) {
+      if (!sec.items.length) continue;
+      if (sec.title) {
+        const h = document.createElement('li');
+        h.className = 'lib-head';
+        h.textContent = sec.title;
+        list.appendChild(h);
+      }
+      for (const p of sec.items) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'lib-item' + (p.id === this.state.presetId ? ' active' : '');
+        b.dataset.preset = p.id;
+        b.disabled = !p.available;
+        b.title = p.available ? p.description : `${p.description} — ainda não implementado (Etapa ${p.stage}).`;
+        const tag = p.available ? (p.tag ? `<span class="tag key">${p.tag}</span>` : '') : `<span class="tag">Etapa ${p.stage}</span>`;
+        b.innerHTML = icon(p.icon) + '<span></span>' + tag;
+        b.querySelector('span').textContent = p.name;
+        li.appendChild(b);
+        list.appendChild(li);
+        count++;
+      }
+    }
+    if (!count) list.innerHTML = '<li class="lib-empty">Nenhum efeito encontrado.</li>';
   }
 
   loadPreset(preset, { silent = false } = {}) {
@@ -251,7 +277,7 @@ export class EditorApp {
     this.player.seek(0);
     this.play();
     this.renderLibrary();
-    if (!silent) toast(`Preset “${preset.name}” carregado como cópia editável.`);
+    if (!silent) toast(preset.game ? `Golpe “${preset.name}” carregado: animação e efeitos do jogo. Camadas do Forja podem ser somadas por cima.` : `Preset “${preset.name}” carregado como cópia editável.`);
   }
 
   // ---------- camadas ----------

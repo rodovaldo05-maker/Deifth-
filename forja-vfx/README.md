@@ -20,6 +20,7 @@ npm run test:browser      # teste de ponta a ponta no Chromium (precisa do Playw
 ## Uso
 
 1. Escolha um efeito na **biblioteca** (painel esquerdo). Ele carrega uma cópia editável.
+   Os **golpes dos personagens do FrutoPerdido Arena** também estão na biblioteca, cada um como um efeito separado. Os chips Cavalo Demônio, Besta e Tigre Branco filtram por personagem, e as seções separam forma (humana ou híbrida) e tipo: especiais, despertar e golpe fatal, golpes físicos. A busca aceita várias palavras, por exemplo "tigre S3". Carregar um golpe cria um projeto com a animação no manequim, os efeitos da habilidade e a duração do golpe. Camadas do Forja podem ser somadas por cima.
 2. Selecione uma **camada** e ajuste as **propriedades** (painel direito). Os controles mostram só o que se aplica ao tipo; o resto fica em **Avançado**.
 3. Use **+ Camada** para somar qualquer um dos 13 tipos de camada ao efeito.
 4. Escolha uma **animação do manequim** nos dois seletores ao lado do tempo. O primeiro escolhe o conjunto: as 8 do Forja (parado, soco, chute, golpe diagonal, lançar magia, despertar de poder, andar, girar) ou as de um personagem do **FrutoPerdido Arena** (Cavalo Demônio, Besta ou Tigre Branco, forma humana ou híbrida, e os clipes de exibição). O segundo escolhe a animação. Camadas presas às mãos e pés acompanham o movimento. Nos golpes do jogo, a régua marca em vermelho o instante de contato, e os **efeitos das habilidades** do jogo tocam junto (dá para desligar no painel do efeito).
@@ -99,7 +100,7 @@ Presets funcionais (24), cada um com várias camadas editáveis e comportamento 
   - um JSON quebrado mostra uma mensagem clara;
   - adicionar, ocultar e excluir camadas funciona;
   - com a animação "girar", a mão muda de posição ao longo do tempo, o rastro sai idêntico depois de ir e voltar no tempo, e o seletor de animação grava no projeto;
-  - com as animações do jogo: escolher o conjunto passa para a espera do personagem, o golpe A1 move a mão, o scrub é determinístico, o contato aparece na régua, os efeitos da habilidade aparecem, repetem iguais no scrub e somem ao desligar, e voltar ao conjunto do Forja restaura "parado";
+  - com as animações do jogo: escolher o conjunto passa para a espera do personagem, o golpe A1 move a mão, o scrub é determinístico, o contato aparece na régua, os efeitos da habilidade aparecem, repetem iguais no scrub e somem ao desligar, o filtro do Tigre lista os golpes dele e carregar um golpe da biblioteca traz a animação e os efeitos, e voltar ao conjunto do Forja restaura "parado";
   - 70 trocas extras entre os 24 efeitos não aumentam geometrias, texturas nem programas de shader;
   - layout de celular deitado (Pixel 7) sem erros. O celular em pé foi conferido à parte: a barra de transporte quebra em duas linhas e nada passa da largura da tela.
 - Teste extra de memória: 6 rodadas pelos 14 presets (84 trocas). Geometrias (28), texturas (14) e programas de shader (16) ficaram estáveis.
