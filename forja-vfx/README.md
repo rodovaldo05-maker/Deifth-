@@ -11,7 +11,7 @@ Editor de efeitos visuais 3D para jogos, em HTML + JavaScript modular + Three.js
 ```bash
 cd forja-vfx
 npm start                 # http://localhost:8090
-npm test                  # 22 testes de simulação, animações, presets e importação/exportação (Node, sem navegador)
+npm test                  # 23 testes de simulação, animações, presets e importação/exportação (Node, sem navegador)
 npm install               # só para os comandos abaixo (instala o esbuild)
 npm run build:standalone  # regera standalone/forja-vfx.html a partir de src/
 npm run test:browser      # teste de ponta a ponta no Chromium (precisa do Playwright)
@@ -22,7 +22,7 @@ npm run test:browser      # teste de ponta a ponta no Chromium (precisa do Playw
 1. Escolha um efeito na **biblioteca** (painel esquerdo). Ele carrega uma cópia editável.
 2. Selecione uma **camada** e ajuste as **propriedades** (painel direito). Os controles mostram só o que se aplica ao tipo; o resto fica em **Avançado**.
 3. Use **+ Camada** para somar qualquer um dos 13 tipos de camada ao efeito.
-4. Escolha uma **animação do manequim** no seletor ao lado do tempo (parado, soco, chute, golpe diagonal, lançar magia, despertar de poder, andar, girar). Camadas presas às mãos e pés acompanham o movimento.
+4. Escolha uma **animação do manequim** nos dois seletores ao lado do tempo. O primeiro escolhe o conjunto: as 8 do Forja (parado, soco, chute, golpe diagonal, lançar magia, despertar de poder, andar, girar) ou as de um personagem do **FrutoPerdido Arena** (Cavalo Demônio, Besta ou Tigre Branco, forma humana ou híbrida, e os clipes de exibição). O segundo escolhe a animação. Camadas presas às mãos e pés acompanham o movimento. Nos golpes do jogo, a régua marca em vermelho o instante de contato.
 5. Teste na **linha do tempo**: reproduzir, pausar, reiniciar, loop e arrastar o cursor (scrub).
 6. **Salvar** gera um arquivo `.forja.json`; **Abrir** lê esse arquivo de volta.
 
@@ -40,6 +40,7 @@ No celular deitado, os painéis laterais viram gavetas (botões ☰ e ajustes na
 | Viewport | Piso com grade, iluminação neutra, manequim opcional, câmera orbital (mouse e toque), fundo claro ou escuro, marcadores dos pontos de emissão, enquadrar câmera, bloom opcional, contador de FPS, partículas vivas e draw calls. |
 | Manequim | Corpo articulado portado de `corpo_base.html` (mesmas proporções e pivôs; mãos com dedos), com aparência neutra e cerca de 1,8 m. Pontos de ligação: cabeça, olhos, boca, peito, costas, cintura, mãos, pés e **entre as mãos**. As caixas imóveis são unidas por material, o que reduz as draw calls. |
 | Animações | 8 clipes por poses-chave (ombro, cotovelo, quadril, joelho, inclinação do corpo, altura e giro). A pose é função do tempo do efeito: o ciclo se ajusta para caber um número inteiro de vezes na duração, repete sem emenda no loop e o scrub continua previsível. A pose é aplicada antes de cada passo da simulação, então partículas e rastros presos à mão seguem o golpe. Fica salva no projeto (`animation`). |
+| Animações do jogo | Cerca de 70 por conjunto, vindas do FrutoPerdido Arena 0.2.0: locomoção, defesa e reações, dashes, os 16 golpes físicos, os 7 especiais, partes da transformação e do golpe fatal, mais 10 clipes de exibição. Só os movimentos são usados; os corpos do jogo não entram. A pose do jogo é calculada no tick e convertida para as articulações do manequim, com o IK das pernas resolvido nas proporções dele e o avanço de cada golpe. Golpes tocam uma vez e seguram a pose final; se o efeito for mais curto que o golpe, a duração é estendida. Ficam salvas como `jogo:<personagem>:<forma>:<chave>` (por exemplo `jogo:cavalo:humano:A1`). Os arquivos originais ficam em `src/jogo/` e a ponte em `src/engine/game-anims.js`. |
 | Partículas | Pool fixo; emissores ponto, esfera, cone e caixa; emissão contínua ou em explosão (com repetição); vida, velocidade, direção (para cima, para baixo, para frente, radial, **para dentro**) e abertura, gravidade, arrasto, giro; gradiente de cor e de tamanho; formatos **brilho suave, faísca, fragmento, fumaça, gota e risco vertical (chuva)**; mistura aditiva ou normal. |
 | Aura | Cascas de chama em shader GLSL (ruído simplex, fresnel e recorte de línguas), pulsação e anel no chão. |
 | Raios | Arcos subdivididos por deslocamento do ponto médio, com ramificações, núcleo claro e halo, faixas voltadas para a câmera, troca temporal (flicker) e anel no chão. Dois modos: ao redor do corpo ou radial a partir do ponto. |
@@ -88,7 +89,7 @@ Presets funcionais (24), cada um com várias camadas editáveis e comportamento 
 
 ## Testes realizados (com evidência)
 
-- `npm test`: **22 de 22 passando**. Cobrem determinismo do gerador e da simulação, reconstrução após reset, taxa de emissão e vida, limite do pool, explosão e repetição, intervalo ativo, gravidade, saneamento de parâmetros, forma e tempo dos raios, ida e volta salvar/abrir, o JSON de exemplo do documento do projeto, mensagens de erro, normalização, nome de arquivo, a direção "para dentro", as animações (determinísticas e sem salto na emenda do loop em todas as durações testadas), a validação do campo `animation`, e se todos os presets são válidos, distintos e cobrem todos os tipos de camada.
+- `npm test`: **23 de 23 passando**. Cobrem determinismo do gerador e da simulação, reconstrução após reset, taxa de emissão e vida, limite do pool, explosão e repetição, intervalo ativo, gravidade, saneamento de parâmetros, forma e tempo dos raios, ida e volta salvar/abrir, o JSON de exemplo do documento do projeto, mensagens de erro, normalização, nome de arquivo, a direção "para dentro", as animações (determinísticas e sem salto na emenda do loop em todas as durações testadas), a validação do campo `animation` (inclusive os identificadores `jogo:`), e se todos os presets são válidos, distintos e cobrem todos os tipos de camada.
 - `npm run test:browser` (Chromium headless, WebGL por SwiftShader): **OK**. Verifica:
   - os três presets renderizam sem erro no console;
   - scrub idêntico depois de ir e voltar no tempo;
@@ -97,6 +98,7 @@ Presets funcionais (24), cada um com várias camadas editáveis e comportamento 
   - um JSON quebrado mostra uma mensagem clara;
   - adicionar, ocultar e excluir camadas funciona;
   - com a animação "girar", a mão muda de posição ao longo do tempo, o rastro sai idêntico depois de ir e voltar no tempo, e o seletor de animação grava no projeto;
+  - com as animações do jogo: escolher o conjunto passa para a espera do personagem, o golpe A1 move a mão, o scrub é determinístico, o contato aparece na régua e voltar ao conjunto do Forja restaura "parado";
   - 70 trocas extras entre os 24 efeitos não aumentam geometrias, texturas nem programas de shader;
   - layout de celular deitado (Pixel 7) sem erros. O celular em pé foi conferido à parte: a barra de transporte quebra em duas linhas e nada passa da largura da tela.
 - Teste extra de memória: 6 rodadas pelos 14 presets (84 trocas). Geometrias (28), texturas (14) e programas de shader (16) ficaram estáveis.
@@ -110,7 +112,7 @@ Presets funcionais (24), cada um com várias camadas editáveis e comportamento 
 - **Etapa 2:** desfazer e refazer; duplicar, renomear pela lista e reordenar camadas; arrastar início e fim das camadas na linha do tempo; rascunho automático no IndexedDB; keyframes (o campo existe no JSON, mas ainda é ignorado pelo motor).
 - **Etapa 4:** runtime independente (`createEffect`, `play`, `update`, `setAnchor`, `stop`, `dispose`), exportação em ZIP e página de teste. O botão **Exportar** está desabilitado.
 - **Etapa 5:** arena com alvo e colisão (o impacto hoje é posicionado à frente do manequim, sem colisão), rajadas (beam) entre origem e alvo (hoje o feixe vai numa direção fixa do mundo e não acompanha o giro do corpo), distorção de tela, perfis gráficos completos (hoje o "orçamento de partículas" só mostra um aviso ⚠), checkpoints de simulação para efeitos longos e otimização móvel medida em aparelho.
-- **Animações:** são clipes fixos do manequim de teste; não há editor de poses, mistura entre clipes, nem importação de animações (FBX/GLB).
+- **Animações:** são clipes fixos; não há editor de poses, mistura entre clipes, nem importação de animações (FBX/GLB). Das animações do jogo ficam de fora a forma completa (quadrúpede), os dedos, os pés, a mandíbula e a cauda. Os clipes de exibição não usam IK, então os pés podem deslizar um pouco. Deitado, o manequim é erguido para não atravessar o chão, porque é mais grosso que os corpos do jogo.
 - **Etapas 6 e 7:** editor de nós, shaders avançados, captura em PNG/WEBM, GLB e empacotamento Android (APK exige Android SDK/Gradle e compilação real).
 
 ## Organização

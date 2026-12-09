@@ -10,6 +10,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Mannequin } from './mannequin.js';
 import { EffectPlayer } from './effect-player.js';
 import { sampleAnimation } from './animations.js';
+import { sampleGameAnimation } from './game-anims.js';
+import { isGameAnim } from './game-anim-ids.js';
 
 const BACKGROUNDS = {
   dark: { bg: 0x0d1117, fog: 0x0d1117, floor: 0x121821, grid1: 0x1f6f80, grid2: 0x1c2a36 },
@@ -46,7 +48,7 @@ export class Viewport {
     this.mannequin = new Mannequin();
     this.scene.add(this.mannequin.root);
 
-    const tmp = [0, 0, 0], pose = {};
+    const tmp = [0, 0, 0], pose = {}, gamePose = {};
     this.player = new EffectPlayer({
       resolveAnchor: (name, out) => {
         if (!name || name === 'mundo') { out[0] = out[1] = out[2] = 0; return out; }
@@ -54,8 +56,9 @@ export class Viewport {
       },
       pixelScale: () => this.pixelScale,
       poseAt: t => {
-        const def = this.player.definition;
-        this.mannequin.applyPose(sampleAnimation(def?.animation || 'parado', t, def?.duration || 5, pose));
+        const def = this.player.definition, id = def?.animation || 'parado', dur = def?.duration || 5;
+        if (isGameAnim(id)) this.mannequin.applyGamePose(sampleGameAnimation(id, t, dur, gamePose));
+        else this.mannequin.applyPose(sampleAnimation(id, t, dur, pose));
       },
     });
     this.scene.add(this.player.group);

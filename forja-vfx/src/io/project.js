@@ -3,6 +3,7 @@
 
 import { LAYER_TYPES, ANCHOR_IDS, defaultParams, sanitizeParam } from '../engine/layer-types.js';
 import { ANIMATION_IDS } from '../engine/animations.js';
+import { isGameAnim } from '../engine/game-anim-ids.js';
 
 export const SCHEMA_VERSION = 1;
 export const LIMITS = {
@@ -78,7 +79,7 @@ export function validateProject(input) {
     duration: num(data.duration, 5, LIMITS.durationMin, LIMITS.durationMax),
     seed: Math.floor(num(data.seed, 42, 0, 4294967295)),
     loop: data.loop !== false,
-    animation: ANIMATION_IDS.includes(data.animation) ? data.animation : 'parado',
+    animation: ANIMATION_IDS.includes(data.animation) || isGameAnim(data.animation) ? data.animation : 'parado',
     layers: [],
   };
   if (data.animation !== undefined && data.animation !== project.animation) warnings.push(`Animação "${data.animation}" desconhecida; usando "parado".`);

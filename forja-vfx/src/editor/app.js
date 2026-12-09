@@ -7,7 +7,8 @@ import { Timeline } from './timeline.js';
 import { toast, confirmDialog } from './feedback.js';
 import { LAYER_TYPES } from '../engine/layer-types.js';
 import { Viewport } from '../engine/viewport.js';
-import { ANIMATIONS } from '../engine/animations.js';
+import { bindAnimPicker, gameAnimInfo, gameAnimExists } from './anim-picker.js';
+import { isGameAnim } from '../engine/game-anim-ids.js';
 import { validateProject, serializeProject, fileNameFor, createProject } from '../io/project.js';
 import { PRESETS, CATEGORIES } from '../../assets/presets/presets.js';
 
@@ -57,12 +58,19 @@ export class EditorApp {
   onStateChange(kind) {
     this.engineDirty = true; // aplicado uma vez por quadro
     if (kind !== 'params') { this.renderLayers(); }
-    if (kind === 'load') this.renderLibrary();
+    if (kind === 'load') {
+      this.renderLibrary();
+      const a = this.state.project.animation;
+      if (isGameAnim(a) && !gameAnimExists(a)) {
+        this.state.project.animation = a.replace(/:[^:]+$/, ':idle');
+        toast(`A animação “${a}” não existe nesta versão; usando a de espera do mesmo personagem.`, 'error', 5000);
+      }
+    }
     $('projectName').value = this.state.project.name;
     $('dirtyDot').hidden = !this.state.dirty;
     $('vpEmpty').hidden = this.state.project.layers.length > 0;
     $('btnLoop').setAttribute('aria-pressed', String(this.state.project.loop));
-    $('animSelect').value = this.state.project.animation || 'parado';
+    this.syncAnimPicker?.();
   }
 
   syncEngine() {
@@ -320,14 +328,29 @@ export class EditorApp {
     if (!$('settingsPop').hidden) this.renderSettings();
   }
 
+  // Troca a animação. Golpes do jogo tocam uma vez e depois seguram a pose final;
+  // se o efeito for mais curto que o golpe, a duração é estendida para caber nele.
+  chooseAnimation(id) {
+    const s = this.state;
+    s.setProjectField('animation', id);
+    const info = gameAnimInfo(id);
+    if (info && !info.loop && s.project.duration < info.duration - 1e-6) {
+      const d = Math.min(60, Math.ceil(info.duration * 20) / 20);
+      s.setProjectField('duration', d);
+      toast(`Duração estendida para ${String(d).replace('.', ',')} s para caber o golpe “${info.label}”.`);
+    }
+  }
+
   bindTransport() {
     $('btnPlay').addEventListener('click', () => this.play());
     $('btnPause').addEventListener('click', () => this.pause());
     $('btnRestart').addEventListener('click', () => this.restart());
     $('btnLoop').addEventListener('click', () => this.state.setProjectField('loop', !this.state.project.loop));
-    const anim = $('animSelect');
-    for (const [id, label] of ANIMATIONS) anim.add(new Option(label, id));
-    anim.addEventListener('change', () => this.state.setProjectField('animation', anim.value));
+    this.syncAnimPicker = bindAnimPicker($('animSet'), $('animSelect'), {
+      get: () => this.state.project.animation || 'parado',
+      choose: id => this.chooseAnimation(id),
+    });
+    this.syncAnimPicker();
     $('btnTracks').addEventListener('click', e => {
       const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
       e.currentTarget.setAttribute('aria-pressed', String(on));

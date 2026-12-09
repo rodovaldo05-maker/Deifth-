@@ -1,6 +1,8 @@
 // Painel de propriedades: gerado a partir do esquema do tipo de camada.
 // Mostra só os controles aplicáveis; os avançados ficam numa seção recolhida.
 
+import { animDescription, gameAnimInfo } from './anim-picker.js';
+import { GAME_SETS, parseGameAnim } from '../engine/game-anim-ids.js';
 import { ANIMATIONS } from '../engine/animations.js';
 import { LAYER_TYPES, GROUP_LABELS, ANCHORS } from '../engine/layer-types.js';
 import { icon } from './icons.js';
@@ -122,8 +124,20 @@ export class PropertiesPanel {
     this.root.appendChild(rangeField({ label: 'Semente aleatória', value: p.seed, min: 0, max: 9999, step: 1,
       hint: 'Mesma semente = mesmo resultado em toda reprodução.', onInput: v => s.setProjectField('seed', v) }));
     this.root.appendChild(boolField({ label: 'Repetir em loop', value: p.loop, onInput: v => s.setProjectField('loop', v) }));
-    this.root.appendChild(selectField({ label: 'Animação do manequim', value: p.animation || 'parado', options: ANIMATIONS,
-      hint: 'O ciclo se ajusta à duração do efeito. Camadas presas a mãos e pés acompanham o movimento.', onInput: v => s.setProjectField('animation', v) }));
+    const id = p.animation || 'parado', g = parseGameAnim(id);
+    if (g) {
+      const info = gameAnimInfo(id);
+      const setLabel = GAME_SETS.find(([k]) => k === g.set)?.[1] || g.set;
+      const box = document.createElement('div');
+      box.className = 'field anim-info';
+      box.innerHTML = '<div class="field-row"><label>Animação do manequim</label><strong></strong></div><div class="hint"></div>';
+      box.querySelector('strong').textContent = `${info?.label || g.key} · ${setLabel}`;
+      box.querySelector('.hint').textContent = animDescription(id) + ' Troque no seletor ao lado do tempo.';
+      this.root.appendChild(box);
+    } else {
+      this.root.appendChild(selectField({ label: 'Animação do manequim', value: id, options: ANIMATIONS,
+        hint: animDescription(id), onInput: v => s.setProjectField('animation', v) }));
+    }
   }
 
   renderLayer(layer) {

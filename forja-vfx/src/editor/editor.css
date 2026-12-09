@@ -164,7 +164,7 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
 .tracks-toggle[aria-pressed="true"] { color: var(--accent); }
 .time { margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .time #timeNow { min-width: 58px; display: inline-block; text-align: right; }
-.anim-pick select { height: 34px; max-width: 170px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); }
+.anim-pick select { height: 34px; max-width: 190px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); }
 .dur input { width: 58px; height: 30px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); text-align: right; }
 .tl-body { margin-top: 6px; }
 .tl-ruler-row, .tl-track { display: grid; grid-template-columns: 130px 1fr; align-items: center; }
@@ -173,6 +173,7 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
 .tl-ruler::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: #2a3340; }
 .tl-tick { position: absolute; top: 15px; width: 1px; height: 6px; background: var(--line-2); }
 .tl-tick.major { height: 9px; background: var(--muted); }
+.tl-ev { position: absolute; top: 0; bottom: 0; background: rgba(255, 92, 72, .28); border-left: 1px solid #ff5c48; pointer-events: none; min-width: 2px; }
 .tl-tick span { position: absolute; top: 9px; left: 0; transform: translateX(-50%); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
 .tl-cursor { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
 .tl-cursor i { position: absolute; left: -8px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
@@ -242,7 +243,7 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
   .tl-ruler-row, .tl-track { grid-template-columns: 70px 1fr; }
   .time { margin-left: 2px; }
   .transport { gap: 5px; flex-wrap: wrap; row-gap: 6px; }
-  .anim-pick { flex: 1 1 auto; min-width: 0; }
+  .anim-pick { flex: 1 1 40%; min-width: 0; }
   .anim-pick select { max-width: none; width: 100%; }
   .timeline { min-width: 0; }
   .vp-hint { display: none; }
@@ -254,3 +255,4 @@ details.adv[open] summary .ico { transform: rotate(180deg); }
 }
 
 .type-hint { margin: -4px 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.anim-info strong { font-weight: 600; font-size: 12.5px; text-align: right; }

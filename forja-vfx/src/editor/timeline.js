@@ -1,3 +1,5 @@
+import { isGameAnim } from '../engine/game-anim-ids.js';
+import { gameAnimInfo } from '../engine/game-anims.js';
 // Linha do tempo compacta: régua com marcações, cursor arrastável (scrub)
 // e uma trilha por camada mostrando o intervalo ativo (início → fim).
 
@@ -65,6 +67,17 @@ export class Timeline {
       tick.style.left = (t / d) * 100 + '%';
       if (isMajor) { const s = document.createElement('span'); s.textContent = `${Math.round(t)} s`; tick.appendChild(s); }
       this.ruler.insertBefore(tick, this.cursor);
+    }
+    // golpe do jogo: instantes de contato marcados na régua
+    this.ruler.querySelectorAll('.tl-ev').forEach(e => e.remove());
+    for (const ev of (isGameAnim(p.animation) ? gameAnimInfo(p.animation)?.events || [] : [])) {
+      if (ev.type === 'react' || ev.from >= d) continue;
+      const m = document.createElement('div');
+      m.className = 'tl-ev';
+      m.title = `Contato do golpe: ${ev.from.toFixed(2)}–${ev.to.toFixed(2)} s`;
+      m.style.left = (ev.from / d) * 100 + '%';
+      m.style.width = (Math.min(ev.to, d) - ev.from) / d * 100 + '%';
+      this.ruler.insertBefore(m, this.cursor);
     }
     this.tracks.innerHTML = '';
     for (const l of p.layers) {

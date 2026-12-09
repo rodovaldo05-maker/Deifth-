@@ -142,3 +142,15 @@ test('projeto guarda a animação e corrige valores desconhecidos', async () => 
   assert.equal(bad.project.animation, 'parado');
   assert.equal(bad.warnings.length, 1);
 });
+
+test('animações do jogo: identificadores aceitos e recusados', async () => {
+  const { validateProject, createProject } = await import('../src/io/project.js');
+  const { parseGameAnim, gameAnimId } = await import('../src/engine/game-anim-ids.js');
+  const p = createProject('x');
+  for (const id of ['jogo:cavalo:humano:A1', 'jogo:tigre:hibrido:dash_f', 'jogo:vitrine:humano:roar'])
+    assert.equal(validateProject({ ...p, animation: id }).project.animation, id);
+  for (const id of ['jogo:cavalo:fera:A1', 'jogo:lobo:humano:A1', 'jogo:cavalo:humano:', 'jogo:cavalo:humano:a-b', 'jogo:cavalo:humano:' + 'x'.repeat(40)])
+    assert.equal(validateProject({ ...p, animation: id }).project.animation, 'parado', id);
+  assert.deepEqual(parseGameAnim('jogo:besta:hibrido:S3'), { char: 'besta', form: 'hibrido', key: 'S3', set: 'besta:hibrido' });
+  assert.equal(gameAnimId('besta:hibrido', 'S3'), 'jogo:besta:hibrido:S3');
+});

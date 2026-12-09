@@ -6,8 +6,21 @@
 import * as THREE from 'three';
 import { BASE_POSE } from './animations.js';
 
+const _up = new THREE.Vector3();
+
 const BODYK = 0.76;
 const WORLD_SCALE = 0.665; // corpo original ≈ 2,7 u → ≈ 1,8 m
+const K = BODYK * WORLD_SCALE; // unidades do corpo → metros
+// alturas dos pivôs em unidades do corpo
+const HIP_Y = 1.55, PELVIS_Y = 1.6, WAIST_Y = 1.75, NECK_Y = 3.0;
+const KNEE_DROP = 0.56, ANKLE_DROP = 0.77; // quadril → joelho; joelho → tornozelo (centro da bota)
+
+// Medidas das pernas em metros (para o IK das animações do jogo).
+export const MANNEQUIN_LEGS = {
+  scale: K, pelvisY: PELVIS_Y,
+  hipY: HIP_Y * K, kneeY: (HIP_Y - KNEE_DROP) * K, ankleY: (HIP_Y - KNEE_DROP - ANKLE_DROP) * K,
+  thigh: KNEE_DROP * K, shin: ANKLE_DROP * K,
+};
 
 const PAL = {
   skin: 0x8d96a3,
@@ -74,13 +87,18 @@ export class Mannequin {
   }
 
   build() {
-    const g = this.body, add = this.add.bind(this);
-    const T = new THREE.Group(); T.position.y = 0.336; T.scale.set(1.03, 1.325, 0.96); g.add(T);
-    const H = new THREE.Group(); H.position.y = 1.1775; H.scale.setScalar(0.93); g.add(H);
+    const add = this.add.bind(this);
+    // pivôs: pelve (quadril), parte de cima (cintura) e pescoço, para as animações do jogo
+    const pelvis = new THREE.Group(); pelvis.name = 'pelve'; pelvis.position.y = PELVIS_Y; this.body.add(pelvis);
+    const upper = new THREE.Group(); upper.name = 'tronco'; upper.position.y = WAIST_Y - PELVIS_Y; pelvis.add(upper);
+    const neck = new THREE.Group(); neck.name = 'pescoco'; neck.position.y = NECK_Y - WAIST_Y; upper.add(neck);
+    this.pelvis = pelvis; this.upper = upper; this.neck = neck;
+    const T = new THREE.Group(); T.position.y = 0.336 - WAIST_Y; T.scale.set(1.03, 1.325, 0.96); upper.add(T);
+    const H = new THREE.Group(); H.position.y = 1.1775 - NECK_Y; H.scale.setScalar(0.93); neck.add(H);
 
     // pernas: coxa (quadril) e canela (joelho)
     const leg = s => {
-      const p = new THREE.Group(); p.position.set(s * 0.32, 1.55, 0); g.add(p);
+      const p = new THREE.Group(); p.position.set(s * 0.32, HIP_Y - PELVIS_Y, 0); pelvis.add(p);
       add(p, 0.38, 0.62, 0.4, PAL.pants, 0, -0.3, 0);
       add(p, 0.4, 0.08, 0.42, PAL.pants, 0, -0.03, 0);
       const k = new THREE.Group(); k.position.set(0, -0.56, 0); p.add(k);
@@ -115,7 +133,7 @@ export class Mannequin {
 
     // braços: ombro, braço, cotovelo, antebraço e mão com dedos
     const arm = s => {
-      const p = new THREE.Group(); p.position.set(s * 0.76, 2.8, 0); const sd = -s;
+      const p = new THREE.Group(); p.position.set(s * 0.76, 2.8 - WAIST_Y, 0); const sd = -s;
       add(p, 0.4, 0.32, 0.4, PAL.shirtHi, 0, -0.04, 0);
       add(p, 0.3, 0.5, 0.33, PAL.shirt, 0, -0.36, 0);
       const fore = new THREE.Group(); fore.position.set(0, -0.72, 0); fore.rotation.x = -0.14; p.add(fore);
@@ -124,7 +142,7 @@ export class Mannequin {
       add(fore, 0.27, 0.2, 0.29, PAL.skin, 0, -0.56, 0.01);
       add(fore, 0.09, 0.15, 0.1, PAL.skin, sd * 0.15, -0.53, 0.11);
       for (let f = 0; f < 4; f++) add(fore, 0.055, 0.14, 0.08, PAL.skin, (f - 1.5) * 0.062, -0.71, 0.07);
-      g.add(p);
+      upper.add(p);
       p.userData.fore = fore;
       return p;
     };
@@ -165,6 +183,8 @@ export class Mannequin {
       this.ownGeometries.push(geo);
       const merged = new THREE.Mesh(geo, material);
       merged.name = 'pecas_unidas';
+      geo.computeBoundingBox();
+      (this.solids ||= []).push(merged);
       parent.add(merged);
     }
   }
@@ -230,9 +250,44 @@ export class Mannequin {
     this.legL.userData.knee.rotation.set(...P.kL);
     this.legR.userData.knee.rotation.set(...P.kR);
     this.body.rotation.set(...P.body);
-    this.body.position.y = P.bob;
+    this.body.position.set(0, P.bob, 0);
     this.root.rotation.y = P.spin;
+    this.pelvis.quaternion.identity(); this.pelvis.position.set(0, PELVIS_Y, 0);
+    this.upper.quaternion.identity(); this.neck.quaternion.identity();
     this.root.updateMatrixWorld(true);
+  }
+
+  // Pose vinda das animações do jogo (game-anims.js): quatérnios por articulação.
+  // Lado _L do jogo fica em +x, que é o braço/perna "R" deste manequim.
+  applyGamePose(G) {
+    const q = G.q;
+    this.body.quaternion.copy(q.root); this.body.position.set(G.bodyPos[0], G.bodyPos[1], G.bodyPos[2]);
+    this.root.rotation.y = 0;
+    this.pelvis.quaternion.copy(q.pelvis);
+    this.pelvis.position.set(G.pelvisPos[0] / K, PELVIS_Y + G.pelvisPos[1] / K, G.pelvisPos[2] / K);
+    this.upper.quaternion.copy(q.upper);
+    this.neck.quaternion.copy(q.neck);
+    this.armR.quaternion.copy(q.arm_L); this.armL.quaternion.copy(q.arm_R);
+    this.armR.userData.fore.quaternion.copy(q.fore_L); this.armL.userData.fore.quaternion.copy(q.fore_R);
+    this.legR.quaternion.copy(q.thigh_L); this.legL.quaternion.copy(q.thigh_R);
+    this.legR.userData.knee.quaternion.copy(q.shin_L); this.legL.userData.knee.quaternion.copy(q.shin_R);
+    this.root.updateMatrixWorld(true);
+    // O corpo do jogo é mais fino que estes blocos: deitado ou caindo, o manequim afundaria no chão.
+    // Com o tronco inclinado, sobe o corpo o quanto a peça mais baixa passar do chão.
+    const tilt = 1 - _up.set(0, 1, 0).applyQuaternion(this.body.quaternion).y; // 0 em pé, 1 deitado
+    const w = Math.min(1, Math.max(0, (tilt - 0.08) / 0.17));
+    if (w > 0) {
+      let minY = Infinity;
+      for (const m of this.solids || []) {
+        const b = m.geometry.boundingBox;
+        for (let i = 0; i < 8; i++) {
+          _up.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m.matrixWorld);
+          if (_up.y < minY) minY = _up.y;
+        }
+      }
+      const floor = this.root.position.y;
+      if (minY < floor) { this.body.position.y += (floor - minY) * w * w * (3 - 2 * w); this.root.updateMatrixWorld(true); }
+    }
   }
 
   // Posição de mundo de um ponto de ligação (funciona com o manequim oculto).

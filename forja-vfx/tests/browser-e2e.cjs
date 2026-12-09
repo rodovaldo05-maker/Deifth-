@@ -86,6 +86,19 @@ const res = {};
   });
   await p.selectOption('#animSelect', 'soco'); await p.waitForTimeout(200);
   res.animation.selected = await p.evaluate(() => forja.state.project.animation);
+  // animações do jogo aplicadas ao manequim: conjunto → golpe, mão se move, scrub determinístico
+  await p.selectOption('#animSet', 'cavalo:humano'); await p.waitForTimeout(150);
+  res.gameAnim = { idleAfterSet: await p.evaluate(() => forja.state.project.animation) };
+  await p.selectOption('#animSelect', 'jogo:cavalo:humano:A1'); await p.waitForTimeout(200);
+  Object.assign(res.gameAnim, await p.evaluate(() => {
+    const P = forja.player; P.pause();
+    const hand = t => { P.seek(t); P.render(); return forja.viewport.mannequin.anchorWorld('maoE', [0, 0, 0]).map(v => v.toFixed(4)).join(','); };
+    const h0 = hand(0), hHit = hand(0.2), again = (hand(0.35), hand(0.2));
+    return { anim: forja.state.project.animation, duration: forja.state.project.duration, handMoves: h0 !== hHit, deterministic: hHit === again,
+      marks: document.querySelectorAll('#tlRuler .tl-ev').length, optgroups: document.querySelectorAll('#animSelect optgroup').length };
+  }));
+  await p.selectOption('#animSet', 'forja'); await p.waitForTimeout(150);
+  res.gameAnim.backToOwn = await p.evaluate(() => forja.state.project.animation);
   // memória ao trocar efeitos
   await p.evaluate(() => { forja.state.dirty = false; });
   const memA = await p.evaluate(async () => { const { PRESETS } = await import('/assets/presets/presets.js'); const av = PRESETS.filter(x => x.available); for (let i = 0; i < 70; i++) { forja.loadPreset(av[i % av.length], { silent: true }); await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r)); } await new Promise(r => setTimeout(r, 300)); return forja.viewport.memoryInfo(); });
@@ -123,6 +136,8 @@ const res = {};
   if (res.layers.afterAdd !== 3 || res.layers.afterDelete !== 2 || res.layers.hiddenVisibleFlag !== false) fails.push('camadas');
   if (res.memory.after70MoreSwitches.geometries > res.memory.afterWarmup.geometries || res.memory.after70MoreSwitches.textures > res.memory.afterWarmup.textures || res.memory.after70MoreSwitches.programs > res.memory.afterWarmup.programs) fails.push('memória cresceu ao trocar efeitos');
   if (res.animation.anim !== 'girar' || !res.animation.handMoves || !res.animation.trailDeterministic || res.animation.selected !== 'soco') fails.push('animação do manequim');
+  const g = res.gameAnim;
+  if (g.idleAfterSet !== 'jogo:cavalo:humano:idle' || g.anim !== 'jogo:cavalo:humano:A1' || !g.handMoves || !g.deterministic || g.marks < 1 || g.optgroups < 5 || g.duration < 1 || g.backToOwn !== 'parado') fails.push('animações do jogo');
   if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
   console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
   process.exit(fails.length ? 1 : 0);
