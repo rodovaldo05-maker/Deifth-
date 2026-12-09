@@ -42,6 +42,7 @@ export class EditorState extends EventTarget {
     } else if (key === 'seed') p.seed = Math.max(0, Math.min(4294967295, Math.floor(Number(value) || 0)));
     else if (key === 'loop') p.loop = !!value;
     else if (key === 'animation') p.animation = String(value);
+    else if (key === 'gameFx') p.gameFx = !!value;
     this.markDirty();
     this.emit(key === 'duration' ? 'timing' : key === 'animation' ? 'structure' : 'params');
   }

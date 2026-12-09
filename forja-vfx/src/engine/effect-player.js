@@ -32,6 +32,9 @@ export class EffectPlayer {
   // simulação: camadas presas às mãos e pés seguem a animação.
   constructor(env) {
     this.poseAt = env.poseAt || (() => {});
+    // ganchos opcionais: efeitos fora das camadas (os do jogo) que andam no mesmo passo
+    this.onReset = env.onReset || (() => {});
+    this.onStep = env.onStep || (() => {});
     this.group = new THREE.Group();
     this.group.name = 'efeito';
     this.instances = new Map(); // id -> { inst, type }
@@ -128,6 +131,7 @@ export class EffectPlayer {
     if (target + 1e-9 < this.simTime) {
       for (const { inst } of this.instances.values()) inst.reset();
       this.simTime = 0;
+      this.onReset(this.definition);
     }
     const layers = this.definition?.layers || [];
     while (this.simTime + SIM_STEP <= target + 1e-9) {
@@ -136,6 +140,7 @@ export class EffectPlayer {
         if (layer.visible === false) continue;
         this.instances.get(layer.id)?.inst.step(SIM_STEP, this.simTime);
       }
+      this.onStep(this.simTime, this.definition);
       this.simTime += SIM_STEP;
     }
   }

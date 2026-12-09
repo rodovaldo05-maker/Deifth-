@@ -153,4 +153,7 @@ test('animações do jogo: identificadores aceitos e recusados', async () => {
     assert.equal(validateProject({ ...p, animation: id }).project.animation, 'parado', id);
   assert.deepEqual(parseGameAnim('jogo:besta:hibrido:S3'), { char: 'besta', form: 'hibrido', key: 'S3', set: 'besta:hibrido' });
   assert.equal(gameAnimId('besta:hibrido', 'S3'), 'jogo:besta:hibrido:S3');
+  assert.equal(p.gameFx, true);
+  assert.equal(validateProject({ ...p, gameFx: false }).project.gameFx, false);
+  assert.equal(validateProject({ ...p, gameFx: undefined }).project.gameFx, true);
 });

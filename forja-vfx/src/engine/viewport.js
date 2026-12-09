@@ -10,8 +10,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Mannequin } from './mannequin.js';
 import { EffectPlayer } from './effect-player.js';
 import { sampleAnimation } from './animations.js';
+import { GameFx } from './game-fx.js';
+
 import { sampleGameAnimation } from './game-anims.js';
 import { isGameAnim } from './game-anim-ids.js';
+
+const FORJA_BLOOM = [0.85, 0.55, 0.62], GAME_BLOOM = [0.32, 0.35, 0.88]; // força, raio, limiar
 
 const BACKGROUNDS = {
   dark: { bg: 0x0d1117, fog: 0x0d1117, floor: 0x121821, grid1: 0x1f6f80, grid2: 0x1c2a36 },
@@ -60,12 +64,15 @@ export class Viewport {
         if (isGameAnim(id)) this.mannequin.applyGamePose(sampleGameAnimation(id, t, dur, gamePose));
         else this.mannequin.applyPose(sampleAnimation(id, t, dur, pose));
       },
+      onReset: def => this.gameFx.reset(def?.seed ?? 1),
+      onStep: (t, def) => this.gameFx.step(t, def),
     });
+    this.gameFx = new GameFx(this.scene, this.camera, this.mannequin);
     this.scene.add(this.player.group);
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.55, 0.62);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), ...FORJA_BLOOM);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
@@ -163,12 +170,16 @@ export class Viewport {
     this.player.advance(dt);
     const { particles } = this.player.render();
     this.renderer.info.reset();
+    // com efeitos do jogo na tela, o bloom usa os valores do jogo (bem mais fraco e com limiar alto);
+    // com o do Forja as chamas somadas estouram a imagem inteira
+    const B = this.gameFx.active ? GAME_BLOOM : FORJA_BLOOM;
+    this.bloom.strength = B[0]; this.bloom.radius = B[1]; this.bloom.threshold = B[2];
     if (this.settings.bloom) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     const info = this.renderer.info.render;
     this.stats.calls = info.calls;
     this.stats.triangles = info.triangles;
-    this.stats.particles = particles;
+    this.stats.particles = particles + this.gameFx.liveCount;
     this.stats.frameMs = performance.now() - start;
     this.fpsFrames++;
     this.fpsTime += dt;

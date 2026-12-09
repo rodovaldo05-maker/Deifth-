@@ -134,6 +134,10 @@ export class PropertiesPanel {
       box.querySelector('strong').textContent = `${info?.label || g.key} · ${setLabel}`;
       box.querySelector('.hint').textContent = animDescription(id) + ' Troque no seletor ao lado do tempo.';
       this.root.appendChild(box);
+      this.root.appendChild(boolField({ label: 'Efeitos das habilidades do jogo', value: p.gameFx !== false,
+        onInput: v => s.setProjectField('gameFx', v) }));
+      this.root.lastChild.appendChild(Object.assign(document.createElement('div'), { className: 'hint',
+        textContent: 'Chamas, fitas nos membros, anéis, poeira e impactos do FrutoPerdido Arena, nos mesmos ticks do jogo. Ficam fora das camadas e não são editáveis.' }));
     } else {
       this.root.appendChild(selectField({ label: 'Animação do manequim', value: id, options: ANIMATIONS,
         hint: animDescription(id), onInput: v => s.setProjectField('animation', v) }));

@@ -24,7 +24,7 @@ export function newLayerId(type, existing = []) {
 }
 
 export function createProject(name = 'Novo efeito') {
-  return { schemaVersion: SCHEMA_VERSION, name, duration: 5, seed: 42, loop: true, animation: 'parado', layers: [] };
+  return { schemaVersion: SCHEMA_VERSION, name, duration: 5, seed: 42, loop: true, animation: 'parado', gameFx: true, layers: [] };
 }
 
 export function createLayer(type, { id, name, params, ...rest } = {}, existing = []) {
@@ -80,6 +80,7 @@ export function validateProject(input) {
     seed: Math.floor(num(data.seed, 42, 0, 4294967295)),
     loop: data.loop !== false,
     animation: ANIMATION_IDS.includes(data.animation) || isGameAnim(data.animation) ? data.animation : 'parado',
+    gameFx: data.gameFx !== false,
     layers: [],
   };
   if (data.animation !== undefined && data.animation !== project.animation) warnings.push(`Animação "${data.animation}" desconhecida; usando "parado".`);

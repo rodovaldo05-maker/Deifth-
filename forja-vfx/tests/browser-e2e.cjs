@@ -94,7 +94,13 @@ const res = {};
     const P = forja.player; P.pause();
     const hand = t => { P.seek(t); P.render(); return forja.viewport.mannequin.anchorWorld('maoE', [0, 0, 0]).map(v => v.toFixed(4)).join(','); };
     const h0 = hand(0), hHit = hand(0.2), again = (hand(0.35), hand(0.2));
-    return { anim: forja.state.project.animation, duration: forja.state.project.duration, handMoves: h0 !== hHit, deterministic: hHit === again,
+    // efeitos da habilidade: aparecem no contato, repetem igual no scrub e somem ao desligar
+    const fx = () => forja.viewport.gameFx.fx, fxSnap = () => fx().add.n + ':' + Array.from(fx().add.P.slice(0, fx().add.n * 3)).map(v => v.toFixed(4)).join(',');
+    P.invalidate(); P.seek(0.3); const f1 = fxSnap(); P.seek(0.05); P.seek(0.3); const f2 = fxSnap();
+    forja.state.setProjectField('gameFx', false); forja.syncEngine(); P.seek(0.3); const offN = fx().add.n + fx().meshes.filter(m => m.busy).length;
+    forja.state.setProjectField('gameFx', true); forja.syncEngine(); P.seek(0.3);
+    return { fxParticles: fx().add.n, fxDeterministic: f1 === f2, fxOff: offN,
+      anim: forja.state.project.animation, duration: forja.state.project.duration, handMoves: h0 !== hHit, deterministic: hHit === again,
       marks: document.querySelectorAll('#tlRuler .tl-ev').length, optgroups: document.querySelectorAll('#animSelect optgroup').length };
   }));
   await p.selectOption('#animSet', 'forja'); await p.waitForTimeout(150);
@@ -137,7 +143,7 @@ const res = {};
   if (res.memory.after70MoreSwitches.geometries > res.memory.afterWarmup.geometries || res.memory.after70MoreSwitches.textures > res.memory.afterWarmup.textures || res.memory.after70MoreSwitches.programs > res.memory.afterWarmup.programs) fails.push('memória cresceu ao trocar efeitos');
   if (res.animation.anim !== 'girar' || !res.animation.handMoves || !res.animation.trailDeterministic || res.animation.selected !== 'soco') fails.push('animação do manequim');
   const g = res.gameAnim;
-  if (g.idleAfterSet !== 'jogo:cavalo:humano:idle' || g.anim !== 'jogo:cavalo:humano:A1' || !g.handMoves || !g.deterministic || g.marks < 1 || g.optgroups < 5 || g.duration < 1 || g.backToOwn !== 'parado') fails.push('animações do jogo');
+  if (g.idleAfterSet !== 'jogo:cavalo:humano:idle' || g.anim !== 'jogo:cavalo:humano:A1' || !g.handMoves || !g.deterministic || g.marks < 1 || g.optgroups < 5 || g.duration < 1 || g.backToOwn !== 'parado' || !(g.fxParticles > 0) || !g.fxDeterministic || g.fxOff !== 0) fails.push('animações do jogo');
   if (res.errors.length || res.mobile.errors.length) fails.push('erros no console');
   console.log(fails.length ? 'FALHOU: ' + fails.join('; ') : 'OK — capturas em ' + OUT);
   process.exit(fails.length ? 1 : 0);

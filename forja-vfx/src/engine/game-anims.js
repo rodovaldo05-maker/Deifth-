@@ -39,7 +39,7 @@ function loadSet(set) {
   const add = (title, list) => { if (list.length) groups.push({ title, items: list }); for (const e of list) byKey.set(e.key, e); };
   if (char === 'vitrine') {
     const list = bipedClips(ANY_REST, form).map(clip => ({
-      key: clip.name, label: CLIP_LABELS[clip.name] || clip.name, kind: 'clip', clip,
+      key: clip.name, animName: clip.name, label: CLIP_LABELS[clip.name] || clip.name, kind: 'clip', clip,
       duration: clip.duration, loop: clip.userData?.loop !== false, tracks: null,
     }));
     add('Clipes de exibição', list);
@@ -51,12 +51,12 @@ function loadSet(set) {
       for (const it of g.items) {
         if (it.seq || !anims[it.anim]) continue; // sequências trocam de forma: as partes entram abaixo
         used.add(it.anim);
-        list.push({ key: it.key, label: it.label, sub: it.sub, kind: 'combat', anim: anims[it.anim], item: it, duration: anims[it.anim].ticks / 60, loop: !!anims[it.anim].loop });
+        list.push({ key: it.key, animName: it.anim, label: it.label, sub: it.sub, kind: 'combat', anim: anims[it.anim], item: it, duration: anims[it.anim].ticks / 60, loop: !!anims[it.anim].loop });
       }
       add(g.title, list);
     }
     const extra = Object.keys(anims).filter(k => !used.has(k)).map(k => ({
-      key: k, label: EXTRA_LABELS[k] || k, kind: 'combat', anim: anims[k], item: null, duration: anims[k].ticks / 60, loop: !!anims[k].loop,
+      key: k, animName: k, label: EXTRA_LABELS[k] || k, kind: 'combat', anim: anims[k], item: null, duration: anims[k].ticks / 60, loop: !!anims[k].loop,
     }));
     add('Partes da transformação e do golpe fatal', extra);
   }
@@ -127,7 +127,7 @@ function retarget(out, rot, pos, rmX, rmY) {
 
 function sampleCombat(e, tick, out) {
   if (!e.ctx) {
-    e.rm = rootMotion(e.anim, e.item, false);
+    e.rm ||= rootMotion(e.anim, e.item, false);
     e.ctx = { dims: DIMS, trig: reactTrig(e.item?.move), land: e.rm.land, air: e.rm.air, crouched: false, high: true, low: false };
   }
   const P = new Pose();
@@ -159,6 +159,28 @@ function sampleClip(e, time, out) {
   return retarget(out, rot, pos, 0, 0);
 }
 
+// Tempo local da animação no instante t do efeito: laços repetem um número inteiro de vezes
+// na duração (cycle conta as voltas); golpes tocam uma vez e seguram o fim.
+function localTime(e, t, duration) {
+  const dur = e.duration;
+  if (!e.loop) return { time: Math.max(0, Math.min(dur, t)), cycle: 0 };
+  const reps = Math.max(1, Math.round(duration / dur)), per = duration / reps;
+  const k = Math.floor(t / per);
+  return { time: ((((t % per) + per) % per) / per) * dur, cycle: k };
+}
+
+// Relógio para os efeitos do jogo: personagem, forma, animação, item do catálogo e o tick atual.
+export function gameAnimClock(id, t, duration) {
+  const p = parseGameAnim(id), e = entryOf(id);
+  if (!p || !e) return null;
+  const lt = localTime(e, t, duration);
+  if (e.kind === 'combat' && !e.rm) e.rm = rootMotion(e.anim, e.item, false);
+  return {
+    ch: p.char === 'vitrine' ? 'cavalo' : p.char, form: p.form, anim: e.animName, item: e.item || null,
+    ticks: Math.round(e.duration * 60), land: e.rm?.land ?? null, tick: lt.time * 60, cycle: lt.cycle,
+  };
+}
+
 // Pose do manequim no instante t de um efeito com a duração dada. Animações em laço repetem um
 // número inteiro de vezes na duração (sem emenda no loop); golpes tocam uma vez e seguram o fim.
 export function sampleGameAnimation(id, t, duration, out = {}) {
@@ -166,11 +188,6 @@ export function sampleGameAnimation(id, t, duration, out = {}) {
   let e = entryOf(id);
   if (!e) { const p = parseGameAnim(id); e = p ? loadSet(p.set).byKey.get('idle') : null; }
   if (!e) e = loadSet('cavalo:humano').byKey.get('idle');
-  const dur = e.duration;
-  let lt;
-  if (e.loop) {
-    const reps = Math.max(1, Math.round(duration / dur)), per = duration / reps;
-    lt = ((((t % per) + per) % per) / per) * dur;
-  } else lt = Math.max(0, Math.min(dur, t));
+  const lt = localTime(e, t, duration).time;
   return e.kind === 'clip' ? sampleClip(e, lt, out) : sampleCombat(e, lt * 60, out);
 }
