@@ -60,7 +60,7 @@ No celular deitado, os painéis laterais viram gavetas (botões ☰ e ajustes na
 | Arquivos | Projeto JSON versionado (`schemaVersion: 1`); a importação é validada (limite de 2 MB e de 32 camadas, valores corrigidos para o intervalo permitido, tipos desconhecidos ignorados com aviso, mensagens em português). |
 | Robustez | Passo de tempo limitado; aba inativa não acumula tempo; perda do contexto WebGL avisa e tenta restaurar; falta de WebGL 2 mostra uma tela de erro clara; geometrias e materiais são liberados ao trocar de efeito. |
 
-Presets funcionais (38), cada um com várias camadas editáveis e comportamento próprio:
+Presets funcionais (52), cada um com várias camadas editáveis e comportamento próprio:
 
 | Preset | Camadas |
 |---|---|
@@ -102,6 +102,20 @@ Presets funcionais (38), cada um com várias camadas editáveis e comportamento 
 | Choque elétrico | *receber golpe:* raios envolvendo o corpo + faíscas do peito + fio de fumaça |
 | Queda pesada | *cair e levantar:* baque no chão + poeira + cascalho + aura ao levantar |
 | Salto de vento | *pular:* anel do impulso + corrente de ar + poeira + onda do pouso |
+| Corrida relâmpago | *correr:* rastros elétricos nos pés + faíscas a cada passada + raios no corpo |
+| Machado de gelo | *chute machado:* rastro gelado no pé + névoa + espinhos de gelo à frente + onda + lascas |
+| Joelhada explosiva | *joelhada:* rastro da perna + onda e clarão no contato + estilhaços |
+| Voadora meteoro | *voadora:* pé em chamas + rastro de fogo + onda na decolagem + onda e poeira no pouso |
+| Rasteira de areia | *rasteira giratória:* rastro do pé + varrida circular rente ao chão + areia + anel de vento |
+| Estocada perfurante | *estocada:* rastro da mão + lança curta de luz + anel de ar |
+| Meia-lua cortante | *corte horizontal:* rastro das mãos + arco horizontal vermelho + faíscas |
+| Empurrão de força | *empurrar:* carga nas mãos + três ondas de força em sequência + jato de partículas |
+| Puxão gravitacional | *puxar:* núcleo violeta à frente sugando partículas + energia correndo até as mãos |
+| Invocação de cristais | *invocar:* aura + feixe ao céu + golpe no chão + anel de cristais |
+| Grito de guerra | *provocar:* onda em cada batida no peito + aura de fúria + explosão no chão + brasas |
+| Saudação estelar | *acenar:* rastro dourado da mão + brilho + chuva de estrelinhas |
+| Reverência das pétalas | *reverência:* pétalas caindo + brisa + anel suave no chão |
+| Exaustão | *ofegante:* vapor subindo das costas + sopro a cada respiração + gotas de suor |
 
 ## Testes realizados (com evidência)
 
