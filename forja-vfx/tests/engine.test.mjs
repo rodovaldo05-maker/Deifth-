@@ -132,7 +132,7 @@ test('animações: determinísticas, ciclo cabe na duração e emenda sem salto'
       assert.deepEqual(sampleAnimation(id, 0.37, dur), sampleAnimation(id, 0.37, dur));
     }
   }
-  assert.ok(ANIMATION_IDS.length >= 22);
+  assert.ok(ANIMATION_IDS.length >= 36);
   // o giro faz uma volta completa por ciclo
   assert.ok(Math.abs(sampleAnimation('girar', 0.5, 1).spin - Math.PI) < 1e-9);
 });
