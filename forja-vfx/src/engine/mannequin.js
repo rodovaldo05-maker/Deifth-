@@ -253,7 +253,7 @@ export class Mannequin {
     this.body.position.set(0, P.bob, 0);
     this.root.rotation.y = P.spin;
     this.pelvis.quaternion.identity(); this.pelvis.position.set(0, PELVIS_Y, 0);
-    this.upper.quaternion.identity(); this.neck.quaternion.identity();
+    this.upper.rotation.set(...(P.tor || BASE_POSE.tor)); this.neck.rotation.set(...(P.hd || BASE_POSE.hd));
     this.root.updateMatrixWorld(true);
   }
 

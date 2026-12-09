@@ -125,10 +125,14 @@ test('animações: determinísticas, ciclo cabe na duração e emenda sem salto'
       const reps = dur / per;
       assert.ok(Math.abs(reps - Math.round(reps)) < 1e-9, `${id} ${dur}`);
       const a = sampleAnimation(id, 0, dur), b = sampleAnimation(id, dur - 1e-6, dur);
-      for (const k of ['aL', 'aR', 'lL', 'lR', 'body']) for (let i = 0; i < 3; i++) assert.ok(Math.abs(a[k][i] - b[k][i]) < 1e-3, `${id}.${k} emenda`);
+      for (const k of ['aL', 'aR', 'fL', 'fR', 'lL', 'lR', 'kL', 'kR', 'tor', 'hd', 'body']) for (let i = 0; i < 3; i++) assert.ok(Math.abs(a[k][i] - b[k][i]) < 1e-3, `${id}.${k} emenda`);
+      assert.ok(Math.abs(a.bob - b.bob) < 1e-3, `${id}.bob emenda`);
+      const ds = ((a.spin - b.spin) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+      assert.ok(Math.abs(ds) < 1e-3, `${id}.spin emenda`);
       assert.deepEqual(sampleAnimation(id, 0.37, dur), sampleAnimation(id, 0.37, dur));
     }
   }
+  assert.ok(ANIMATION_IDS.length >= 22);
   // o giro faz uma volta completa por ciclo
   assert.ok(Math.abs(sampleAnimation('girar', 0.5, 1).spin - Math.PI) < 1e-9);
 });
