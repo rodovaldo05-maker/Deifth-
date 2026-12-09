@@ -60,7 +60,7 @@ No celular deitado, os painéis laterais viram gavetas (botões ☰ e ajustes na
 | Arquivos | Projeto JSON versionado (`schemaVersion: 1`); a importação é validada (limite de 2 MB e de 32 camadas, valores corrigidos para o intervalo permitido, tipos desconhecidos ignorados com aviso, mensagens em português). |
 | Robustez | Passo de tempo limitado; aba inativa não acumula tempo; perda do contexto WebGL avisa e tenta restaurar; falta de WebGL 2 mostra uma tela de erro clara; geometrias e materiais são liberados ao trocar de efeito. |
 
-Presets funcionais (24), cada um com várias camadas editáveis e comportamento próprio:
+Presets funcionais (38), cada um com várias camadas editáveis e comportamento próprio:
 
 | Preset | Camadas |
 |---|---|
@@ -88,6 +88,20 @@ Presets funcionais (24), cada um com várias camadas editáveis e comportamento 
 | Veneno | poça tóxica + vapor verde + bolhas |
 | Chuva | *andar:* chuva em riscos + ondulações no chão + névoa baixa |
 | Despertar de poder | *despertar:* aura dourada + raios + onda no chão + pedras subindo |
+| Combo relâmpago | *combo de socos:* rastros elétricos nas duas mãos + onda em cada acerto + estalo de raios e faíscas no gancho |
+| Gancho ascendente | *gancho:* punho carregado + rastro de fogo + coluna de energia para o alto + onda no chão + brasas |
+| Chute tufão | *chute giratório:* rastro no pé + redemoinho de vento + anel no chão + poeira girando |
+| Impacto sísmico | *salto e esmagar o chão:* rastro da queda + onda com cúpula + rochas saltando + terra rachada em brasa + poeira + cascalho |
+| Rajada carregada | *carregar e disparar:* esfera de carga junto ao quadril + absorção + descargas + aura + feixe largo + onda do disparo |
+| Raio do dedo | *apontar e disparar:* brilho na mão + feixe fino violeta + faíscas |
+| Arremesso de fogo | *arremessar:* chama na mão + rastro + bolas de fogo que voam e explodem à frente + brasas + fumaça |
+| Meditação celestial | *levitar:* espiral dourada + aura suave + luzes subindo + ondas lentas no chão |
+| Fogos da vitória | *comemorar:* rastro do punho + fogos dourados e rosa + confete |
+| Bloqueio de energia | *defender:* cúpula de hexágonos à frente + golpe recebido + faíscas |
+| Esquiva sombria | *esquivar:* rastros violeta na cabeça e nas mãos + sopros de fumaça escura em cada esquiva |
+| Choque elétrico | *receber golpe:* raios envolvendo o corpo + faíscas do peito + fio de fumaça |
+| Queda pesada | *cair e levantar:* baque no chão + poeira + cascalho + aura ao levantar |
+| Salto de vento | *pular:* anel do impulso + corrente de ar + poeira + onda do pouso |
 
 ## Testes realizados (com evidência)
 

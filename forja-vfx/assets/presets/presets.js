@@ -465,4 +465,307 @@ export const PRESETS = [
       } }],
     ], { duration: 2, animation: 'erguer' }),
   },
+  // ---- com as animações novas (tempos alinhados aos instantes de golpe de cada clipe) ----
+  {
+    id: 'combo', view: 'lado', name: 'Combo relâmpago', icon: 'bolt', category: 'combate', available: true,
+    description: 'Direto, cruzado e gancho com rastros elétricos e um estalo de raios em cada acerto (animação: combo de socos).',
+    build: () => project('Combo relâmpago', [
+      ['trail', { id: 'rastroE', name: 'Rastro mão esquerda', anchor: 'maoE', params: {
+        color: '#e8fbff', color2: '#2fa8ff', intensity: 1.5, opacity: 0.9, style: 'blade', width: 0.08, taper: 0.9, length: 0.14, fadeIn: 0.05, fadeOut: 0.15,
+      } }],
+      ['trail', { id: 'rastroD', name: 'Rastro mão direita', anchor: 'maoD', params: {
+        color: '#e8fbff', color2: '#2fa8ff', intensity: 1.5, opacity: 0.9, style: 'blade', width: 0.08, taper: 0.9, length: 0.14, fadeIn: 0.05, fadeOut: 0.15,
+      } }],
+      ['shockwave', { id: 'hit1', name: 'Acerto 1 (direto)', anchor: 'maoE', offset: [0, 0, 0.1], start: 0.12, end: 0.5, params: {
+        color: '#4ab8ff', color2: '#ffffff', intensity: 1.4, size: 0.55, thickness: 0.12, rings: 1, orientation: 'vertical', dome: false, flash: true, expandTime: 0.2, interval: 0,
+      } }],
+      ['shockwave', { id: 'hit2', name: 'Acerto 2 (cruzado)', anchor: 'maoD', offset: [0, 0, 0.1], start: 0.43, end: 0.85, params: {
+        color: '#4ab8ff', color2: '#ffffff', intensity: 1.5, size: 0.65, thickness: 0.12, rings: 1, orientation: 'vertical', dome: false, flash: true, expandTime: 0.22, interval: 0,
+      } }],
+      ['shockwave', { id: 'hit3', name: 'Acerto 3 (gancho)', anchor: 'maoE', offset: [0, 0, 0.1], start: 0.9, end: 1.4, params: {
+        color: '#4ab8ff', color2: '#ffffff', intensity: 1.7, size: 0.95, thickness: 0.14, rings: 2, orientation: 'vertical', dome: false, flash: true, expandTime: 0.28, interval: 0,
+      } }],
+      ['lightning', { id: 'estalo', name: 'Estalo final', anchor: 'maoE', start: 0.9, end: 1.15, params: {
+        color: '#5fc8ff', coreColor: '#ffffff', intensity: 1.4, width: 0.015, mode: 'radial', size: 0.7, bolts: 5, branches: 1, jagged: 0.5, flicker: 20, ring: false,
+      } }],
+      ['particles', { id: 'faiscas', name: 'Faíscas do gancho', anchor: 'maoE', start: 0.92, params: {
+        sprite: 'spark', color: '#ffffff', color2: '#3f9dff', intensity: 2, size: 0.035, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 50, burstInterval: 0, lifetime: 0.4, lifeVar: 0.4, speed: 5, speedVar: 0.5, direction: 'radial', gravity: 4, drag: 1.5, shape: 'point', maxParticles: 100,
+      } }],
+    ], { duration: 1.4, animation: 'combo' }),
+  },
+  {
+    id: 'gancho', view: 'lado', name: 'Gancho ascendente', icon: 'beam', category: 'combate', available: true,
+    description: 'Punho incandescente sobe e solta uma coluna de energia para o céu (animação: gancho).',
+    build: () => project('Gancho ascendente', [
+      ['orb', { id: 'punho', name: 'Punho carregado', anchor: 'maoD', end: 0.6, params: {
+        color: '#ff6a1c', color2: '#fff1c8', intensity: 1, size: 0.08, halo: 2.6, rings: 1, ringSize: 1.6, pulse: 0.5, pulseRate: 8, speed: 3, fadeIn: 0.2, fadeOut: 0.1,
+      } }],
+      ['trail', { id: 'rastro', name: 'Rastro de fogo', anchor: 'maoD', params: {
+        color: '#ffe0a0', color2: '#ff4a0a', intensity: 1.6, opacity: 0.9, style: 'glow', width: 0.2, taper: 0.85, length: 0.22, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['beam', { id: 'coluna', name: 'Coluna de energia', anchor: 'maoD', start: 0.46, end: 1.2, params: {
+        color: '#ff6a1c', color2: '#fff4d6', intensity: 0.75, width: 0.14, length: 6, direction: 'up', growTime: 0.1, flare: 1.6, tip: 1, speed: 10, pulse: 0.3, wobble: 0.2, fadeOut: 0.3,
+      } }],
+      ['shockwave', { id: 'base', name: 'Onda no chão', start: 0.3, end: 1, params: {
+        color: '#ff8a2e', color2: '#fff1c8', intensity: 1.1, size: 1.4, thickness: 0.1, rings: 2, dome: false, flash: false, expandTime: 0.4, interval: 0,
+      } }],
+      ['particles', { id: 'brasas', name: 'Brasas subindo', anchor: 'maoD', start: 0.46, params: {
+        sprite: 'spark', color: '#fff0b0', color2: '#ff4a0a', intensity: 1.8, size: 0.04, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 70, burstInterval: 0, lifetime: 0.8, lifeVar: 0.4, speed: 6, speedVar: 0.4, direction: 'up', spread: 25, gravity: 3, drag: 1, shape: 'point', maxParticles: 120,
+      } }],
+    ], { duration: 1.3, animation: 'gancho' }),
+  },
+  {
+    id: 'tufao', view: 'frente', name: 'Chute tufão', icon: 'wind', category: 'combate', available: true,
+    description: 'Chute giratório que levanta um redemoinho de vento e poeira (animação: chute giratório).',
+    build: () => project('Chute tufão', [
+      ['trail', { id: 'pe', name: 'Rastro do pé', anchor: 'peD', start: 0.2, end: 1.1, params: {
+        color: '#eafff8', color2: '#2fd2b0', intensity: 1.4, opacity: 0.9, style: 'glow', width: 0.32, taper: 0.9, length: 0.35, fadeIn: 0.05, fadeOut: 0.25,
+      } }],
+      ['ribbons', { id: 'redemoinho', name: 'Redemoinho', start: 0.45, params: {
+        style: 'wind', color: '#bff5e8', color2: '#ffffff', intensity: 1.1, opacity: 0.8, width: 0.025,
+        count: 7, radius: 1.2, height: 1.4, turns: 0.9, flare: 0.5, length: 0.45, speed: 4, wobble: 0.3, fadeIn: 0.15, fadeOut: 0.4,
+      }, offset: [0, 0.2, 0] }],
+      ['shockwave', { id: 'anel', name: 'Anel de vento', start: 0.58, end: 1.3, params: {
+        color: '#7fe8d0', color2: '#ffffff', intensity: 1, opacity: 0.8, size: 2.2, thickness: 0.06, rings: 3, dome: false, flash: false, expandTime: 0.5, interval: 0,
+      } }],
+      ['particles', { id: 'poeira', name: 'Poeira girando', start: 0.5, params: {
+        sprite: 'smoke', blending: 'normal', color: '#b0a596', color2: '#6f675d', opacity: 0.28, size: 0.3, sizeEnd: 0.9,
+        mode: 'burst', burstCount: 18, burstInterval: 0, lifetime: 1.1, speed: 1.8, direction: 'radial', gravity: -0.2, drag: 1.5, swirl: 6, shape: 'cone', shapeSize: 0.6, maxParticles: 40,
+      }, offset: [0, 0.1, 0] }],
+    ], { duration: 1.4, animation: 'chuteGiro' }),
+  },
+  {
+    id: 'sismo', view: 'lado', name: 'Impacto sísmico', icon: 'impact', category: 'combate', available: true,
+    description: 'Salto e soco no chão: rochas saltam, a terra racha em brasa e a poeira sobe (animação: salto e esmagar o chão).',
+    build: () => project('Impacto sísmico', [
+      ['trail', { id: 'queda', name: 'Rastro da queda', anchor: 'maos', start: 0.55, end: 1, params: {
+        color: '#ffd9a0', color2: '#ff6a1c', intensity: 1.3, opacity: 0.8, style: 'glow', width: 0.3, taper: 0.9, length: 0.25, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['shockwave', { id: 'onda', name: 'Onda sísmica', offset: [0, 0, 0.6], start: 0.84, end: 1.9, params: {
+        color: '#ff8a2e', color2: '#fff1c8', intensity: 1.3, size: 3.2, thickness: 0.14, rings: 3, dome: true, flash: true, expandTime: 0.6, interval: 0,
+      } }],
+      ['crystals', { id: 'rochas', name: 'Rochas saltando', offset: [0, 0, 0.6], start: 0.84, end: 2, params: {
+        color: '#6b5d4c', color2: '#c49a6a', intensity: 0.8, mode: 'burst', count: 10, radius: 0.9, height: 0.7, thickness: 0.16, tilt: 0.6, growTime: 0.12, stagger: 0.04, ring: false, fadeOut: 0.5,
+      } }],
+      ['pool', { id: 'fenda', name: 'Terra rachada em brasa', offset: [0, 0, 0.6], start: 0.86, end: 2, params: {
+        color: '#ff5a10', color2: '#ffd27a', crustColor: '#1a120c', intensity: 0.9, size: 1.3, crust: 0.7, cells: 3, speed: 0.3, bubbles: 0, height: 0.03, fadeIn: 0.1, fadeOut: 0.5,
+      } }],
+      ['particles', { id: 'poeira', name: 'Poeira', offset: [0, 0.1, 0.6], start: 0.84, params: {
+        sprite: 'smoke', blending: 'normal', color: '#a8988a', color2: '#5d5249', opacity: 0.35, size: 0.4, sizeEnd: 1.3,
+        mode: 'burst', burstCount: 26, burstInterval: 0, lifetime: 1.2, speed: 2.4, direction: 'radial', gravity: -0.3, drag: 2, shape: 'cone', shapeSize: 0.5, maxParticles: 60,
+      } }],
+      ['particles', { id: 'cascalho', name: 'Cascalho', offset: [0, 0.1, 0.6], start: 0.84, params: {
+        sprite: 'shard', blending: 'normal', color: '#7d6c5a', color2: '#3a3129', intensity: 1, size: 0.06, sizeEnd: 0.05,
+        mode: 'burst', burstCount: 40, burstInterval: 0, lifetime: 0.9, lifeVar: 0.3, speed: 4, speedVar: 0.5, direction: 'up', spread: 55, gravity: 9, drag: 0.3, shape: 'cone', shapeSize: 0.5, maxParticles: 80,
+      } }],
+    ], { duration: 2, animation: 'pisao' }),
+  },
+  {
+    id: 'kamehameha', view: 'lado', name: 'Rajada carregada', icon: 'beam', category: 'energia', available: true,
+    description: 'Energia concentrada entre as mãos junto ao quadril, com raios e aura, e disparo de um feixe largo (animação: carregar e disparar rajada).',
+    build: () => project('Rajada carregada', [
+      ['orb', { id: 'carga', name: 'Esfera de carga', anchor: 'maos', start: 0.3, end: 1.78, params: {
+        color: '#2fa8ff', color2: '#f0fdff', intensity: 1.1, size: 0.14, halo: 3.4, rings: 3, ringSize: 1.9, pulse: 0.5, pulseRate: 7, speed: 3.5, turbulence: 0.6, fadeIn: 0.6, fadeOut: 0.05,
+      } }],
+      ['particles', { id: 'absorcao', name: 'Absorção', anchor: 'maos', start: 0.3, end: 1.7, params: {
+        sprite: 'spark', color: '#cdefff', color2: '#2f8bff', intensity: 1.5, size: 0.04, sizeEnd: 0.01,
+        rate: 200, lifetime: 0.5, lifeVar: 0.2, speed: 2.6, speedVar: 0.1, direction: 'inward', gravity: 0, drag: 0, swirl: 2, shape: 'sphere', shapeSize: 1.2, maxParticles: 260,
+      } }],
+      ['lightning', { id: 'faiscas', name: 'Descargas na carga', anchor: 'maos', start: 0.8, end: 1.74, params: {
+        color: '#7fd0ff', coreColor: '#ffffff', intensity: 1.2, width: 0.012, mode: 'radial', size: 0.5, bolts: 4, branches: 1, jagged: 0.5, flicker: 18, ring: false,
+      } }],
+      ['aura', { id: 'aura', name: 'Aura', start: 0.3, end: 2.9, params: {
+        color: '#2f8bff', color2: '#d8f4ff', intensity: 0.5, opacity: 0.45, size: 0.6, height: 2.1, speed: 2.2, tongues: 0.7, pulse: 0.3, ring: true, ringSize: 1.1, shells: 2, fadeIn: 0.3, fadeOut: 0.3,
+      } }],
+      ['beam', { id: 'feixe', name: 'Feixe', anchor: 'maos', start: 1.74, end: 2.85, params: {
+        color: '#2f8bff', color2: '#f0fdff', intensity: 1.1, width: 0.26, length: 11, growTime: 0.12, flare: 2.2, tip: 1.4, speed: 10, pulse: 0.35, wobble: 0.3, fadeOut: 0.25,
+      } }],
+      ['shockwave', { id: 'disparo', name: 'Onda do disparo', anchor: 'maos', offset: [0, 0, 0.3], start: 1.74, end: 2.4, params: {
+        color: '#3f9dff', color2: '#ffffff', intensity: 1.4, size: 1.4, thickness: 0.12, rings: 2, orientation: 'vertical', dome: false, flash: true, expandTime: 0.4, interval: 0,
+      } }],
+    ], { duration: 3, animation: 'carregar' }),
+  },
+  {
+    id: 'laser', view: 'lado', name: 'Raio do dedo', icon: 'beam', category: 'energia', available: true,
+    description: 'Feixe fino e concentrado saindo de uma mão estendida, com brilho na ponta dos dedos (animação: apontar e disparar).',
+    build: () => project('Raio do dedo', [
+      ['orb', { id: 'ponta', name: 'Brilho na mão', anchor: 'maoD', start: 0.25, end: 1.7, params: {
+        color: '#d42aff', color2: '#ffe6ff', intensity: 1, size: 0.06, halo: 3, rings: 1, ringSize: 1.5, pulse: 0.4, pulseRate: 8, speed: 3, fadeIn: 0.15, fadeOut: 0.2,
+      } }],
+      ['beam', { id: 'feixe', name: 'Feixe', anchor: 'maoD', start: 0.45, end: 1.65, params: {
+        color: '#c42aff', color2: '#fff0ff', intensity: 1.1, width: 0.05, length: 12, growTime: 0.06, flare: 1.4, tip: 0.8, speed: 14, pulse: 0.2, wobble: 0.1, fadeOut: 0.15,
+      } }],
+      ['particles', { id: 'faiscas', name: 'Faíscas', anchor: 'maoD', start: 0.45, end: 1.6, params: {
+        sprite: 'spark', color: '#ffd0ff', color2: '#a020ff', intensity: 1.6, size: 0.03, sizeEnd: 0.008,
+        rate: 70, lifetime: 0.35, lifeVar: 0.4, speed: 2.5, speedVar: 0.5, direction: 'radial', gravity: 2, drag: 1, shape: 'point', maxParticles: 80,
+      } }],
+    ], { duration: 2, animation: 'apontar' }),
+  },
+  {
+    id: 'arremesso', view: 'lado', name: 'Arremesso de fogo', icon: 'flame', category: 'combate', available: true,
+    description: 'Chama acesa na mão durante o impulso; bolas de fogo saem no arremesso e explodem à frente (animação: arremessar).',
+    build: () => project('Arremesso de fogo', [
+      ['flame', { id: 'mao', name: 'Chama na mão', anchor: 'maoD', end: 0.76, params: {
+        color: '#fff1b8', color2: '#ff8a1c', color3: '#c4200c', intensity: 1.2, mode: 'single', size: 0.2, height: 0.4, speed: 2.4, turbulence: 0.7, fadeIn: 0.15, fadeOut: 0.05,
+      } }],
+      ['trail', { id: 'rastro', name: 'Rastro do arremesso', anchor: 'maoD', start: 0.4, end: 1, params: {
+        color: '#ffd27a', color2: '#ff3a0a', intensity: 1.5, opacity: 0.9, style: 'glow', width: 0.2, taper: 0.85, length: 0.22, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['particles', { id: 'bolas', name: 'Bolas de fogo', anchor: 'maoD', start: 0.72, params: {
+        sprite: 'soft', color: '#fff0b0', color2: '#ff3a0a', intensity: 1.8, size: 0.22, sizeEnd: 0.12,
+        mode: 'burst', burstCount: 5, burstInterval: 0, lifetime: 0.32, lifeVar: 0.05, speed: 8, speedVar: 0.15, direction: 'forward', spread: 6, gravity: 1, drag: 0, shape: 'point', maxParticles: 10,
+      } }],
+      ['shockwave', { id: 'explosao', name: 'Explosão', offset: [0, 1.1, 3], start: 1.04, end: 1.5, params: {
+        color: '#ff8a1c', color2: '#fff1c8', intensity: 1.6, size: 1.4, thickness: 0.2, rings: 2, orientation: 'vertical', dome: true, flash: true, expandTime: 0.3, interval: 0,
+      } }],
+      ['particles', { id: 'estilhacos', name: 'Brasas da explosão', offset: [0, 1.1, 3], start: 1.04, params: {
+        sprite: 'spark', color: '#fff0b0', color2: '#ff4a0a', intensity: 1.9, size: 0.045, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 80, burstInterval: 0, lifetime: 0.6, lifeVar: 0.4, speed: 5, speedVar: 0.5, direction: 'radial', gravity: 5, drag: 1.2, shape: 'point', maxParticles: 120,
+      } }],
+      ['particles', { id: 'fumaca', name: 'Fumaça', offset: [0, 1.1, 3], start: 1.08, params: {
+        sprite: 'smoke', blending: 'normal', color: '#5a4a40', color2: '#2a2420', opacity: 0.35, size: 0.4, sizeEnd: 1.1,
+        mode: 'burst', burstCount: 14, burstInterval: 0, lifetime: 1.1, speed: 1.2, direction: 'radial', gravity: -0.6, drag: 1.5, shape: 'sphere', shapeSize: 0.3, maxParticles: 30,
+      } }],
+    ], { duration: 1.6, animation: 'arremessar' }),
+  },
+  {
+    id: 'meditacao', name: 'Meditação celestial', icon: 'aura', category: 'energia', available: true,
+    description: 'Corpo flutuando em paz, cercado por uma espiral dourada, luzes subindo e ondas lentas no chão (animação: levitar).',
+    build: () => project('Meditação celestial', [
+      ['ribbons', { id: 'espiral', name: 'Espiral dourada', params: {
+        style: 'energy', color: '#ffd36a', color2: '#fffbe6', intensity: 1, opacity: 0.75, width: 0.03,
+        count: 3, radius: 0.85, height: 2.2, turns: 1.6, flare: 0.2, length: 0.35, speed: 0.9, wobble: 0.15,
+      }, offset: [0, 0.2, 0] }],
+      ['aura', { id: 'aura', name: 'Aura suave', params: {
+        color: '#ffcf5a', color2: '#fffbe6', intensity: 0.35, opacity: 0.35, size: 0.6, height: 2, speed: 1, tongues: 0.4, pulse: 0.25, ring: false, shells: 2, fadeIn: 0.5, fadeOut: 0.5,
+      }, offset: [0, 0.4, 0] }],
+      ['particles', { id: 'luzes', name: 'Luzes subindo', params: {
+        sprite: 'soft', color: '#fff3c0', color2: '#ffb81e', intensity: 1.2, size: 0.05, sizeEnd: 0.01,
+        rate: 22, lifetime: 2.6, lifeVar: 0.3, speed: 0.5, spread: 20, gravity: -0.2, drag: 0.3, swirl: 0.8, shape: 'sphere', shapeSize: 1.1, direction: 'up', maxParticles: 90,
+      }, offset: [0, 0.8, 0] }],
+      ['shockwave', { id: 'ondas', name: 'Ondas lentas', params: {
+        color: '#ffcf5a', color2: '#fffbe6', intensity: 0.7, opacity: 0.6, size: 1.8, thickness: 0.05, rings: 1, dome: false, flash: false, expandTime: 1.6, interval: 1,
+      } }],
+    ], { duration: 4, animation: 'levitar' }),
+  },
+  {
+    id: 'vitoria', name: 'Fogos da vitória', icon: 'particles', category: 'basico', available: true,
+    description: 'Punho erguido soltando fogos coloridos para o alto (animação: comemorar).',
+    build: () => project('Fogos da vitória', [
+      ['trail', { id: 'punho', name: 'Rastro do punho', anchor: 'maoD', start: 0.3, end: 1.2, params: {
+        color: '#fff6c8', color2: '#ffb81e', intensity: 1.4, opacity: 0.85, style: 'glow', width: 0.14, taper: 0.9, length: 0.2, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['particles', { id: 'fogos1', name: 'Fogos dourados', anchor: 'maoD', start: 0.6, params: {
+        sprite: 'spark', color: '#fff3a0', color2: '#ff9a1c', intensity: 2, size: 0.045, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 80, burstInterval: 0, lifetime: 1.1, lifeVar: 0.3, speed: 4.2, speedVar: 0.4, direction: 'up', spread: 40, gravity: 5, drag: 1.2, shape: 'point', maxParticles: 120,
+      } }],
+      ['particles', { id: 'fogos2', name: 'Fogos rosa', anchor: 'maoD', start: 1.06, params: {
+        sprite: 'spark', color: '#ffd0f4', color2: '#ff3ab0', intensity: 2, size: 0.045, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 70, burstInterval: 0, lifetime: 1, lifeVar: 0.3, speed: 4.2, speedVar: 0.4, direction: 'up', spread: 45, gravity: 5, drag: 1.2, shape: 'point', maxParticles: 120,
+      } }],
+      ['particles', { id: 'confete', name: 'Confete', start: 0.7, params: {
+        sprite: 'shard', blending: 'normal', color: '#5fd0ff', color2: '#ff5ab4', intensity: 1.2, size: 0.05, sizeEnd: 0.05,
+        rate: 40, lifetime: 1.6, speed: 0.4, spread: 30, gravity: 1.2, drag: 0.8, swirl: 2, shape: 'box', shapeSize: 2, direction: 'down', maxParticles: 80,
+      }, offset: [0, 2.6, 0] }],
+    ], { duration: 2, animation: 'comemorar' }),
+  },
+  {
+    id: 'bloqueio', view: 'lado', name: 'Bloqueio de energia', icon: 'shield', category: 'combate', available: true,
+    description: 'Braços cruzados formam uma cúpula curta à frente que absorve o golpe e solta faíscas (animação: defender).',
+    build: () => project('Bloqueio de energia', [
+      ['shield', { id: 'cupula', name: 'Cúpula de defesa', anchor: 'peito', offset: [0, 0, 0.3], start: 0.2, end: 1.4, params: {
+        color: '#7a5cff', color2: '#efe6ff', intensity: 1.1, opacity: 0.8, shape: 'dome', radius: 0.75, cells: 7, fresnel: 0.7, shimmer: 0.5, hits: 1, hitInterval: 0.6, growTime: 0.15, fadeOut: 0.3,
+      } }],
+      ['shockwave', { id: 'golpe', name: 'Golpe recebido', anchor: 'peito', offset: [0, 0, 0.75], start: 0.46, end: 0.9, params: {
+        color: '#9a7cff', color2: '#ffffff', intensity: 1.5, size: 0.8, thickness: 0.12, rings: 2, orientation: 'vertical', dome: false, flash: true, expandTime: 0.25, interval: 0,
+      } }],
+      ['particles', { id: 'faiscas', name: 'Faíscas', anchor: 'peito', offset: [0, 0, 0.75], start: 0.46, params: {
+        sprite: 'spark', color: '#ffffff', color2: '#8a5cff', intensity: 1.9, size: 0.035, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 50, burstInterval: 0, lifetime: 0.45, lifeVar: 0.4, speed: 4.5, speedVar: 0.5, direction: 'radial', gravity: 4, drag: 1.5, shape: 'point', maxParticles: 100,
+      } }],
+    ], { duration: 1.6, animation: 'defender' }),
+  },
+  {
+    id: 'sombra', name: 'Esquiva sombria', icon: 'smoke', category: 'combate', available: true,
+    description: 'Cada esquiva deixa um sopro de fumaça escura e rastros violeta na cabeça e nas mãos (animação: esquivar).',
+    build: () => project('Esquiva sombria', [
+      ['trail', { id: 'cabeca', name: 'Rastro da cabeça', anchor: 'cabeca', params: {
+        color: '#c8a0ff', color2: '#3a1a6a', intensity: 1, opacity: 0.6, style: 'glow', width: 0.4, taper: 0.8, length: 0.3, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['trail', { id: 'maos', name: 'Rastro das mãos', anchor: 'maos', params: {
+        color: '#c8a0ff', color2: '#3a1a6a', intensity: 1, opacity: 0.5, style: 'glow', width: 0.25, taper: 0.8, length: 0.25, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['particles', { id: 'sopro1', name: 'Sopro 1', anchor: 'peito', start: 0.22, params: {
+        sprite: 'smoke', blending: 'normal', color: '#3a2a50', color2: '#120a1c', opacity: 0.45, size: 0.3, sizeEnd: 0.9,
+        mode: 'burst', burstCount: 12, burstInterval: 0, lifetime: 0.8, speed: 1, direction: 'radial', gravity: -0.4, drag: 2, shape: 'sphere', shapeSize: 0.3, maxParticles: 30,
+      } }],
+      ['particles', { id: 'sopro2', name: 'Sopro 2', anchor: 'peito', start: 0.85, params: {
+        sprite: 'smoke', blending: 'normal', color: '#3a2a50', color2: '#120a1c', opacity: 0.45, size: 0.3, sizeEnd: 0.9,
+        mode: 'burst', burstCount: 12, burstInterval: 0, lifetime: 0.8, speed: 1, direction: 'radial', gravity: -0.4, drag: 2, shape: 'sphere', shapeSize: 0.3, maxParticles: 30,
+      } }],
+      ['particles', { id: 'sopro3', name: 'Sopro 3', anchor: 'peito', start: 1.18, params: {
+        sprite: 'smoke', blending: 'normal', color: '#3a2a50', color2: '#120a1c', opacity: 0.45, size: 0.3, sizeEnd: 0.9,
+        mode: 'burst', burstCount: 12, burstInterval: 0, lifetime: 0.8, speed: 1, direction: 'radial', gravity: -0.4, drag: 2, shape: 'sphere', shapeSize: 0.3, maxParticles: 30,
+      } }],
+    ], { duration: 1.6, animation: 'esquivar' }),
+  },
+  {
+    id: 'choque', name: 'Choque elétrico', icon: 'bolt', category: 'energia', available: true,
+    description: 'Golpe que eletrocuta: raios envolvem o corpo, faíscas saem do peito e sobe um fio de fumaça (animação: receber golpe).',
+    build: () => project('Choque elétrico', [
+      ['lightning', { id: 'raios', name: 'Raios no corpo', start: 0.08, end: 0.7, params: {
+        color: '#9fd8ff', coreColor: '#ffffff', intensity: 1.4, width: 0.015, mode: 'around', size: 0.55, height: 2, bolts: 5, branches: 2, jagged: 0.5, flicker: 22, ring: false,
+      } }],
+      ['particles', { id: 'faiscas', name: 'Faíscas', anchor: 'peito', start: 0.1, params: {
+        sprite: 'spark', color: '#ffffff', color2: '#4aa8ff', intensity: 2, size: 0.035, sizeEnd: 0.01,
+        mode: 'burst', burstCount: 60, burstInterval: 0, lifetime: 0.5, lifeVar: 0.4, speed: 4, speedVar: 0.5, direction: 'radial', gravity: 5, drag: 1.2, shape: 'point', maxParticles: 100,
+      } }],
+      ['particles', { id: 'fumaca', name: 'Fumaça', anchor: 'peito', start: 0.4, params: {
+        sprite: 'smoke', blending: 'normal', color: '#6a6a70', color2: '#2a2a2e', opacity: 0.25, size: 0.15, sizeEnd: 0.6,
+        rate: 10, lifetime: 1.4, speed: 0.5, spread: 15, gravity: -0.4, drag: 0.5, swirl: 1, shape: 'sphere', shapeSize: 0.2, direction: 'up', maxParticles: 30,
+      } }],
+    ], { duration: 1.2, animation: 'dano' }),
+  },
+  {
+    id: 'queda', view: 'lado', name: 'Queda pesada', icon: 'impact', category: 'combate', available: true,
+    description: 'O corpo bate no chão levantando poeira e uma onda; ao se erguer, uma aura curta (animação: cair e levantar).',
+    build: () => project('Queda pesada', [
+      ['shockwave', { id: 'baque', name: 'Baque no chão', offset: [0, 0, -0.8], start: 0.62, end: 1.4, params: {
+        color: '#c8b8a0', color2: '#ffffff', intensity: 0.8, opacity: 0.7, size: 2, thickness: 0.08, rings: 2, dome: false, flash: false, expandTime: 0.5, interval: 0,
+      } }],
+      ['particles', { id: 'poeira', name: 'Poeira', offset: [0, 0.1, -0.8], start: 0.62, params: {
+        sprite: 'smoke', blending: 'normal', color: '#a8988a', color2: '#5d5249', opacity: 0.35, size: 0.35, sizeEnd: 1.2,
+        mode: 'burst', burstCount: 24, burstInterval: 0, lifetime: 1.4, speed: 1.8, direction: 'radial', gravity: -0.15, drag: 1.8, shape: 'box', shapeSize: 0.8, maxParticles: 50,
+      } }],
+      ['particles', { id: 'cascalho', name: 'Cascalho', offset: [0, 0.1, -0.8], start: 0.62, params: {
+        sprite: 'shard', blending: 'normal', color: '#7d6c5a', color2: '#3a3129', intensity: 1, size: 0.04, sizeEnd: 0.04,
+        mode: 'burst', burstCount: 24, burstInterval: 0, lifetime: 0.7, speed: 2.5, speedVar: 0.5, direction: 'up', spread: 60, gravity: 9, drag: 0.3, shape: 'box', shapeSize: 0.8, maxParticles: 40,
+      } }],
+      ['aura', { id: 'retorno', name: 'Aura ao levantar', start: 2.2, end: 3, params: {
+        color: '#ff4a3a', color2: '#ffd0c0', intensity: 0.6, opacity: 0.5, size: 0.6, height: 2.2, speed: 2.4, tongues: 0.8, pulse: 0.4, ring: true, ringSize: 1.1, shells: 2, fadeIn: 0.15, fadeOut: 0.25,
+      } }],
+    ], { duration: 3, animation: 'cair' }),
+  },
+  {
+    id: 'salto', view: 'lado', name: 'Salto de vento', icon: 'wind', category: 'elemental', available: true,
+    description: 'Impulso que levanta um anel de vento e poeira; o pouso solta outra onda (animação: pular).',
+    build: () => project('Salto de vento', [
+      ['shockwave', { id: 'impulso', name: 'Anel do impulso', start: 0.36, end: 0.9, params: {
+        color: '#9fe8ff', color2: '#ffffff', intensity: 1, opacity: 0.8, size: 1.4, thickness: 0.06, rings: 2, dome: false, flash: false, expandTime: 0.35, interval: 0,
+      } }],
+      ['ribbons', { id: 'corrente', name: 'Corrente de ar', start: 0.34, end: 0.85, params: {
+        style: 'wind', color: '#cff4ff', color2: '#ffffff', intensity: 1, opacity: 0.75, width: 0.02,
+        count: 5, radius: 0.5, height: 1.8, turns: 0.5, flare: 0.4, length: 0.5, speed: 4, wobble: 0.3, fadeIn: 0.05, fadeOut: 0.2,
+      } }],
+      ['particles', { id: 'poeira1', name: 'Poeira do impulso', start: 0.36, params: {
+        sprite: 'smoke', blending: 'normal', color: '#b0a596', color2: '#6f675d', opacity: 0.28, size: 0.25, sizeEnd: 0.8,
+        mode: 'burst', burstCount: 14, burstInterval: 0, lifetime: 0.9, speed: 1.6, direction: 'radial', gravity: 0, drag: 2, shape: 'cone', shapeSize: 0.3, maxParticles: 30,
+      }, offset: [0, 0.08, 0] }],
+      ['shockwave', { id: 'pouso', name: 'Onda do pouso', start: 0.88, end: 1.3, params: {
+        color: '#9fe8ff', color2: '#ffffff', intensity: 0.9, opacity: 0.7, size: 1.2, thickness: 0.06, rings: 1, dome: false, flash: false, expandTime: 0.3, interval: 0,
+      } }],
+    ], { duration: 1.3, animation: 'pular' }),
+  },
 ];
