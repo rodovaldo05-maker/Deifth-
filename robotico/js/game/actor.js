@@ -1,0 +1,898 @@
+// Robô controlável (CharacterController + estado de ações + equipamento + dano). Simulação fixa a 60 Hz.
+// Ordem por tick (guia 04): entrada -> contatos -> estado e pose-alvo -> trajetória/colisão -> animador (IK)
+// -> leitura da pose (varredura de arma, disparo pela boca real) -> sistemas internos -> eventos.
+import * as THREE from 'three';
+import { V3, Q, clamp, lerp, smooth, damp, angleDiff, moveTowardsAngle, sampleKeys, DEG, yawFromDir, basisQuat } from '../core/math.js';
+import { MechRig } from '../mech/rig.js';
+import { MechAnimator } from '../mech/animator.js';
+import { Ragdoll } from '../physics/ragdoll.js';
+import { GRAVITY } from '../physics/world.js';
+import { buildWeapon } from '../mech/weapons3d.js';
+import { BLADE, ABILITY } from '../mech/actions.js';
+import { derive } from '../data/chassis.js';
+import { WEAPON_BY_ID, moduleEffects } from '../data/equipment.js';
+import { InternalSystems, PART_GROUPS, conditionBand } from './systems.js';
+import { CoreController } from './cores.js';
+import { newHitId } from './combat.js';
+
+const UPV = new V3(0, 1, 0);
+const _v = Array.from({ length: 14 }, () => new V3());
+const _q = new Q();
+// guarda das armas: soquete e transformação local (arma: +Z frente, +Y dorso)
+// dir: para onde aponta a arma (+Z); up: dorso da arma (+Y). Lado fino da arma voltado para o corpo.
+const STOW = {
+  lamina: { socket: 'stowHip', dir: [-0.06, -0.78, -0.62], up: [0, 0.62, -0.78] },
+  fuzil: { socket: 'stowBack', dir: [-0.3, 0.95, 0], up: [0.95, 0.3, 0] },
+  canhao: { socket: 'stowBack2', dir: [0.35, 0.94, 0], up: [-0.94, 0.35, 0] },
+};
+for (const st of Object.values(STOW)) {
+  const d = new V3(...st.dir).normalize(), u = new V3(...st.up); u.addScaledVector(d, -u.dot(d)).normalize();
+  st.q = basisQuat(new V3(0, 0, 1), new V3(0, 1, 0), d, u, new Q());
+}
+// troca de arma: destrava -> recolhe/encaixa -> busca -> trava confirmada -> prepara mira
+const SWAP = { frames: 48, stow: 17, grab: 31, lock: 41 };
+const DASH = { orient: 3, impulse: 8, travel: 16, frames: 25 };
+const HURT = [
+  ['pelvis', null, 0.3, 'torso'], ['spine2', null, 0.3, 'torso'], ['chest', null, 0.36, 'torso'], ['head', null, 0.22, 'cabeca'],
+  ['upperArm_L', 'foreArm_L', 0.15, 'braco_L'], ['foreArm_L', 'hand_L', 0.14, 'braco_L'], ['upperArm_R', 'foreArm_R', 0.15, 'braco_R'], ['foreArm_R', 'hand_R', 0.14, 'braco_R'],
+  ['thigh_L', 'shin_L', 0.17, 'perna_L'], ['shin_L', 'foot_L', 0.15, 'perna_L'], ['thigh_R', 'shin_R', 0.17, 'perna_R'], ['shin_R', 'foot_R', 0.15, 'perna_R'],
+];
+
+let _scorched = null;
+function scorchedMat() {
+  if (!_scorched) _scorched = new THREE.MeshStandardMaterial({ color: 0x2e2a27, roughness: 0.86, metalness: 0.45, emissive: 0x220800, emissiveIntensity: 0.25 });
+  return _scorched;
+}
+
+export class MechActor {
+  constructor(o) {
+    const { ch, core, loadout, world, scene } = o;
+    this.ch = ch; this.coreDef = core; this.world = world; this.scene = scene; this.settings = o.settings || {};
+    this.uid = o.uid || 'player'; this.team = o.team || 'player'; this.alive = true; this.isPlayer = this.team === 'player';
+    this.stats = derive(ch);
+    this.mods = moduleEffects(loadout.modules || []);
+    this.sys = new InternalSystems(this.stats, this.mods, core.id);
+    this.coreCtl = new CoreController(this, core);
+    this.rig = new MechRig(ch, core);
+    scene.add(this.rig.root);
+    this.anim = new MechAnimator(this.rig, world);
+    this.rd = new Ragdoll(this.rig, world);
+    this.mass = ch.mass + (this.mods.mass || 0);
+    this.radius = 0.42 * this.rig.scale; this.height = 2.4 * this.rig.scale; this.stepUp = 0.4;
+    // armas: cada uma montada uma vez e trocada entre mão e soquete (sem materializar)
+    this.weapons = loadout.weapons.map((id) => {
+      const def = WEAPON_BY_ID[id]; const w = buildWeapon(def);
+      w.cooldown = 0; w.fired = false; w.heatVis = 0;
+      w.group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return w;
+    });
+    this.wi = 0;
+    this.weapons.forEach((w, i) => (i === this.wi ? this._toHand(w) : this._toStow(w)));
+    // armas também têm cápsulas: lâmina não atravessa o próprio corpo; guardadas não atravessam os membros
+    for (const w of this.weapons) this.anim.selfCol.addWeapon(w);
+    // estado do animador (S)
+    this.S = {
+      pos: (o.spawn || new V3()).clone(), vel: new V3(), yaw: o.yaw || 0, grounded: true, mode: 'ground',
+      moveMag: 0, moveDir: new V3(0, 0, 1), jump: null, dash: null, defending: false, braceFeet: false, stagger: 0,
+      aiming: false, locked: false, aimDir: new V3(0, 0, 1), action: null, actionSpine: null, actionPelvis: 0, actionPelvisYaw: 0, actionShift: 0,
+      landImpact: 0, recoil: 0, charge: 0, weapon: null, airTuck: 0.5, preContact: 0, correctiveStep: null, headLook: 0,
+    };
+    this.spawn = this.S.pos.clone(); this.spawnYaw = this.S.yaw;
+    this.groundMat = 'stone'; this.groundCol = null; this.groundN = new V3(0, 1, 0);
+    this.act = null; this.comboQueued = false; this.comboIndex = 0; this.attackHeldT = 0; this.heavyArmed = false;
+    this.dash = null; this.dashCd = 0; this.airDashUsed = false;
+    this.jump = null; this.landT = 1; this.airT = 0; this.peakVy = 0;
+    this.raise = 0; this.raiseHold = 0; this.cannon = null;
+    this.balance = 0; this.balanceT = 0; this.stagger = 0; this.armorT = 0;
+    this.hitMemo = new Map();
+    this.lock = null; this.lockAcq = 0;
+    this.slow = 0; this.slowT = 0;
+    this.extraHeat = 0; this.inWater = false;
+    this.events = [];
+    this.time = 0; this.combatT = 0;
+    this.dead = false; this.boot = { t: 0, dur: 3.0 }; this.shutdown = null;
+    this.interactTarget = null;
+    this.blade = { a: new V3(), b: new V3(), pa: new V3(), pb: new V3(), valid: false, hitId: null };
+    this.hurt = HURT.map(([a, b, r, part]) => ({ a, b, r: r * this.rig.scale, part, c: new V3() }));
+    this.feet = this.S.pos; this.center = new V3(); this.lockPoint = new V3();
+    this.damageLook = Object.fromEntries(PART_GROUPS.map((g) => [g, 'normal']));
+    this._partsByGroup = this.rig.partsByGroup();
+    for (const p of this.rig.parts) p.mesh.userData.baseMat = p.mesh.material;
+    this.fireQueued = null; this.aimPoint = new V3();
+    this._emisBase = this.rig.mats.emis.emissiveIntensity; this._visorBase = this.rig.mats.visor.emissiveIntensity;
+    this._power = 0;
+    this._setPower(0);
+    this.anim.resetFeet(this.S);
+  }
+  get weapon() { return this.weapons[this.wi]; }
+  forward(out = new V3()) { return out.set(Math.sin(this.S.yaw), 0, Math.cos(this.S.yaw)); }
+  _toHand(w) { const g = this.rig.bones.grip_R; g.add(w.group); w.group.position.set(0, 0, 0); w.group.quaternion.copy(w.rws); w.inHand = true; }
+  _toStow(w) {
+    const st = STOW[w.def.id]; const s = this.rig.sockets[st.socket] || this.rig.sockets.stowBack;
+    s.add(w.group); w.group.position.set(0, 0, 0); w.group.quaternion.copy(st.q); w.inHand = false;
+  }
+  _weaponState() {
+    const w = this.weapon; if (!w || !w.inHand) return null;
+    if (!this._ws || this._ws.def !== w.def) this._ws = { def: w.def, obj: w.group, gripOffset: this.rig.bones.grip_R.position.clone(), rws: w.rws, gripL: w.gripL };
+    return this._ws;
+  }
+
+  // ================= tick fixo =================
+  tick(dt, inp, ctx) {
+    this.time += dt; this.extraHeat = 0;
+    const S = this.S;
+    this.armorT = Math.max(0, this.armorT - dt); this.combatT = Math.max(0, this.combatT - dt);
+    for (const w of this.weapons) { w.cooldown = Math.max(0, w.cooldown - dt); w.fired = false; }
+    this.dashCd = Math.max(0, this.dashCd - dt);
+    if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
+    this.coreCtl.tick(dt, ctx);
+    // balanço: recupera após breve intervalo
+    this.balanceT += dt; if (this.balanceT > 0.5) this.balance = Math.max(0, this.balance - 30 * dt * this.sys.stabilityMul);
+    this.stagger = Math.max(0, this.stagger - dt * 2.2); S.stagger = this.stagger;
+
+    if (S.mode === 'ragdoll') this._ragdollTick(dt);
+    else if (S.mode === 'recover') this._recoverTick(dt);
+    else if (this.boot) this._bootTick(dt);
+    else this._controlTick(dt, inp || {}, ctx);
+
+    S.weapon = this._weaponState();
+    this.anim.tick(dt, S);
+    this._postPose(dt, inp || {}, ctx);
+    // sistemas internos
+    const hs = Math.hypot(S.vel.x, S.vel.z);
+    this.sys.inWater = this.inWater;
+    this.sys.tick(dt, { running: S.mode === 'ground' ? clamp(hs / this.stats.runSpeed, 0, 1.2) : 0, defending: S.defending, inCombat: this.combatT > 0, extraHeat: this.extraHeat, airThrust: !S.grounded && this.mods.airControl });
+    this.sys.setDrain('giroscopio', this.mods.gyroDrain && this.balance > 5 ? this.mods.gyroDrain : 0);
+    this.sys.setDrain('coprocessador', this.mods.cpuDrain && this.lock ? this.mods.cpuDrain : 0);
+    for (const e of this.sys.drainEvents()) this._sysEvent(e);
+    for (const e of this.anim.events) this.events.push({ ...e, anim: true });
+    if (this.sys.hp <= 0 && !this.dead) this._die();
+    if (S.pos.y < -25) this._respawn();
+  }
+
+  // ---------- inicialização: núcleo -> circuitos -> sensores -> pressão -> postura ----------
+  _bootTick(dt) {
+    const B = this.boot, S = this.S; B.t += dt;
+    const k = B.t / B.dur;
+    const ph = k < 0.2 ? 'nucleo' : k < 0.4 ? 'circuitos' : k < 0.6 ? 'sensores' : k < 0.8 ? 'pressao' : 'postura';
+    if (ph !== B.phase) { B.phase = ph; this.events.push({ type: 'boot', phase: ph }); }
+    this.sys.pressure = 100 * smooth((k - 0.6) / 0.2);
+    const posture = smooth((k - 0.78) / 0.22);
+    S.actionPelvis = -0.22 * (1 - posture); S.actionSpine = [0.35 * (1 - posture), 0, 0];
+    S.headLook = 0.55 * (1 - smooth((k - 0.4) / 0.25));
+    S.vel.set(0, 0, 0); S.moveMag = 0;
+    if (B.t >= B.dur) { this.boot = null; this.sys.pressure = 100; S.actionPelvis = 0; S.actionSpine = null; S.headLook = 0; this.events.push({ type: 'boot', phase: 'pronto' }); }
+  }
+  _setPower(p) {
+    this._power = p;
+    const m = this.rig.mats;
+    m.emis.emissiveIntensity = this._emisBase * p;
+    m.visor.emissiveIntensity = this._visorBase * clamp(p * 1.4 - 0.2, 0, 1.2);
+  }
+
+  // ---------- controle no chão/ar ----------
+  _controlTick(dt, inp, ctx) {
+    const S = this.S, sys = this.sys, ch = this.ch, g = ch.gait;
+    // ---- direção desejada relativa à câmera ----
+    const cy = Math.cos(inp.camYaw || 0), sy = Math.sin(inp.camYaw || 0);
+    const mx = inp.move ? inp.move.x : 0, my = inp.move ? inp.move.y : 0;
+    let mag = Math.min(1, Math.hypot(mx, my));
+    if (mag < 0.12) mag = 0;
+    const wish = _v[0].set(sy * my - cy * mx, 0, cy * my + sy * mx);
+    if (wish.lengthSq() > 1e-6) wish.normalize(); else wish.set(0, 0, 0);
+    if (inp.walk) mag = Math.min(mag, ch.gait.walkFrac + 0.05);
+    // ---- mira / travamento ----
+    if (inp.aimPoint) this.aimPoint.copy(inp.aimPoint);
+    if (inp.lockPressed) this._toggleLock(ctx, inp);
+    this._updateLock(dt, ctx);
+    const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
+    const aimDir = _v[2];
+    if (this.lock && this.lockAcq >= 1) aimDir.subVectors(this.lock.lockPoint, chest);
+    else aimDir.subVectors(this.aimPoint, chest);
+    if (aimDir.lengthSq() < 0.01) this.forward(aimDir);
+    aimDir.normalize();
+    S.locked = !!this.lock && this.lockAcq >= 1;
+    // ---- defesa ----
+    const canDefend = !this.act || this.act.kind === 'ranged';
+    const wantDef = !!inp.defend && canDefend && !this.dash;
+    if (wantDef && !S.defending) this.events.push({ type: 'defend', on: true });
+    S.defending = wantDef;
+    // ---- ações ----
+    this._actions(dt, inp, ctx, aimDir, wish, mag);
+    // ---- trajetória ----
+    const act = this.act;
+    let speed = this.stats.runSpeed * sys.speedMul * this.coreCtl.moveMul() * (1 - this.slow);
+    if (this.inWater) speed *= this.mods.waterPenalty ? 0.8 : 0.6;
+    const aimingNow = !!inp.aim || this.raiseHold > 0 || !!this.cannon;
+    S.aiming = aimingNow;
+    if (aimingNow) speed *= this.weapon.def.kind === 'cannon' ? 0.5 : 0.62;
+    if (S.defending) speed *= 0.38;
+    if (this.cannon) speed *= 0.35;
+    let moveScale = 1;
+    if (act) moveScale = act.kind === 'blade' ? (act.name === 'heavy' ? 0 : 0.18) : act.kind === 'swap' ? 0.7 : act.kind === 'ability' ? 0.3 : act.kind === 'interact' ? 0 : 1;
+    if (this.jump && this.jump.phase === 'prep') moveScale *= 0.6;
+    if (this.landT < 0.25) moveScale *= this.landT < 0.09 ? 0.35 : 0.7;
+    if (this.stagger > 0.3) moveScale *= 0.3;
+    // orientação
+    const strafe = S.aiming || S.locked || S.defending;
+    let faceYaw = S.yaw;
+    if (act && act.kind === 'blade') { if (S.locked && act.frame < 12) faceYaw = yawFromDir(aimDir); else if (mag > 0 && act.frame < 6) faceYaw = yawFromDir(wish); }
+    else if (strafe) faceYaw = yawFromDir(aimDir);
+    else if (mag > 0) faceYaw = yawFromDir(wish);
+    const turnRate = g.turnRate * DEG * (S.grounded ? 1 : 0.45) * (act && act.kind === 'blade' ? 0.6 : 1);
+    S.yaw = moveTowardsAngle(S.yaw, faceYaw, turnRate * dt);
+    // velocidade alvo: virar antes de acelerar em direção oposta (sem rotação instantânea do modelo)
+    const align = strafe ? 1 : 0.3 + 0.7 * Math.max(0, Math.cos(angleDiff(S.yaw, faceYaw)));
+    const curve = mag > 0 ? Math.pow(mag, 1.15) : 0;
+    const target = _v[3].copy(wish).multiplyScalar(speed * curve * align * moveScale);
+    const hv = _v[4].set(S.vel.x, 0, S.vel.z);
+    const mu = this.world && this.groundCol ? this.groundCol.material.friction : 0.9;
+    const grip = clamp(mu / 0.6, 0.08, 1);
+    const massK = clamp(ch.mass / this.mass, 0.75, 1) * (this.mods.accel ? 1 + this.mods.accel : 1) * (1 - Math.max(0, (this.weapon.def.mass || 40) - 45) / 600);
+    if (!this.dash) {
+      if (S.grounded) {
+        const speeding = target.lengthSq() > hv.lengthSq() + 0.01;
+        const a = (speeding ? g.accel * massK : g.decel) * grip;
+        moveV(hv, target, a * dt);
+      } else {
+        const a = g.accel * 0.22 * (1 + (this.mods.airControl || 0)) * massK;
+        if (target.lengthSq() > 0.01) moveV(hv, target, a * dt);
+      }
+      S.vel.x = hv.x; S.vel.z = hv.z;
+    } else this._dashMove(dt, ctx);
+    // salto
+    this._jumpTick(dt, inp, ctx);
+    if (!S.grounded) S.vel.y -= GRAVITY * dt;
+    if (this.inWater) { S.vel.multiplyScalar(1 - (this.mods.waterPenalty ? 0.6 : 1.6) * dt); }
+    // movimento de raiz das ações (passo do golpe, motion warping até o alvo travado)
+    const rootDelta = _v[5].set(0, 0, 0);
+    if (act && act.kind === 'blade') {
+      const keys = BLADE[act.name];
+      const st0 = sampleKeys(keys.step, act.prevFrame), st1 = sampleKeys(keys.step, act.frame);
+      let ds = (st1 - st0) * this.anim.d.legLen * 1.15;
+      if (S.locked && this.lock) { const dist = this.lock.center ? Math.hypot(this.lock.center.x - S.pos.x, this.lock.center.z - S.pos.z) - (this.lock.radius || 0.5) : 99; if (dist > 1.4 && dist < 4) ds *= 1 + (dist - 1.4) * 0.6; }
+      this.forward(rootDelta).multiplyScalar(ds);
+    }
+    this._move(dt, rootDelta, ctx);
+    S.moveMag = mag * moveScale;
+    S.moveDir.copy(mag > 0 ? wish : this.forward(_v[6]));
+    // antecipação: cabeça/tronco orientam antes do giro (sem mira)
+    if (!S.aiming && !S.locked && !S.action) { if (mag > 0) S.aimDir.copy(wish).setY(0).normalize(); else this.forward(S.aimDir); }
+    else S.aimDir.copy(aimDir);
+    if (S.aiming || S.locked) S.aimDir.copy(aimDir);
+    S.braceFeet = !!this.cannon || (act && act.kind === 'blade' && act.name === 'heavy' && act.frame > 10 && act.frame < 40);
+    this.raiseHold = Math.max(0, this.raiseHold - dt);
+    this.raise = damp(this.raise, S.aiming || S.locked ? 1 : 0, 10, dt);
+    // água
+    const w = this.world.waterAt(_v[7].set(S.pos.x, S.pos.y + 0.6, S.pos.z));
+    if (!!w !== this.inWater) { this.inWater = !!w; this.events.push({ type: 'water', on: this.inWater, pos: S.pos.clone() }); }
+    // interação contextual disponível
+    this.interactTarget = null;
+    if (ctx && ctx.interactables) {
+      let best = null, bd = 2.6;
+      for (const it of ctx.interactables) {
+        if (it.available && !it.available(this)) continue;
+        const d = Math.hypot(it.pos.x - S.pos.x, it.pos.z - S.pos.z) - (it.radius || 0);
+        if (d < bd && Math.abs(it.pos.y - S.pos.y) < 2.2) { bd = d; best = it; }
+      }
+      this.interactTarget = best;
+    }
+  }
+
+  // ---------- estado das ações ----------
+  _actions(dt, inp, ctx, aimDir, wish, mag) {
+    const S = this.S, sys = this.sys, w = this.weapon, def = w.def;
+    const spd = this.coreCtl.atkSpeedMul() * lerp(0.7, 1, sys.partEff('braco_R'));
+    // avança ação atual
+    if (this.act) {
+      const a = this.act;
+      a.prevFrame = a.frame;
+      a.frame += dt * 60 * (a.kind === 'blade' ? spd * (a.name === 'heavy' ? 1 : 1) : 1);
+      this._actionStep(a, ctx);
+      if (this.act === a && a.frame >= a.frames) this._endAction();
+    }
+    // dash: gesto/botão; cancela recuperação de golpes (janela de cancelamento)
+    if (inp.dashPressed) this._tryDash(inp, wish, mag, ctx);
+    // pulo
+    if (inp.jumpPressed && S.grounded && !this.jump && !this.dash && (!this.act || this._cancelable()) && !this.cannon) {
+      if (this.act) this._endAction(true);
+      this.jump = { phase: 'prep', t: 0, prep: (this.ch.jump.prep / 60) };
+      this.events.push({ type: 'jumpPrep' });
+    }
+    // troca de arma
+    const swapTo = inp.swapTo != null ? inp.swapTo : inp.swapPressed ? (this.wi + 1) % this.weapons.length : null;
+    if (swapTo != null && swapTo !== this.wi && !this.dash && (!this.act || this._cancelable()) && !this.cannon) {
+      if (this.act) this._endAction(true);
+      this._startAction({ kind: 'swap', name: 'swap', frames: SWAP.frames, grabFrame: SWAP.grab, from: this.wi, to: swapTo });
+    }
+    // habilidade do núcleo (Voltrix: botão também dispara pulsos durante a janela)
+    if (inp.abilityPressed) {
+      if (this.coreCtl.window > 0 && this.coreCtl.charges > 0) this._voltrixDash(wish, mag, ctx);
+      else if (!this.act && !this.dash && S.grounded) {
+        if (this.coreCtl.begin(sys)) this._startAction({ kind: 'ability', name: 'ability', frames: ABILITY.frames, event: ABILITY.event });
+        else this.events.push({ type: 'denied', what: this.coreCtl.ready ? (sys.actionsAllowed ? 'energia' : 'calor') : 'recarga' });
+      }
+    }
+    // interação
+    if (inp.interactPressed && this.interactTarget && !this.act && !this.dash && S.grounded) {
+      const it = this.interactTarget;
+      this.yawTo = yawFromDir(_v[8].subVectors(it.pos, S.pos));
+      this._startAction({ kind: 'interact', name: it.kind, frames: it.frames || 50, point: (it.handPoint || it.pos).clone(), target: it, fired: false });
+    }
+    if (this.act && this.act.kind === 'interact' && this.yawTo != null) S.yaw = moveTowardsAngle(S.yaw, this.yawTo, 6 * dt);
+    // ataque (único botão; usa a arma equipada)
+    if (inp.attack) this.attackHeldT += dt; else this.attackHeldT = 0;
+    if (def.kind === 'melee') this._meleeInput(inp, sys);
+    else this._rangedInput(dt, inp, sys, aimDir);
+    if (inp.attackPressed || inp.attack) this.combatT = 6;
+  }
+  _cancelable() { const a = this.act; if (!a) return true; if (a.kind === 'blade') return a.frame >= BLADE[a.name].cancel; if (a.kind === 'interact') return false; if (a.kind === 'swap') return false; return a.frame > (a.frames * 0.7); }
+  _startAction(a) {
+    a.frame = 0; a.prevFrame = 0; this.act = a; const S = this.S;
+    S.action = { kind: a.kind, name: a.name, frame: 0, frames: a.frames, handTarget: null, grabFrame: a.grabFrame, point: a.point || null };
+    if (a.kind === 'blade') { this.blade.hitId = newHitId('lam'); this.blade.valid = false; this.blade.hits = 0; }
+  }
+  _endAction(interrupted = false) {
+    const a = this.act; this.act = null; const S = this.S;
+    S.action = null; S.actionSpine = null; S.actionPelvis = 0; S.actionPelvisYaw = 0; S.actionShift = 0;
+    if (a && a.kind === 'swap' && interrupted) { // garante estado consistente: arma nova na mão
+      this.weapons.forEach((w, i) => (i === a.to ? (w.inHand || this._toHand(w)) : (w.inHand && this._toStow(w))));
+      this.wi = a.to;
+    }
+    if (a && a.kind === 'blade' && !interrupted && this.comboQueued) { this.comboQueued = false; this._startBlade(['light1', 'light2', 'light3'][this.comboIndex]); }
+    this.yawTo = null;
+  }
+  _actionStep(a, ctx) {
+    const S = this.S, f = a.frame;
+    S.action.frame = f;
+    if (a.kind === 'blade') {
+      const k = BLADE[a.name];
+      S.actionSpine = sampleKeys(k.spine, f, S.actionSpine || []);
+      const pv = sampleKeys(k.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
+      // combo: próximo golpe a partir da janela de cancelamento
+      if (this.comboQueued && f >= k.cancel && a.name !== 'heavy') { const nx = ['light1', 'light2', 'light3'][this.comboIndex]; this.comboQueued = false; this.act = null; if (!this._startBlade(nx)) this._endAction(true); }
+    } else if (a.kind === 'ability') {
+      S.actionSpine = sampleKeys(ABILITY.spine, f, S.actionSpine || []);
+      S.actionPelvis = sampleKeys(ABILITY.pelvis, f)[0];
+      if (!a.fired && f >= a.event) { a.fired = true; this.coreCtl.trigger(ctx); }
+    } else if (a.kind === 'swap') {
+      const from = this.weapons[a.from], to = this.weapons[a.to];
+      if (f < SWAP.stow) { // mão leva a arma atual ao soquete, contornando o corpo (por fora do ombro/quadril)
+        const tg = this._socketWorld(from, _v[8]);
+        S.action.handTarget = f < SWAP.stow * 0.5 ? this._swapWaypoint(tg, new V3()) : tg.clone();
+      } else if (f < SWAP.grab) {
+        if (!a.stowed) { a.stowed = true; this._toStow(from); this.wi = a.to; this.events.push({ type: 'swapLock', phase: 'encaixe', weapon: from.def.id }); }
+        const tg = this._socketWorld(to, _v[8]);
+        S.action.handTarget = f < SWAP.stow + (SWAP.grab - SWAP.stow) * 0.45 ? this._swapWaypoint(tg, new V3()) : tg.clone();
+        this.wiHidden = true;
+      } else {
+        if (!a.grabbed) { a.grabbed = true; this._toHand(to); this.events.push({ type: 'swapLock', phase: 'destrava', weapon: to.def.id }); }
+        S.action.handTarget = null;
+        if (!a.locked && f >= SWAP.lock) { a.locked = true; this.events.push({ type: 'swapLock', phase: 'trava', weapon: to.def.id }); }
+      }
+      S.actionSpine = [0.06 * Math.sin(Math.PI * f / SWAP.frames), -0.25 * Math.sin(Math.PI * clamp(f / SWAP.grab, 0, 1)), 0];
+    } else if (a.kind === 'interact') {
+      S.actionSpine = [0.12 * Math.sin(Math.PI * f / a.frames), 0, 0];
+      S.actionPelvis = -0.05 * Math.sin(Math.PI * f / a.frames);
+      if (!a.fired && f >= a.frames * 0.48) { a.fired = true; this.events.push({ type: 'interact', kind: a.name }); a.target.activate && a.target.activate(this, ctx); }
+    }
+  }
+  // ponto de passagem da mão fora da silhueta: acima/por fora do ombro (costas) ou por fora do quadril
+  _swapWaypoint(target, out) {
+    const b = this.rig.bones, yaw = this.S.yaw;
+    const fwd = _v[9].set(Math.sin(yaw), 0, Math.cos(yaw)), right = _v[10].set(-Math.cos(yaw), 0, Math.sin(yaw));
+    const c = b.chest.getWorldPosition(_v[11]);
+    const back = (target.x - c.x) * fwd.x + (target.z - c.z) * fwd.z < -0.05;
+    if (back) return b.upperArm_R.getWorldPosition(out).addScaledVector(right, 0.32).addScaledVector(fwd, -0.04).setY(out.y + 0.14);
+    return out.copy(target).addScaledVector(right, 0.22).setY(target.y + 0.08);
+  }
+  _socketWorld(w, out) {
+    const st = STOW[w.def.id]; const s = this.rig.sockets[st.socket] || this.rig.sockets.stowBack;
+    return s.getWorldPosition(out);
+  }
+
+  // ---------- lâmina ----------
+  _meleeInput(inp, sys) {
+    const a = this.act;
+    if (inp.attackPressed) {
+      if (!a && !this.dash) { this.heavyArmed = true; this._startBlade('light1'); this.comboIndex = 1; }
+      else if (a && a.kind === 'blade' && a.name !== 'heavy' && a.frame > 6) { this.comboQueued = true; }
+    }
+    // segurar: golpe pesado (0–15 preparação/pressão; 16–28 descarga; 29–34 contato; 35–55 recuperação)
+    if (inp.attack && this.heavyArmed && this.attackHeldT > 0.3 && a && a.kind === 'blade' && a.name === 'light1' && a.frame < 10) {
+      this.heavyArmed = false;
+      if (!sys.heavyAllowed) { this.events.push({ type: 'denied', what: sys.critical || sys.temperature >= 100 ? 'calor' : 'pressao' }); return; }
+      const def = this.weapon.def;
+      if (!sys.spend(def.energy * (def.heavy.energyMul - 1), 'pesado')) return;   // golpe leve já pago
+      sys.addHeat(def.heat * (def.heavy.heatMul - 1), 'arma'); sys.usePressure(10);
+      this.act = null; this._startAction({ kind: 'blade', name: 'heavy', frames: BLADE.heavy.frames, heavy: true, paid: true });
+      this.comboIndex = 0; this.comboQueued = false;
+      this.events.push({ type: 'heavyCharge' });
+    }
+    if (!inp.attack) this.heavyArmed = false;
+  }
+  _startBlade(name) {
+    const sys = this.sys, def = this.weapon.def;
+    if (!sys.actionsAllowed) { this.events.push({ type: 'denied', what: 'calor' }); return false; }
+    if (!sys.spend(def.energy, 'lamina')) return false;
+    sys.addHeat(def.heat, 'arma');
+    this._startAction({ kind: 'blade', name, frames: BLADE[name].frames });
+    this.comboIndex = name === 'light1' ? 1 : name === 'light2' ? 2 : 0;
+    this.events.push({ type: 'swing', name });
+    return true;
+  }
+
+  // ---------- armas de projétil ----------
+  _rangedInput(dt, inp, sys, aimDir) {
+    const w = this.weapon, def = w.def;
+    if (this.act && this.act.kind !== 'ranged') { this.cannon = null; this.S.charge = 0; return; }
+    if (def.kind === 'rifle') {
+      // pressionado: disparo contínuo no intervalo (ação contínua compatível)
+      if (inp.attack || inp.attackPressed) {
+        this.raiseHold = 0.9;
+        if (w.cooldown <= 0 && this.raise > 0.55 && !this.dash) {
+          if (!sys.actionsAllowed) { if (inp.attackPressed) this.events.push({ type: 'denied', what: 'calor' }); return; }
+          if (!sys.spend(def.energy, 'fuzil')) return;
+          sys.addHeat(def.heat, 'arma');
+          w.cooldown = def.interval / this.coreCtl.atkSpeedMul();
+          this.fireQueued = { w };
+        }
+      }
+    } else if (def.kind === 'cannon') {
+      if (this.cannon) {
+        const c = this.cannon; c.t += dt;
+        this.S.charge = clamp(c.t / c.dur, 0, 1);
+        if (!sys.actionsAllowed) { this.cannon = null; this.S.charge = 0; this.events.push({ type: 'denied', what: 'calor' }); return; }
+        if (c.t >= c.dur && this.raise > 0.6) { this.fireQueued = { w, cannon: true }; this.cannon = null; this.S.charge = 0; w.cooldown = def.interval / this.coreCtl.atkSpeedMul(); }
+      } else if (inp.attackPressed && w.cooldown <= 0 && !this.dash) {
+        if (!sys.highPowerAllowed) { this.events.push({ type: 'denied', what: 'calor' }); return; }
+        if (!sys.spend(def.energy, 'canhao')) return;
+        sys.addHeat(def.heat * 0.4, 'arma');
+        const slow = sys.temperature >= 80 ? 1.35 : 1;
+        this.cannon = { t: 0, dur: def.charge * slow }; this.raiseHold = 1.6;
+        this.events.push({ type: 'cannonCharge' });
+      }
+      if (this.cannon) this.raiseHold = Math.max(this.raiseHold, 0.8);
+    }
+  }
+  _fire(ctx) {
+    const q = this.fireQueued; this.fireQueued = null;
+    const w = q.w, def = w.def, sys = this.sys, S = this.S;
+    if (!w.inHand) return;
+    const muzzle = w.muzzle.getWorldPosition(_v[0]);
+    const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
+    // não dispara de dentro de paredes: se a boca estiver atrás de um obstáculo, nasce no ponto de contato
+    const toM = _v[2].subVectors(muzzle, chest); const lm = toM.length(); toM.divideScalar(lm);
+    const block = this.world.raycast(chest, toM, lm, { ignore: (c) => c.tag === 'actor' });
+    if (block) muzzle.copy(block.point).addScaledVector(toM, -0.05);
+    let target = this.aimPoint;
+    if (this.lock && this.lockAcq >= 1 && this.settings.aimAssist !== false) target = this.lock.lockPoint;
+    const dir = _v[3].subVectors(target, muzzle).normalize();
+    // dispersão: precisão do chassis, movimento, mira, sensores
+    const moving = Math.hypot(S.vel.x, S.vel.z) > 1 ? 1.6 : 1;
+    const spread = (def.spread || 0.5) * DEG * this.stats.dispersion * moving * (S.aiming ? 0.55 : 1) / this.sys.aimMul;
+    const r1 = (Math.random() - 0.5) * 2 * spread, r2 = (Math.random() - 0.5) * 2 * spread;
+    const side = _v[4].crossVectors(dir, UPV).normalize(); const up2 = _v[5].crossVectors(side, dir);
+    dir.addScaledVector(side, r1).addScaledVector(up2, r2).normalize();
+    const dmg = def.damage * this.coreCtl.dmgMul(sys.temperature) * sys.powerMul * (q.cannon && sys.temperature >= 100 ? 0.75 : 1);
+    ctx.combat.fire({ pos: muzzle.clone(), dir: dir.clone(), speed: def.speed, range: def.range, damage: dmg, stab: def.stability, team: this.team, owner: this, kind: def.id, splash: def.splash || 0, radius: q.cannon ? 0.18 : 0.06, color: def.color });
+    w.fired = true;
+    if (q.cannon) {
+      S.recoil = 2.4; sys.addHeat(def.heat * 0.6, 'arma'); sys.usePressure(6);
+      // recuo físico limitado: empurra o corpo para trás
+      const back = _v[6].copy(dir).setY(0).normalize().multiplyScalar(-3.2 / Math.max(0.6, this.sys.stabilityMul));
+      S.vel.add(back); this.anim.hit(_v[7].copy(dir).negate(), 0.35, S.yaw);
+      this.events.push({ type: 'fire', kind: 'canhao', pos: muzzle.clone(), dir: dir.clone() });
+    } else {
+      S.recoil = 1.0;
+      this.events.push({ type: 'fire', kind: 'fuzil', pos: muzzle.clone(), dir: dir.clone() });
+    }
+  }
+
+  // ---------- dash: 0–3 direção; 4–8 impulso; 9–16 deslocamento com varredura; 17–25 frenagem ----------
+  _tryDash(inp, wish, mag, ctx) {
+    const S = this.S, sys = this.sys, d = this.ch.dash;
+    if (this.coreCtl.window > 0 && this.coreCtl.charges > 0) { this._voltrixDash(wish, mag, ctx); return; }
+    if (this.dash || this.dashCd > 0) return;
+    if (this.act && !this._cancelable()) return;
+    if (!S.grounded && this.airDashUsed) return;
+    if (!sys.actionsAllowed) { this.events.push({ type: 'denied', what: 'calor' }); return; }
+    if (sys.pressureLocked) { this.events.push({ type: 'denied', what: 'pressao' }); return; }
+    const cost = d.cost * (1 + (this.mods.dashCost || 0)) * this.coreCtl.dashCostMul();
+    if (!sys.spend(cost, 'dash')) return;
+    sys.addHeat(d.heat, 'motores'); sys.usePressure(d.pressure);
+    if (this.act) this._endAction(true);
+    this.cannon = null; S.charge = 0;
+    const dir = new V3();
+    if (inp.dashDir) dir.copy(inp.dashDir); else if (mag > 0) dir.copy(wish); else this.forward(dir).negate();
+    dir.y = 0; dir.normalize();
+    const dist = d.dist * this.coreCtl.dashDistMul() * (sys.pBand.id === 'limitada' ? 0.75 : 1);
+    this._beginDash(dir, dist, false);
+    this.dashCd = 0.7 * this.coreCtl.dashIntervalMul();
+    if (!S.grounded) this.airDashUsed = true;
+  }
+  _beginDash(dir, dist, voltrix) {
+    const S = this.S;
+    const vp = dist * 60 / 16.1;
+    const c = Math.cos(S.yaw), s = Math.sin(S.yaw);
+    const local = new V3(dir.x * c - dir.z * s, 0, dir.x * s + dir.z * c); // x esq, z frente
+    this.dash = { frame: 0, dir, vp, local, voltrix, hitId: newHitId('dash'), start: S.pos.clone() };
+    S.dash = { frame: 0, local };
+    this.events.push({ type: 'dash', pos: S.pos.clone(), dir: dir.clone(), voltrix });
+  }
+  _voltrixDash(wish, mag, ctx) {
+    const cc = this.coreCtl; if (this.dash) return;
+    cc.charges--; this.sys.addHeat(cc.ab.heatPerDash, 'motores');
+    const dir = mag > 0 ? wish.clone() : this.forward(new V3());
+    if (this.act) this._endAction(true);
+    this._beginDash(dir, cc.ab.dist, true);
+  }
+  _dashMove(dt, ctx) {
+    const D = this.dash, S = this.S;
+    D.frame += dt * 60;
+    const f = D.frame;
+    let v = 0;
+    if (f < DASH.orient) v = 0;
+    else if (f < DASH.impulse + 1) v = D.vp * smooth((f - DASH.orient) / (DASH.impulse + 1 - DASH.orient));
+    else if (f < DASH.travel + 1) v = D.vp;
+    else v = D.vp * lerp(1, 0.2, smooth((f - DASH.travel - 1) / (DASH.frames - DASH.travel - 1)));
+    // giro durante a orientação para dashes frontais
+    if (f < DASH.orient + 2 && D.local.z > 0.5) S.yaw = moveTowardsAngle(S.yaw, yawFromDir(D.dir), 12 * dt);
+    S.vel.x = D.dir.x * v; S.vel.z = D.dir.z * v;
+    if (!S.grounded) S.vel.y = Math.max(S.vel.y, f < DASH.travel ? 0 : S.vel.y);
+    S.dash.frame = f;
+    // Voltrix: contato causa dano ao longo do trajeto
+    if (D.voltrix && f > DASH.orient && f < DASH.travel + 2) {
+      const a = _v[8].set(S.pos.x, S.pos.y + 1.1, S.pos.z), b = _v[9].copy(a).addScaledVector(D.dir, 0.8);
+      ctx.combat.hitCapsule(a, b, 0.9, { damage: this.coreCtl.ab.dmg * this.coreCtl.dmgMul(this.sys.temperature), stab: 25, dir: D.dir.clone(), hitId: D.hitId, team: this.team, kind: 'eletrico', owner: this });
+    }
+    if (f >= DASH.frames) { this.dash = null; S.dash = null; S.mode = S.grounded ? 'ground' : 'air'; }
+  }
+
+  // ---------- salto: 0–6 compressão; 7–12 impulso; ar; pré-contato; contato/amortecimento ----------
+  _jumpTick(dt, inp, ctx) {
+    const S = this.S, J = this.jump;
+    if (J && J.phase === 'prep') {
+      J.t += dt;
+      if (J.t >= J.prep) {
+        const h = this.ch.jump.height * this.coreCtl.jumpMul() * (this.sys.pBand.id === 'limitada' || this.sys.pressureLocked ? 0.7 : 1);
+        S.vel.y = Math.sqrt(2 * GRAVITY * h);
+        S.grounded = false; J.phase = 'rise'; J.t = 0; this.sys.usePressure(5);
+        this.events.push({ type: 'jump', pos: S.pos.clone() });
+      }
+    } else if (J && J.phase === 'rise') { J.t += dt; if (S.vel.y <= 0.5) J.phase = 'air'; }
+    S.jump = J ? { phase: J.phase, t: J.t, prep: J.prep } : null;
+  }
+
+  // ---------- movimento com colisão (cápsula) e apoio no chão ----------
+  _move(dt, rootDelta, ctx) {
+    const S = this.S, r = this.radius, world = this.world;
+    const delta = _v[6].copy(S.vel).multiplyScalar(dt).add(rootDelta);
+    // plataforma móvel: carrega o robô
+    if (S.grounded && this.groundCol && this.groundCol.kinematic) {
+      delta.addScaledVector(this.groundCol.vel, dt);
+      if (this.groundCol.angVelY) { S.yaw += this.groundCol.angVelY * dt; const rel = _v[7].subVectors(S.pos, this.groundCol.center); const a = this.groundCol.angVelY * dt; const c = Math.cos(a), s = Math.sin(a); delta.x += rel.x * c + rel.z * s - rel.x; delta.z += -rel.x * s + rel.z * c - rel.z; }
+    }
+    // varredura horizontal (não atravessa paredes em velocidade de dash)
+    const hd = _v[8].set(delta.x, 0, delta.z); const hl = hd.length();
+    if (hl > r * 0.5) {
+      hd.divideScalar(hl);
+      const o = _v[9].set(S.pos.x, S.pos.y + this.stepUp + r + 0.05, S.pos.z);
+      const h = world.sphereCast(o, hd, r * 0.92, hl, { ignore: (c) => c.tag === 'actor' || !!c.body });
+      if (h) { const k = Math.max(0, h.dist - 0.02) / hl; delta.x *= k; delta.z *= k; }
+    }
+    S.pos.add(delta);
+    // contatos laterais/teto (2 iterações)
+    for (let it = 0; it < 2; it++) {
+      const a = _v[7].set(S.pos.x, S.pos.y + this.stepUp + r * 0.6, S.pos.z), b = _v[8].set(S.pos.x, S.pos.y + this.height - r, S.pos.z);
+      const cs = world.capsuleContacts(a, b, r, this._cs || (this._cs = []), { ignore: (c) => c.tag === 'actor' });
+      for (const c of cs) {
+        const n = c.normal;
+        if (c.collider.body) { this._pushBody(c, dt); }
+        if (n.y > 0.6) continue;               // chão tratado pela sonda
+        if (n.y < -0.5) { S.pos.y -= c.depth; if (S.vel.y > 0) S.vel.y = 0; continue; }
+        const nh = _v[9].set(n.x, 0, n.z); const l = nh.length(); if (l < 1e-4) continue; nh.divideScalar(l);
+        const push = c.collider.body ? c.depth * 0.5 : c.depth;
+        S.pos.addScaledVector(nh, push);
+        const vn = S.vel.x * nh.x + S.vel.z * nh.z;
+        if (vn < 0) { S.vel.x -= nh.x * vn; S.vel.z -= nh.z * vn; }
+        if (c.collider.tag === 'boss' && c.collider.vel) { S.vel.x += c.collider.vel.x * 0.2; S.vel.z += c.collider.vel.z * 0.2; }
+      }
+    }
+    // sonda do chão
+    const wasGrounded = S.grounded;
+    const rising = S.vel.y > 0.5;
+    const probe = this.stepUp + (wasGrounded ? 0.35 : 0.05) + Math.max(0, -S.vel.y * dt);
+    const o = _v[7].set(S.pos.x, S.pos.y + this.stepUp + r * 0.9, S.pos.z);
+    const h = rising ? null : world.sphereCast(o, _v[8].set(0, -1, 0), r * 0.85, probe + r * 0.05, { ignore: (c) => c.tag === 'actor' });
+    if (h && h.normal.y > 0.55) {
+      const gy = o.y - h.dist - r * 0.85;   // centro da esfera no contato menos o raio
+      if (!wasGrounded) this._land(gy);
+      S.pos.y = gy; S.grounded = true; if (S.vel.y < 0) S.vel.y = 0;
+      this.groundCol = h.collider; this.groundMat = h.collider.matName; this.groundN.copy(h.normal);
+      // empurrão de rampa íngreme: escorrega levemente
+      if (h.normal.y < 0.75) { S.vel.x += h.normal.x * 4 * dt; S.vel.z += h.normal.z * 4 * dt; }
+    } else {
+      if (wasGrounded && !rising && !this.jump) this.events.push({ type: 'leaveGround' });
+      S.grounded = false; this.groundCol = null;
+    }
+    if (S.grounded) { this.airT = 0; this.airDashUsed = false; this.landT += dt; } else { this.airT += dt; this.peakVy = Math.min(this.peakVy, S.vel.y); }
+    // estado do animador
+    if (this.dash) S.mode = 'dash';
+    else S.mode = S.grounded ? 'ground' : 'air';
+    if (!S.grounded) {
+      // recolhe pernas após o impulso; pré-contato estima o chão e alinha pés
+      S.airTuck = clamp(this.airT / 0.25, 0, 1) * (S.vel.y > -4 ? 1 : 0.7);
+      const gd = world.raycast(_v[7].set(S.pos.x, S.pos.y + 0.3, S.pos.z), _v[8].set(0, -1, 0), 8, { ignore: (c) => c.tag === 'actor' });
+      const tc = gd && S.vel.y < 0 ? (gd.dist - 0.3) / Math.max(1, -S.vel.y) : 9;
+      S.preContact = clamp(1 - (tc - 0.05) / 0.25, 0, 1);
+    } else { S.preContact = 0; }
+  }
+  _land(gy) {
+    const S = this.S;
+    const v = -Math.min(S.vel.y, this.peakVy);
+    S.landImpact = v; this.landT = 0; this.peakVy = 0;
+    if (this.jump) this.jump = null;
+    S.jump = null;
+    this.events.push({ type: 'land', strength: v / 10, pos: new V3(S.pos.x, gy, S.pos.z), mat: this.groundMat });
+    // queda alta: compressão forte, perda de equilíbrio limitada
+    if (v > 16) { this.balance += (v - 16) * 6; this.balanceT = 0; this.sys.usePressure(4); }
+  }
+  _pushBody(c, dt) {
+    const b = c.collider.body; const S = this.S;
+    const n = c.normal; // aponta da caixa para o robô
+    const push = _v[9].set(-n.x, 0, -n.z); if (push.lengthSq() < 1e-4) return; push.normalize();
+    const vrel = (S.vel.x - b.vel.x) * push.x + (S.vel.z - b.vel.z) * push.z;
+    if (vrel <= 0) return;
+    const Fmax = 9000 * this.sys.forceMul;          // força limitada
+    const J = Math.min(Fmax * dt, vrel * Math.min(b.mass, this.mass) * 0.6);
+    b.applyImpulse(push.clone().multiplyScalar(J), c.point);
+    // resistência: corpo pesado freia o robô
+    const k = clamp(b.mass / (b.mass + this.mass), 0, 0.9);
+    S.vel.x -= push.x * vrel * k * 0.5; S.vel.z -= push.z * vrel * k * 0.5;
+  }
+
+  // ---------- pós-pose: varredura da lâmina, disparo pela boca real, volumes de dano ----------
+  _postPose(dt, inp, ctx) {
+    const S = this.S, rig = this.rig;
+    rig.root.updateMatrixWorld(true);
+    // volumes de dano (esferas nos ossos)
+    for (const h of this.hurt) {
+      const a = rig.bones[h.a].getWorldPosition(h.c);
+      if (h.b) a.lerp(rig.bones[h.b].getWorldPosition(_v[0]), 0.5);
+      if (h.a === 'head') h.c.y += 0.08;
+    }
+    rig.bones.chest.getWorldPosition(this.center);
+    this.lockPoint.copy(this.center);
+    // lâmina
+    const w = this.weapon, a = this.act;
+    if (w.def.kind === 'melee' && w.inHand) {
+      const B = this.blade;
+      B.pa.copy(B.a); B.pb.copy(B.b);
+      w.bladeBase.getWorldPosition(B.a); w.bladeTip.getWorldPosition(B.b);
+      if (a && a.kind === 'blade') {
+        const k = BLADE[a.name];
+        const hitW = a.name === 'heavy' ? [27, 35] : k.hit;
+        const active = a.frame >= hitW[0] && a.frame <= hitW[1] + 1;
+        if (active && B.valid && ctx) {
+          const def = w.def, heavy = a.name === 'heavy';
+          const dmg = def.damage * (heavy ? def.heavy.damageMul : 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
+          const stab = def.stability * (heavy ? def.heavy.stabMul : 1) * this.sys.forceMul;
+          const dir = _v[1].subVectors(B.b, B.pb); dir.y = 0; if (dir.lengthSq() < 1e-6) this.forward(dir); dir.normalize();
+          dir.lerp(this.forward(_v[2]), 0.5).normalize();
+          const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: B.pa, b0: B.pb, a1: B.a, b1: B.b, radius: 0.1, hitId: B.hitId, damage: dmg, stab, dir: dir.clone(), kind: heavy ? 'lamina_pesada' : 'lamina' });
+          if (hits.length) {
+            // micro-pausa de contato: braço sente a resistência
+            this.anim.hit(_v[3].copy(dir).negate(), 0.12, S.yaw);
+            this.events.push({ type: 'bladeHit', point: hits[0].point.clone(), heavy });
+          }
+        }
+        B.valid = true;
+      } else B.valid = false;
+    }
+    if (this.fireQueued && ctx) this._fire(ctx);
+  }
+
+  // ---------- travamento de alvo (assistência) ----------
+  _toggleLock(ctx, inp) {
+    if (this.lock) { this.lock = null; this.lockAcq = 0; this.events.push({ type: 'lock', on: false }); return; }
+    const camF = _v[0].set(Math.sin(inp.camYaw || 0), 0, Math.cos(inp.camYaw || 0));
+    let best = null, bs = -Infinity;
+    const range = 42 * this.sys.aimMul;
+    for (const e of ctx.combat.enemiesOf(this.team)) {
+      const to = _v[1].subVectors(e.lockPoint || e.center, this.S.pos); const d = to.length(); if (d > range) continue;
+      to.y = 0; to.normalize();
+      const s = to.dot(camF) * 2 - d / range + (e.isBoss ? 0.4 : 0);
+      if (to.dot(camF) < 0.2) continue;
+      if (s > bs) { bs = s; best = e; }
+    }
+    if (best) { this.lock = best; this.lockAcq = 0; this.lockLost = 0; this.events.push({ type: 'lock', on: true }); }
+    else this.events.push({ type: 'denied', what: 'alvo' });
+  }
+  _updateLock(dt, ctx) {
+    const L = this.lock; if (!L) return;
+    if (!L.alive) { this.lock = null; return; }
+    // aquisição progressiva (coprocessador +15%), sensores danificados reduzem assistência
+    this.lockAcq = Math.min(1, this.lockAcq + dt / (0.35 / (1 + (this.mods.lockSpeed || 0))) * this.sys.aimMul);
+    const p = L.lockPoint || L.center;
+    const d = p.distanceTo(this.center);
+    const dir = _v[0].subVectors(p, this.center).normalize();
+    const occl = this.world.raycast(this.center, dir, d - 0.5, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
+    if (occl || d > 50) this.lockLost += dt; else this.lockLost = 0;
+    if (this.lockLost > 1.5) { this.lock = null; this.events.push({ type: 'lock', on: false }); }
+  }
+
+  // ---------- dano recebido ----------
+  receiveHit(hit) {
+    if (this.dead || this.boot) return null;
+    const S = this.S, sys = this.sys;
+    // esquiva: janela de impulso/deslocamento do dash
+    if (this.dash && this.dash.frame >= 4 && this.dash.frame <= 14) return { evaded: true, damage: 0 };
+    let dmg = hit.damage;
+    const dir = hit.dir ? _v[0].copy(hit.dir) : _v[0].set(0, 0, 0);
+    // defesa: cobre a frente; impacto altera pose e pressão
+    let blocked = false;
+    if (S.defending && this.anim.defW.x > 0.4) {
+      const fwd = this.forward(_v[1]);
+      const front = -(dir.x * fwd.x + dir.z * fwd.z);
+      const k = front > 0.2 ? 0.65 : 0.25;
+      dmg *= 1 - k; blocked = front > 0.2;
+      sys.spend(Math.min(sys.energy, 2 + hit.damage * 0.03), 'defesa'); sys.usePressure(2 + (hit.stab || 0) * 0.08); sys.addHeat(1 + hit.damage * 0.01, 'corpo');
+    }
+    dmg *= this.coreCtl.impactMul(hit.kind);
+    if (this.mods.impactReduction && (hit.kind === 'impact' || hit.kind === 'splash')) dmg *= 1 - this.mods.impactReduction;
+    dmg *= 1 - this.coreCtl.reduction();
+    dmg = this.coreCtl.absorb(dmg);
+    sys.hp = Math.max(0, sys.hp - dmg);
+    // condição localizada
+    const part = hit.part || this._partAt(hit.point);
+    sys.damagePart(part, dmg * 0.1); if (part !== 'torso') sys.damagePart('torso', dmg * 0.02);
+    this.combatT = 8;
+    // equilíbrio: leve -> reação localizada; médio -> desloca tronco/passo corretivo; pesado -> queda
+    let st = (hit.stab || 0) / sys.stabilityMul / this.coreCtl.stabResist() / (1 + (this.mods.stability || 0) * 0);
+    if (S.defending) st *= 0.45 * this.coreCtl.defendStabMul();
+    this.balance += st; this.balanceT = 0;
+    const hd = _v[2].copy(dir); hd.y = 0; if (hd.lengthSq() < 1e-4) this.forward(hd).negate(); hd.normalize();
+    if (S.mode === 'ragdoll' || S.mode === 'recover') {
+      if (S.mode === 'ragdoll') this.rd.applyImpulse(hit.point, hd.clone().multiplyScalar(2 + st * 0.05), 0.8);
+    } else if ((this.balance >= 100 || st >= 70 || hit.launch) && this.armorT <= 0) {
+      this._knockdown(hd, st, hit);
+    } else if (this.balance > 55 || st >= 28) {
+      this.anim.hit(hd, 0.9, S.yaw);
+      S.correctiveStep = hd.clone().multiplyScalar(0.5);
+      S.vel.addScaledVector(hd, Math.min(6, st * 0.08));
+      this.stagger = Math.min(1, this.stagger + 0.6);
+      if (this.act && this.act.kind !== 'swap') this._endAction(true);
+      this.cannon = null; S.charge = 0;
+    } else {
+      this.anim.hit(hd, clamp(0.2 + st * 0.02, 0.15, 0.6), S.yaw);
+    }
+    this.events.push({ type: 'hurt', dmg, blocked, point: hit.point ? hit.point.clone() : this.center.clone(), part, kind: hit.kind });
+    return { damage: dmg, blocked, weak: 1 };
+  }
+  _partAt(p) {
+    if (!p) return 'torso';
+    let best = 'torso', bd = Infinity;
+    for (const h of this.hurt) { const d = h.c.distanceTo(p) - h.r; if (d < bd) { bd = d; best = h.part; } }
+    return best;
+  }
+  _knockdown(dir, st, hit) {
+    const S = this.S;
+    if (this.act) this._endAction(true);
+    this.dash = null; S.dash = null; this.jump = null; S.jump = null; this.cannon = null; S.charge = 0; S.defending = false;
+    const v = _v[3].copy(dir).multiplyScalar(clamp(st * 0.06, 3, 9)); v.y = hit.launch ? hit.launch : 2.5;
+    const stiff = clamp(0.5 * (this.sys.energy > 10 ? 1 : 0.5), 0.15, 0.6);
+    this.rig.root.updateMatrixWorld(true);
+    this.rd.start(v.clone().add(S.vel), [{ point: hit.point || this.center, dv: dir.clone().multiplyScalar(3), radius: 0.8 }], stiff);
+    S.mode = 'ragdoll'; this.balance = 0; this.ragT = 0;
+    this.events.push({ type: 'knockdown', pos: S.pos.clone() });
+  }
+  _ragdollTick(dt) {
+    const S = this.S, rd = this.rd;
+    this.ragT = (this.ragT || 0) + dt;
+    rd.step(dt); rd.applyToRig();
+    S.pos.copy(this.rig.root.position);
+    S.vel.set(0, 0, 0); S.grounded = false;
+    for (const c of rd.contacts) if (c && c.collider.material && rd.speed > 3 && Math.random() < 0.05) this.events.push({ type: 'impact', point: c.point.clone(), material: c.collider.matName, strength: 0.5 });
+    if (this.dead) return;
+    // recuperação: após assentar; sem energia mínima, aguarda (sem travar indefinidamente)
+    const settled = (rd.settleT > 0.25 && this.ragT > 0.7) || this.ragT > 3.2;
+    if (settled && (this.sys.energy > 4 || this.ragT > 6)) {
+      const arm = this.sys.condition.braco_R <= 25 ? 'R' : this.sys.condition.braco_L <= 25 ? 'L' : null;
+      const g = this.world.raycast(_v[0].set(rd.p[0].x, rd.p[0].y + 0.5, rd.p[0].z), _v[1].set(0, -1, 0), 4, { ignore: (c) => c.tag === 'actor' });
+      S.pos.y = g ? g.point.y : S.pos.y;
+      this.anim.startRecovery(rd, S, { allowWall: true, armDamaged: arm });
+      rd.active = false; S.mode = 'recover'; this.sys.usePressure(12);
+      this.events.push({ type: 'recoverStart', wall: !!this.anim.recovery.wall });
+    }
+  }
+  _recoverTick(dt) {
+    const R = this.anim.recovery; const S = this.S;
+    if (R && R.done && R.endPos) {
+      S.pos.copy(R.endPos); S.yaw = R.yaw; S.vel.set(0, 0, 0); S.mode = 'ground'; S.grounded = true;
+      this.anim.recovery = null; this.anim.beginBlend(0.3);
+      this.armorT = 1.0; this.events.push({ type: 'recovered' });
+    }
+    if (R) this.extraHeat += 0.4;
+  }
+  _die() {
+    this.dead = true; this.alive = false;
+    this.shutdown = { t: 0 };
+    if (this.S.mode !== 'ragdoll') { this.rig.root.updateMatrixWorld(true); this.rd.start(this.S.vel.clone(), [], 0.0); this.S.mode = 'ragdoll'; this.ragT = 0; }
+    this.rd.stiff = 0;   // colapso total apenas no desligamento
+    this.events.push({ type: 'shutdown', pos: this.S.pos.clone() });
+  }
+  _respawn() {
+    const S = this.S; S.pos.copy(this.spawn); S.vel.set(0, 0, 0); S.yaw = this.spawnYaw; S.mode = 'ground';
+    this.sys.hp = Math.max(1, this.sys.hp - this.sys.maxHp * 0.1);
+    this.anim.initialized = false; this.anim.resetInterp();
+    this.events.push({ type: 'respawn' });
+  }
+  applySlow(k, t) { this.slow = Math.max(this.slow, k); this.slowT = Math.max(this.slowT, t); }
+  _sysEvent(e) {
+    this.events.push({ ...e, sys: true });
+    if (e.type === 'partBand') this._damageLook(e.group, e.band);
+    if (e.type === 'critical' && e.on) { if (this.act && this.act.kind === 'blade') this._endAction(true); this.cannon = null; this.S.charge = 0; }
+  }
+  // desgaste visual por grupo: placas queimadas progressivamente; desativada apaga luzes do grupo
+  _damageLook(group, band) {
+    const parts = this._partsByGroup[group]; if (!parts) return;
+    const frac = { normal: 0, desgaste: 0.18, reduzida: 0.38, falhas: 0.6, desativada: 0.75 }[band] ?? 0;
+    parts.forEach((p, i) => {
+      const base = p.mesh.userData.baseMat;
+      const isPaint = p.mat === 'main' || p.mat === 'sec' || p.mat === 'extra' || p.mat === 'gray';
+      const isGlow = p.mat === 'emis';
+      const h = ((i * 2654435761) >>> 0) / 4294967296;
+      if (isPaint) p.mesh.material = h < frac ? scorchedMat() : base;
+      if (isGlow) p.mesh.visible = !(band === 'desativada' && h < 0.8);
+    });
+    this.damageLook[group] = band;
+  }
+
+  // ================= render (interpolado) =================
+  render(alpha, dt) {
+    const S = this.S;
+    this.anim.applyInterpolated(alpha);
+    // energia visual: inicialização / desligamento
+    if (this.boot) { const k = this.boot.t / this.boot.dur; this._setPower(smooth(k / 0.45)); this.rig.coreEmitter.update(dt, smooth(k / 0.2), 0); }
+    else if (this.shutdown) { this.shutdown.t += dt; const k = this.shutdown.t; this._setPower(Math.max(0, 1 - k / 1.2) * (k < 0.4 ? 1 : 0.6)); }
+    else if (this._power < 1) this._setPower(Math.min(1, this._power + dt * 2));
+    const T = this.sys.temperature;
+    const heat = clamp((T - 40) / 80, 0, 1);
+    const power = this.shutdown ? Math.max(0, 1 - this.shutdown.t / 2) : this.boot ? smooth(this.boot.t / this.boot.dur / 0.2) : 1;
+    // falhas: luzes do visor oscilam com sensores danificados
+    if (this.sys.condition.cabeca <= 25 && !this.shutdown && Math.random() < 0.04) this.rig.mats.visor.emissiveIntensity = this._visorBase * 0.2;
+    this.rig.updateMechanisms(dt, { heat, power, boost: this.coreCtl.boost, thrust: this.anim.recoveryThrust || 0 });
+    const w = this.weapon;
+    for (const ww of this.weapons) {
+      ww.heatVis = damp(ww.heatVis, ww === w ? clamp((this.sys.zoneTemp('arma') - 40) / 70, 0, 1) : 0, 2, dt);
+      ww.update(dt, { attacking: !!(this.act && this.act.kind === 'blade'), boost: this.coreCtl.boost, fired: ww.firedVis, charge: ww === w ? S.charge : 0, heat: ww.heatVis });
+      ww.firedVis = false;
+    }
+    this.anim.selfCol.updateDebug();
+  }
+  // caixas de colisão das peças (depuração / configuração "mostrar hitboxes")
+  setHitboxDebug(on) { this.anim.selfCol.setDebug(this.rig.root.parent, on); }
+  // marca disparo para o visual (o tick pode ocorrer várias vezes por quadro)
+  flushVisual() { for (const w of this.weapons) if (w.fired) w.firedVis = true; }
+
+  hud() {
+    const sys = this.sys, cc = this.coreCtl;
+    return {
+      ...sys.snapshot(),
+      weapons: this.weapons.map((w) => ({ id: w.def.id, name: w.def.name, kind: w.def.kind, cd: w.cooldown > 0 ? w.cooldown / w.def.interval : 0 })),
+      wi: this.wi, swapping: !!(this.act && this.act.kind === 'swap'),
+      ability: { name: cc.ab.name, core: cc.id, cd: cc.cdFrac, active: cc.active, window: cc.window, charges: cc.charges, ready: cc.canActivate(sys), field: !!cc.field, cost: cc.ab.cost },
+      barrier: cc.barrier, barrierMax: cc.barrierMax,
+      dashReady: this.dashCd <= 0 && !sys.pressureLocked, interact: this.interactTarget ? this.interactTarget.label : null,
+      lock: this.lock ? { acq: this.lockAcq, target: this.lock } : null,
+      charge: this.S.charge, mode: this.S.mode, booting: !!this.boot, dead: this.dead, defending: this.S.defending, balance: this.balance,
+    };
+  }
+}
+
+function moveV(v, target, maxDelta) {
+  const dx = target.x - v.x, dz = target.z - v.z; const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d < 1e-6) { v.x = target.x; v.z = target.z; return; }
+  v.x += dx / d * maxDelta; v.z += dz / d * maxDelta;
+}

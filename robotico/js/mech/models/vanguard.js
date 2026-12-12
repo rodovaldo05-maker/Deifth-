@@ -388,9 +388,11 @@ export function buildVanguard(rig) {
   const setSock = (name, bone, w, rot) => { const s = S[name]; if (!s) return; s.position.set(w[0], w[1], w[2]).sub(R[bone]); if (rot) s.rotation.set(...rot); };
   setSock('core', 'chest', [0, 1.93, 0.17]);
   setSock('backCore', 'chest', [0, 1.95, -0.172], [0, PI, 0]);
-  setSock('stowBack', 'chest', [0.0, 1.97, -0.23], [0, 0, PI * 0.78]);
-  setSock('stowBack2', 'chest', [0.0, 1.9, -0.25], [0, 0, -PI * 0.78]);
-  setSock('stowHip', 'pelvis', [-0.37, 1.42, -0.03], [0.12, 0, PI * 0.06]);
+  // armas guardadas fora do volume do corpo (medido pela autocolisão): fuzil e canhão cruzados em
+  // camadas distintas nas costas; lâmina inclinada para trás, por fora da perna direita
+  setSock('stowBack', 'chest', [-0.1, 1.95, -0.30], [0, 0, 0]);
+  setSock('stowBack2', 'chest', [0.12, 1.88, -0.44], [0, 0, 0]);
+  setSock('stowHip', 'pelvis', [-0.43, 1.43, -0.05], [0, 0, 0]);
   setSock('eye', 'head', [0, 2.368, 0.125]);
   rig.bones.head.scale.setScalar(1.08);
   return { coreScale: 0.9, backCoreScale: 1.5 };

@@ -122,9 +122,10 @@ export class MechRig {
     const sock = (name, bone, pos, rot) => { const o = new THREE.Object3D(); o.name = name; o.position.copy(pos).sub(this.rest[bone]); if (rot) o.rotation.set(...rot); this.bones[bone].add(o); this.sockets[name] = o; return o; };
     const CD = this.ch.bulk.chestD * 1.15;
     sock('core', 'chest', v(0, d.chestY + d.chestH * 0.46, 0.155 * CD + 0.022));
-    sock('stowBack', 'chest', v(0.0, d.chestY + d.chestH * 0.55, -0.2 * CD), [0, 0, PI * 0.78]);
-    sock('stowBack2', 'chest', v(0.0, d.chestY + d.chestH * 0.45, -0.24 * CD), [0, 0, -PI * 0.78]);
-    sock('stowHip', 'pelvis', v(-(d.hipW + 0.2 * this.ch.bulk.thigh), d.pelvisY - 0.02, -0.03), [0.12, 0, PI * 0.06]);
+    // soquetes sem rotação: a orientação da arma guardada vem de STOW (direção/dorso no espaço do soquete)
+    sock('stowBack', 'chest', v(-0.1, d.chestY + d.chestH * 0.55, -0.3 * CD));
+    sock('stowBack2', 'chest', v(0.12, d.chestY + d.chestH * 0.37, -0.44 * CD));
+    sock('stowHip', 'pelvis', v(-(d.hipW + 0.25 * this.ch.bulk.thigh), d.pelvisY - 0.02, -0.05));
     sock('eye', 'head', v(0, d.headY + d.head * 0.42, d.head * 0.45));
     if (this.ch.extras.includes('backCore')) sock('backCore', 'chest', v(0, d.chestY + d.chestH * 0.5, -0.155 * CD - 0.03), [0, PI, 0]);
   }

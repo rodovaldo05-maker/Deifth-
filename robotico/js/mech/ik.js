@@ -9,10 +9,12 @@ const _n = new V3(), _pp = new V3(), _t = new V3();
 
 // Resolve cadeia A(raiz) -> M(meio) -> E(extremidade) com comprimentos l1, l2 e direção de polo.
 // res: { mid, end, d1, d2, pole, reach } (vetores reaproveitados)
-export function twoBone(A, T, l1, l2, pole, res) {
+// minAng (opcional): ângulo interno mínimo na articulação do meio (limite mecânico de dobra)
+export function twoBone(A, T, l1, l2, pole, res, minAng = 0) {
   _n.subVectors(T, A);
   let d = _n.length();
-  const maxD = (l1 + l2) * 0.9993, minD = Math.abs(l1 - l2) + 0.02;
+  const maxD = (l1 + l2) * 0.9993;
+  const minD = Math.max(Math.abs(l1 - l2) + 0.02, minAng > 0 ? Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos(minAng)) : 0);
   res.reach = d / (l1 + l2);
   d = clamp(d, minD, maxD);
   if (_n.lengthSq() < 1e-10) _n.set(0, -1, 0); else _n.normalize();

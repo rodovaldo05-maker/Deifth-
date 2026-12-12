@@ -4,10 +4,26 @@
 import * as THREE from 'three';
 import { V3, Q, clamp, basisQuat } from '../core/math.js';
 import { GRAVITY } from './world.js';
+import { closestSegSeg } from '../mech/selfcollide.js';
 
 export const RD = { pelvis: 0, chest: 1, head: 2, lSh: 3, lEl: 4, lHa: 5, rSh: 6, rEl: 7, rHa: 8, lHip: 9, lKn: 10, lFt: 11, rHip: 12, rKn: 13, rFt: 14, lToe: 15, rToe: 16 };
 const N = 17;
 // mapeamento partícula -> osso cuja posição de mundo inicializa a partícula
+// segmentos com volume (cápsulas) para autocolisão: [partícula A, partícula B, segmento do corpo, grupo]
+const R_ = RD;
+const SEGS = [
+  [R_.pelvis, R_.chest, 'spine1', 'T'], [R_.lSh, R_.rSh, 'chest', 'T'], [R_.lHip, R_.rHip, 'pelvis', 'T'], [R_.chest, R_.head, 'head', 'T'],
+  [R_.lSh, R_.lEl, 'upperArm_L'], [R_.lEl, R_.lHa, 'foreArm_L'], [R_.rSh, R_.rEl, 'upperArm_R'], [R_.rEl, R_.rHa, 'foreArm_R'],
+  [R_.lHip, R_.lKn, 'thigh_L'], [R_.lKn, R_.lFt, 'shin_L'], [R_.lFt, R_.lToe, 'foot_L'],
+  [R_.rHip, R_.rKn, 'thigh_R'], [R_.rKn, R_.rFt, 'shin_R'], [R_.rFt, R_.rToe, 'foot_R'],
+];
+const SEG_PAIRS = [];
+for (let i = 0; i < SEGS.length; i++) for (let j = i + 1; j < SEGS.length; j++) {
+  const A = SEGS[i], B = SEGS[j];
+  if (A[3] && B[3]) continue;                                       // tronco rígido entre si
+  if (A[0] === B[0] || A[0] === B[1] || A[1] === B[0] || A[1] === B[1]) continue; // articulados
+  SEG_PAIRS.push([i, j]);
+}
 const SRC = ['pelvis', 'chest', 'head', 'upperArm_L', 'foreArm_L', 'hand_L', 'upperArm_R', 'foreArm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'toe_L', 'toe_R'];
 
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new Q(), _q2 = new Q();
@@ -58,7 +74,15 @@ export class Ragdoll {
     M(R.rSh, R.rHa, 0.0); this.minCons[this.minCons.length - 1][2] = (this.cons[18][2] + this.cons[19][2]) * 0.32;
     M(R.lHip, R.lFt, 0.0); this.minCons[this.minCons.length - 1][2] = (this.cons[20][2] + this.cons[21][2]) * 0.38;
     M(R.rHip, R.rFt, 0.0); this.minCons[this.minCons.length - 1][2] = (this.cons[22][2] + this.cons[23][2]) * 0.38;
-    this.minCons.push([R.lHa, R.chest, 0.28 * rig.scale], [R.rHa, R.chest, 0.28 * rig.scale], [R.lKn, R.rKn, 0.18 * rig.scale], [R.lFt, R.rFt, 0.16 * rig.scale], [R.lHa, R.pelvis, 0.22 * rig.scale], [R.rHa, R.pelvis, 0.22 * rig.scale]);
+    // autocolisão: raios das cápsulas ajustadas às peças (SelfCollider); sobreposição inicial é tolerada e
+    // relaxada aos poucos (sem explosão quando a queda começa com membros já cruzados)
+    const sc = rig.selfCol;
+    this.segR = SEGS.map(([a, b, name]) => (sc ? sc.radiusOf(name, this.r[a]) * 0.9 : Math.min(this.r[a], this.r[b])));
+    this.segAllow = SEG_PAIRS.map(([i, j]) => {
+      const A = SEGS[i], B = SEGS[j], rr = this.segR[i] + this.segR[j];
+      const d = Math.sqrt(closestSegSeg(this.p[A[0]], this.p[A[1]], this.p[B[0]], this.p[B[1]], _a, _b));
+      return Math.min(rr, d * 0.98);
+    });
     // pose-alvo protetora: a pose atual, levemente encolhida, no referencial do tronco
     this._frame(_a, _b, _c, _d);
     for (let i = 0; i < N; i++) this._toFrame(this.p[i], this.local[i]);
@@ -109,11 +133,36 @@ export class Ragdoll {
     for (let it = 0; it < 8; it++) {
       for (const [a, b, len] of this.cons) solveDist(this.p[a], this.p[b], len, 1);
       for (const [a, b, len] of this.minCons) { const d = this.p[a].distanceTo(this.p[b]); if (d < len) solveDist(this.p[a], this.p[b], len, 1); }
+      if (it % 2 === 0) this._selfCollide(dt);
       if (it % 2 === 1) this._collide();
     }
     this._collide(true);
     if (speed < 0.35) this.settleT += dt; else this.settleT = Math.max(0, this.settleT - dt * 2);
     this.speed = speed;
+  }
+  // cápsula x cápsula entre segmentos não articulados (braço não atravessa tronco, pernas não se cruzam)
+  _selfCollide(dt) {
+    if (!this.segAllow) return;
+    const off = this.rig.selfCol && this.rig.selfCol.enabled === false;
+    const st = this._st || (this._st = { s: 0, t: 0 });
+    let worst = 0;
+    for (let k = 0; k < SEG_PAIRS.length; k++) {
+      const [i, j] = SEG_PAIRS[k], A = SEGS[i], B = SEGS[j];
+      const rr = this.segR[i] + this.segR[j];
+      if (this.segAllow[k] < rr) this.segAllow[k] = Math.min(rr, this.segAllow[k] + dt * 0.12);
+      const a0 = this.p[A[0]], a1 = this.p[A[1]], b0 = this.p[B[0]], b1 = this.p[B[1]];
+      const d2 = closestSegSeg(a0, a1, b0, b1, _a, _b, st);
+      const lim = this.segAllow[k];
+      if (d2 < rr * rr) worst = Math.max(worst, rr - Math.sqrt(d2));
+      if (off || d2 >= lim * lim) continue;
+      const d = Math.sqrt(d2);
+      const n = _c.subVectors(_a, _b); if (d > 1e-5) n.divideScalar(d); else n.set(0, 1, 0);
+      const s = st.s, t = st.t, w0 = 1 - s, w1 = s, w2 = 1 - t, w3 = t;
+      const lam = (lim - d) / Math.max(1e-6, w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3);
+      a0.addScaledVector(n, lam * w0); a1.addScaledVector(n, lam * w1);
+      b0.addScaledVector(n, -lam * w2); b1.addScaledVector(n, -lam * w3);
+    }
+    this.selfPen = worst; // maior interpenetração entre cápsulas (antes desta correção)
   }
   _collide(friction) {
     let grounded = 0;

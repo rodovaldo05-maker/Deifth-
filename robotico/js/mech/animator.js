@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { V3, Q, clamp, clamp01, lerp, smooth, smoother, damp, Spring, Spring3, QuatSpring, sampleKeys, basisQuat, noise1, angleDiff, dirFromYaw, F, DEG, rng } from '../core/math.js';
 import { twoBone, newIK, setWorldQuat, AX, limitRelative } from './ik.js';
+import { SelfCollider } from './selfcollide.js';
 import { BLADE, ABILITY, RECOVER, RECOVER_STYLE, BLADE_READY } from './actions.js';
 import { FINGERS } from './rig.js';
 
@@ -55,6 +56,11 @@ export class MechAnimator {
     this.airPose = 0;
     this.initialized = false;
     this.restKnee = 0.04;
+    // autocolisão entre as peças do próprio corpo (cápsulas ajustadas às malhas)
+    this.selfCol = new SelfCollider(rig); rig.selfCol = this.selfCol;
+    this._pinned = { L: false, R: false };
+    // ângulo interno mínimo de cotovelo/joelho: peças vizinhas não se dobram uma dentro da outra
+    this.minElbow = 0.52; this.minKnee = 0.56;
   }
 
   // ===== inicialização dos pés no chão =====
@@ -98,7 +104,7 @@ export class MechAnimator {
     rig.root.updateMatrixWorld();
 
     if (S.mode === 'ragdoll') { this.mode = 'ragdoll'; this.initialized = false; return this._snapshot(); }
-    if (S.mode === 'recover') { this._recover(dt, S); return this._snapshot(); }
+    if (S.mode === 'recover') { this._recover(dt, S); this.selfCol.resolve(this, S); return this._snapshot(); }
     this.mode = 'loco';
 
     // plataformas móveis: pés plantados seguem o colisor
@@ -109,6 +115,7 @@ export class MechAnimator {
     this._legs(dt, S);
     this._arms(dt, S);
     this._fingers(dt, S);
+    this.selfCol.resolve(this, S);
     this._blendFromSnapshot(dt);
     return this._snapshot();
   }
@@ -134,8 +141,8 @@ export class MechAnimator {
       this.events.push({ type: 'step', side: f.side, pos: f.pos.clone(), mat: f.matName, strength: 1.4 });
     }
     const wantMove = (hs > 0.3 || S.moveMag > 0.15) && !S.braceFeet;
-    const steps = this.ch.run.steps * (0.55 + 0.45 * Math.min(sf, 1.2));
-    const fr = steps / 2;
+    // "passadas/s" do guia = ciclos completos (esq.+dir.) por segundo na corrida; cadência cai ao andar
+    const fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2));
     const duty = lerp(0.64, 0.4, smooth(sf));
     this.freq = fr; this.duty = duty;
     const swingDur = (1 - duty) / fr, stanceDur = duty / fr;
@@ -201,7 +208,9 @@ export class MechAnimator {
     const minSep = this.stanceW * 1.3;
     if (sep < minSep) tgt.addScaledVector(left, (minSep - sep) * f.s);
     // limita alcance da passada
-    const maxStride = this.d.legLen * 1.45;
+    // alcance da passada: cobre o deslocamento do corpo por ciclo (corrida) sem esticar além do possível
+    const hsp = Math.hypot(S.vel.x, S.vel.z);
+    const maxStride = Math.max(this.d.legLen * 1.45, hsp / Math.max(this.freq, 0.5) * 1.15 + 0.3);
     const fromD = _v[9].subVectors(tgt, f.from); fromD.y = 0;
     if (fromD.length() > maxStride) tgt.copy(f.from).addScaledVector(fromD.normalize(), maxStride);
     tgt.y = S.pos.y;
@@ -452,7 +461,7 @@ export class MechAnimator {
       // polo do joelho: frente do pé/corpo, levemente para fora
       const pole = _v[6].set(Math.sin(f.yaw), 0, Math.cos(f.yaw)).add(fwd).addScaledVector(left, f.s * 0.18).normalize();
       pole.y += 0.05;
-      twoBone(hip, ankle, d.thigh, d.shin, pole, this.ik);
+      twoBone(hip, ankle, d.thigh, d.shin, pole, this.ik, this.minKnee);
       const qT = basisQuat(AX.down, AX.fwd, this.ik.d1, this.ik.pole, _q[3]);
       setWorldQuat(thigh, qT);
       const qS = basisQuat(AX.down, AX.fwd, this.ik.d2, this.ik.pole, _q[4]);
@@ -543,7 +552,8 @@ export class MechAnimator {
     }
     // defesa: antebraços cobrem regiões vulneráveis
     if (defW > 0.02) {
-      const gR = toW([0.32, -0.12, 0.42], shR, new V3()), gL = toW([-0.3, -0.05, 0.45], shL, new V3());
+      // guarda à frente do tronco (não dentro dele): antebraços cruzam a ~10 cm da blindagem do peito
+      const gR = toW([0.3, -0.1, 0.56], shR, new V3()), gL = toW([-0.28, -0.03, 0.6], shL, new V3());
       if (rightIK && W && W.def.kind !== 'melee') {
         // arma longa erguida como escudo parcial
         rightIK.pos.lerp(gR, defW * 0.7);
@@ -591,26 +601,33 @@ export class MechAnimator {
     const spring = side === 'L' ? this.handL : this.handR;
     if (!this['_ikInit' + side]) { spring.reset(T.pos); this['_ikInit' + side] = true; }
     const p = spring.step(dt, T.pos);
+    this._armSolve(side, p, T.q);
+    // mantém servos dos braços sincronizados para transições suaves
+    this.servo['upperArm_' + side].reset(b['upperArm_' + side].quaternion);
+    this.servo['foreArm_' + side].reset(b['foreArm_' + side].quaternion);
+  }
+  // IK do braço sem mola (usado também para reposicionar a mão esquerda após a autocolisão)
+  _armSolve(side, p, tq) {
+    const b = this.rig.bones, d = this.d, s = side === 'L' ? 1 : -1;
+    this._pinned[side] = true;
     const sh = b['upperArm_' + side].getWorldPosition(_v[0]);
     // polo do cotovelo: para baixo, para trás e para fora
     const chestQ = b.chest.getWorldQuaternion(_q[2]);
     const pole = _v[1].set(0.55 * s, -0.6, -0.55).applyQuaternion(chestQ).normalize();
-    twoBone(sh, p, d.upperArm, d.foreArm, pole, this.ik);
+    twoBone(sh, p, d.upperArm, d.foreArm, pole, this.ik, this.minElbow);
     const qU = basisQuat(AX.down, AX.back, this.ik.d1, this.ik.pole, _q[3]);
     setWorldQuat(b['upperArm_' + side], qU);
     const qF = basisQuat(AX.down, AX.back, this.ik.d2, this.ik.pole, _q[4]);
     setWorldQuat(b['foreArm_' + side], qF);
     const hand = b['hand_' + side];
-    if (T.q) { const hq = _q[5].copy(T.q); limitRelative(qF, hq, 1.3); setWorldQuat(hand, hq); }
+    if (tq) { const hq = _q[5].copy(tq); limitRelative(qF, hq, 1.3); setWorldQuat(hand, hq); }
     else { hand.quaternion.identity(); hand.updateWorldMatrix(false, false); }
-    b['grip_' + side].updateWorldMatrix(false, false);
-    // mantém servos dos braços sincronizados para transições suaves
-    this.servo['upperArm_' + side].reset(b['upperArm_' + side].quaternion);
-    this.servo['foreArm_' + side].reset(b['foreArm_' + side].quaternion);
+    b['upperArm_' + side].updateWorldMatrix(false, true);
   }
+  _regripLeft(W) { const T = this._leftGrip(W); this._armSolve('L', T.pos, T.q); this.handL.reset(T.pos); }
   _armFK(side, dt, S) {
     const b = this.rig.bones, g = this.ch.gait, s = side === 'L' ? 1 : -1;
-    this['_ikInit' + side] = false;
+    this['_ikInit' + side] = false; this._pinned[side] = false;
     const sf = Math.min(this.sf || 0, 1.2);
     const ph = this.phase * Math.PI * 2 + (side === 'L' ? Math.PI : 0);
     const swing = this.moving ? Math.sin(ph) * g.armSwing * (0.35 + sf) : 0;
@@ -777,7 +794,7 @@ export class MechAnimator {
       const ank = rawTgt(side === 'L' ? 'lf' : 'rf', _v[4], true); ank.y += d.ankle;
       const hip = b['thigh_' + side].getWorldPosition(_v[3]);
       const pole = _v[5].copy(belly).multiplyScalar(1).addScaledVector(fwd, 0.4).addScaledVector(left, s * 0.15).normalize();
-      twoBone(hip, ank, d.thigh, d.shin, pole, this.ik);
+      twoBone(hip, ank, d.thigh, d.shin, pole, this.ik, this.minKnee);
       setWorldQuat(b['thigh_' + side], basisQuat(AX.down, AX.fwd, this.ik.d1, this.ik.pole, _q[3]));
       const qS = basisQuat(AX.down, AX.fwd, this.ik.d2, this.ik.pole, _q[4]);
       setWorldQuat(b['shin_' + side], qS);

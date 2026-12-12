@@ -1,0 +1,81 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Teste do controlador</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}#t{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;white-space:pre;text-shadow:0 0 3px #000}</style></head>
+<body><div id="t"></div><script type="module">
+// Bancada de teste: arena + robô + câmera, com script de entrada programável (window.__script)
+import * as THREE from 'three';
+import { Renderer } from '../js/render/renderer.js';
+import { buildArena } from '../js/render/arena.js';
+import { PhysicsWorld } from '../js/physics/world.js';
+import { Combat } from '../js/game/combat.js';
+import { MechActor } from '../js/game/actor.js';
+import { ThirdPersonCamera } from '../js/game/camera.js';
+import { Input } from '../js/game/input.js';
+import { CHASSIS_BY_ID } from '../js/data/chassis.js';
+import { CORE_BY_ID } from '../js/data/equipment.js';
+import { DEFAULT_SETTINGS } from '../js/core/save.js';
+const q = new URLSearchParams(location.search);
+window.__test = true;
+const settings = { ...DEFAULT_SETTINGS, quality: q.get('q') || 'medio', pointerLock: false };
+if (q.get('camdist')) settings.camDistance = +q.get('camdist');
+const R = new Renderer(document.body, settings);
+const world = new PhysicsWorld();
+const arena = buildArena(R.r, { world, grassMul: +(q.get('grass') ?? 0.4) });
+R.setScene(arena.scene);
+const combat = new Combat(world);
+const loadout = { weapons: (q.get('w') || 'lamina,fuzil,canhao').split(','), modules: ['criorradiador', 'capacitor'] };
+const sp = q.get('pos') ? new THREE.Vector3(...q.get('pos').split(',').map(Number)) : arena.spawn;
+const actor = new MechActor({ ch: CHASSIS_BY_ID.vanguard, core: CORE_BY_ID[q.get('core') || 'ignis'], loadout, world, scene: arena.scene, settings, spawn: sp, yaw: +(q.get('yaw') ?? Math.PI) });
+if (q.get('noboot')) actor.boot = null;
+if (q.get('selfcol') === '0') actor.anim.selfCol.enabled = false;
+if (q.get('measure')) actor.anim.selfCol.measure = true;
+let hitbox = !!q.get('hitbox'); actor.setHitboxDebug(hitbox);
+addEventListener('keydown', (e) => { if (e.code === 'KeyH') { hitbox = !hitbox; actor.setHitboxDebug(hitbox); } });
+combat.add(actor);
+const cam = new ThirdPersonCamera(R.camera, world, settings);
+cam.yaw = actor.S.yaw; if (q.get('camyaw')) cam.yaw = +q.get('camyaw');
+const input = new Input(R.r.domElement, settings);
+const ctx = { world, combat, interactables: arena.interactables, openMaintenance: () => {} };
+window.THREE = THREE;
+window.__g = { actor, cam, world, combat, arena, input, R, ticks: 0, log: [] };
+const STEP = 1 / 60; let acc = 0, last = performance.now(), tick = 0;
+const script = window.__script || (q.get('script') ? JSON.parse(decodeURIComponent(q.get('script'))) : null);
+function scripted(t) { // [{t0,t1, move:[x,y], attack, press:'jump', aim...}]
+  const o = { move: { x: 0, y: 0 } };
+  if (!script) return null;
+  for (const s of script) if (t >= s.t0 && t < s.t1) { if (s.move) o.move = { x: s.move[0], y: s.move[1] }; for (const k of ['attack', 'aim', 'defend', 'walk']) if (s[k]) o[k] = true; if (s.press && !s._done) { s._done = true; o[s.press] = true; } if (s.cam != null) cam.yaw = s.cam; }
+  return o;
+}
+function fixed(dt) {
+  tick++;
+  const simT = tick * dt;
+  let inp = input.consume(cam.yaw, cam.aimPoint.clone());
+  const sc = scripted(simT);
+  if (sc) { inp = { ...inp, ...sc, move: sc.move, camYaw: cam.yaw, aimPoint: cam.aimPoint.clone() }; }
+  arena.fixedUpdate(dt); world.step(dt);
+  actor.tick(dt, inp, ctx);
+  combat.step(dt);
+  for (const e of actor.events) if (!e.anim || e.type !== 'servo') window.__g.log.push([+(simT).toFixed(2), e.type, e.what || e.phase || e.name || '']);
+  actor.events.length = 0; combat.events.length = 0;
+  window.__g.ticks = tick;
+}
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const fixedDt = window.__fixedFrames ? STEP * window.__fixedFrames : dt;
+  acc += fixedDt; let n = 0;
+  while (acc >= STEP && n < 8) { fixed(STEP); acc -= STEP; n++; }
+  if (n === 8) acc = 0;
+  const l = input.frameLook(dt); cam.rotate(l.dx, l.dy);
+  actor.flushVisual(); actor.render(acc / STEP, dt);
+  cam.update(dt, actor, { combat });
+  arena.update(dt); arena.followShadow(actor.S.pos);
+  for (const b of world.bodies) if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); }
+  R.render();
+  const S = actor.S, H = actor.hud();
+  document.getElementById('t').textContent = `pos ${S.pos.x.toFixed(2)} ${S.pos.y.toFixed(2)} ${S.pos.z.toFixed(2)}  vel ${Math.hypot(S.vel.x, S.vel.z).toFixed(2)}  mode ${S.mode} gr ${S.grounded}\nHP ${H.hp | 0}/${H.maxHp}  UE ${H.energy.toFixed(1)}/${H.maxEnergy}  T ${H.temp.toFixed(1)}°C ${H.band.label}  P ${H.pressure.toFixed(0)}%  act ${actor.act ? actor.act.kind + ':' + actor.act.name + ' ' + (actor.act.frame | 0) : '-'}`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__ready = true;
+</script></body></html>
