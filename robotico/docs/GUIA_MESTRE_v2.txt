@@ -1,0 +1,192 @@
+PROJETO ROBÓTICO — GUIA MESTRE DE DESENVOLVIMENTO
+Especificação técnica e artística | Versão 2.0 | Português
+Destinatário: Claude (Opus 5.5, conforme indicado pelo proprietário do projeto).
+Responsável pelas artes de referência dos robôs: usuário, utilizando Gemini. Claude é responsável pela implementação do jogo, não pela geração das artes definitivas dos robôs.
+
+================================================================
+00. REGRAS INEGOCIÁVEIS — LEIA ANTES DE PROGRAMAR
+================================================================
+PRIORIDADE MÁXIMA: MOVIMENTAÇÃO FLUIDA, DETALHADA, RESPONSIVA E LEVEMENTE MECÂNICA.
+Todos os personagens, incluindo jogador e bosses, são máquinas. Não são humanos usando armaduras. Cada corpo é composto por peças rígidas independentes, articuladas, com movimentos primários e secundários sincronizados. O objetivo é qualidade visual e de animação de nível AAA, dentro do orçamento técnico da plataforma; não declarar essa qualidade atingida sem testes.
+
+REGRA OBRIGATÓRIA DE REFERÊNCIAS VISUAIS:
+Antes de iniciar ou modificar qualquer área que dependa de arte, verificar se a referência específica aprovada está disponível e pode ser inspecionada. Se não estiver, interromper SOMENTE a etapa artística afetada e pedir ao usuário a imagem correspondente. Não presumir acesso a imagens de outras conversas. Não substituir por imagens aleatórias, não inventar visual definitivo e não alterar silhuetas aprovadas sem autorização. Se a referência não mostrar uma vista indispensável, pedir essa vista ou autorização para completá-la. Se já houver referência suficiente, não pedir novamente. É permitido continuar sistemas independentes de arte com geometria provisória explicitamente identificada.
+Mensagem padrão: “Para implementar [área] com fidelidade, envie a imagem de referência aprovada de [elemento], preferencialmente com [vistas necessárias]. Posso continuar os sistemas independentes enquanto essa arte não estiver disponível.”
+Solicitar separadamente quando necessário: folha dos oito chassis; vistas frente, costas, 3/4 e pose T de cada chassis; folha do Titã Invokar; três armas; cinco núcleos; módulos auxiliares; HUD; menus; ícones; arena; materiais; efeitos e poses-chave. Uma folha de conceito não é automaticamente um modelo 3D, textura, rig ou sprite pronto.
+Registrar asset_id, versão, arquivo de referência, aprovação, escala, vistas disponíveis, lacunas e dependências. Não trocar uma arte aprovada silenciosamente.
+
+================================================================
+00-A. DIVISÃO DE RESPONSABILIDADES E EXECUÇÃO INDIVIDUAL
+================================================================
+CLAUDE: desenvolver, integrar, programar, modelar em 3D a partir das referências aprovadas, criar rigs, animações, física, sistemas, interfaces e testes. Não gerar nem substituir as ilustrações definitivas dos robôs por conta própria. O usuário produzirá essas imagens no Gemini e enviará os arquivos. Uma arte conceitual não contém automaticamente a malha tridimensional, peças ocultas, rig, colisores ou animações: construir esses recursos no motor conforme capacidade real e declarar limitações.
+GEMINI: gerar exclusivamente as referências solicitadas pelo usuário, seguindo o prompt separado de geração dos oito corpos. Não é responsável por programar o jogo. O usuário aprova as artes e as envia ao Claude.
+
+REGRA OBRIGATÓRIA: UM CHASSIS POR VEZ.
+Ordem: 01 Vanguard, 02 Razor, 03 Bastion, 04 Ravager, 05 Specter, 06 Glacier, 07 Aerion, 08 Atlas. Começar pelo Vanguard. Solicitar apenas a referência do chassis atualmente em desenvolvimento; não exigir que o usuário entregue os oito de uma vez. Se a referência adequada já foi enviada e pode ser inspecionada, reutilizá-la.
+Para cada chassis: (1) verificar referência e versão; (2) identificar todas as peças e seus pontos de rotação; (3) construir corpo modular e encaixes; (4) configurar rig e colisores; (5) desenvolver animações próprias; (6) integrar atributos, energia, calor, armas, módulos e núcleo intercambiável; (7) testar locomoção e recuperação contextual; (8) entregar resultado verificável, indicar limitações e solicitar aprovação antes de iniciar a arte/modelagem do próximo chassis. Não criar todos os corpos simultaneamente. A infraestrutura compartilhada pode ser implementada e testada enquanto se aguarda uma arte.
+Quando faltar uma arte: pedir uma imagem específica, dizendo exatamente qual corpo, componente, vista ou detalhe é necessário. Exemplo: “Envie a arte do Razor gerada no Gemini, em 3/4 e corpo inteiro. Se a parte traseira não estiver visível, pedirei essa vista antes de finalizar os propulsores e encaixes.” Não inventar uma forma definitiva para preencher lacunas. Se houver conflito entre imagens, solicitar confirmação da versão correta. Não usar fichas geradas posteriormente que tenham nomes ou atributos divergentes do catálogo aprovado.
+
+CRITÉRIO CENTRAL DE ANIMAÇÃO: ênfase na fluidez detalhada com caráter levemente mecânico. Utilizar curvas contínuas, aceleração progressiva, microcorreções de servo, compressão hidráulica, peso, balanço e travamentos breves apenas quando funcionalmente necessários. A máquina não deve andar como um humano disfarçado nem como um brinquedo com juntas travadas. Cada placa rígida, pistão, eixo, engrenagem e mecanismo se move de forma independente em função da pose e do esforço. O quadro-chave é apenas uma referência temporal; recalcular contatos e ajustar o movimento a cada tick da simulação. Priorizar esse critério antes de multiplicar conteúdo.
+
+Não reescrever sistemas funcionais sem necessidade. Inspecionar o projeto existente, fazer backup, trabalhar por etapas, testar e registrar alterações. Não fingir que uma funcionalidade foi implementada quando existe apenas um placeholder. Nome definitivo, engine e plataforma ainda não foram fixados neste guia; proposta técnica: 3D em terceira pessoa, controles móveis em paisagem e suporte PC, com eventual empacotamento Android. Confirmar antes de escolher uma arquitetura irreversível.
+
+================================================================
+01. VISÃO DO JOGO
+================================================================
+Combate de ação em tempo real entre máquinas, com personalização horizontal. O jogador combina chassis, núcleo, arma e módulos auxiliares. A identidade de cada combinação deve ser perceptível nas animações, sons, consumo, temperatura, equilíbrio e resposta física. O Titã Invokar é o boss de referência. Priorizar uma arena funcional antes de ampliar conteúdo.
+Ciclo: selecionar chassis -> equipar núcleo e armas -> instalar módulos -> entrar na arena -> combater, administrar energia e calor -> reparar e experimentar configurações. Nenhum chassis é evolução obrigatória de outro.
+
+02. HUD E CONTROLES
+Referência obrigatória: tela de batalha aprovada. HUD superior: integridade (HP), energia logo abaixo, temperatura abaixo da energia. Temperatura com valor e indicação de alerta, sem depender apenas da cor. Joystick inferior esquerdo; ataque destacado no lado direito; interação ao lado do ataque; pulo, troca de armas, defesa, mira e habilidade distribuídos ergonomicamente. NÃO incluir botão separado de disparo: ataque usa a arma equipada. NÃO incluir hotbar inferior. Interação contextual aparece ou fica indisponível quando não houver alvo. Mira por arrasto em área livre e botão de travamento/assistência; não bloquear câmera ao tocar em outros controles. Multitoque: mover, mirar e atacar simultaneamente. Proposta: defesa sustentada, ataque pressionado para ações contínuas compatíveis, dash por gesto direcional configurável sem criar botão obrigatório. Confirmar gesto em teste de usabilidade. Respeitar áreas seguras, tamanhos de toque e opção de reposicionar controles.
+
+03. MODELAGEM MECÂNICA E RIG
+Hierarquia: root físico -> pelve -> coluna segmentada -> tórax -> pescoço -> cabeça; clavículas -> ombros -> braços -> cotovelos -> antebraços -> punhos -> dedos; quadris -> coxas -> joelhos -> canelas -> tornozelos -> pés segmentados. Separar placas, pistões, hastes, cabos, ventiladores, engrenagens, propulsores, radiadores, sensores, núcleo e suportes de arma. Não deformar metal rígido como tecido. Cabos flexíveis podem usar curvas com limites de comprimento. Cada peça tem pivô correto, eixo local, limites, massa, colisor simplificado, pontos de fixação e estado de dano. Pistão orienta-se entre dois pontos de ancoragem; haste acompanha distância real sem desconectar. Engrenagens respeitam relação de rotação. Placas deslizam para liberar articulações sem atravessar outras peças. Usar encaixes padronizados para núcleo, armas e módulos, adaptados à geometria de cada chassis. Exportar modelos com escala consistente, nomes estáveis e materiais separados. Pose T para humanoides; pose neutra quadrúpede para Invokar.
+
+================================================================
+04. ANIMAÇÃO — SISTEMA CENTRAL DO PROJETO
+================================================================
+FLUIDEZ NÃO SIGNIFICA MOVIMENTO ORGÂNICO. MECÂNICO NÃO SIGNIFICA TRAVADO.
+Usar aceleração e desaceleração contínuas, antecipação breve, transferência de peso, resistência de motores, amortecimento e assentamento final. A mecânica aparece em microcorreções, travas, compressão hidráulica, placas e servos, não em pausas artificiais a cada articulação. Evitar exagerar tremores, atrasos de comando e ruídos. Não usar respiração humana, músculos ou animações de dor orgânica. Idle: sensores varrem ambiente, núcleo pulsa, ventilação varia, servos corrigem postura.
+
+Motor híbrido: animações autorais FK + IK de mãos/pés + ajuste corporal completo + motion warping + blending + ragdoll ativo. Simulação fixa a 60 Hz como meta inicial, render interpolado; limitar subpassos e evitar espiral de atraso. Cada tick: entrada -> percepção de contatos -> seleção de estado e pose-alvo -> IK e ajuste de trajetória -> aplicação de forças/motores -> resolução física -> leitura da pose resultante -> peças secundárias -> eventos de áudio/VFX. Não aplicar correções visuais que invalidem contatos físicos. Usar interpolação de quaternion, limites articulares, curvas de velocidade e amortecimento dependente de massa. Animações não devem depender do FPS de renderização.
+Estados: idle, andar, correr, arrancar, frear, virar, strafe, recuar, salto, subida, ápice, queda, aterrissagem, dash, mira, ataque, defesa, interação, desequilíbrio, ragdoll, recuperação, falha, desligamento. Camadas independentes: locomoção inferior, mira superior, mãos/arma, cabeça/sensores, mecanismos secundários. Ataques pesados podem assumir controle do corpo inteiro; preservar janelas de cancelamento e resposta. Não reiniciar clipe a cada atualização de joystick. Sincronizar pés na transição de ciclos. Root motion apenas quando necessário, reconciliado com colisões.
+
+GUIA QUADRO A QUADRO (60 FPS; intervalos são poses-chave iniciais, interpoladas e adaptadas ao ambiente):
+Arranque 0–5: sensores e tronco orientam; 6–12: centro de massa desloca, pé de apoio trava, pistões comprimem; 13–22: extensão e primeira passada; 23–36: entra no ciclo de corrida. Responder ao comando desde o primeiro tick.
+Caminhada/corrida: fase de contato do calcanhar ou sola conforme chassis; transferência de carga; apoio central; extensão de tornozelo; desprendimento; avanço da perna; novo contato. IK mantém pé plantado, ajusta altura e normal do solo; quadril compensa. Braços contrabalançam, cabeça estabiliza. Ritmo e amplitude variam por chassis, velocidade e carga.
+Frenagem 0–5: reduz torque; 6–15: pé avança e trava, tronco inclina para trás; 16–28: pistões amortecem e estabilizam. Em piso liso, escorregamento real limitado pelo atrito; não deslizar em piso aderente sem força correspondente.
+Giro 0–6: cabeça e sensores orientam; 7–14: quadril e pé externo pivotam; 15–24: tronco acompanha e base se reorganiza. Giro de 180 graus exige reposicionamento dos pés, não rotação instantânea do modelo. Strafe: pernas cruzam apenas se geometria permitir; mira permanece no alvo.
+Salto 0–6: compressão de joelhos e quadril; 7–12: extensão e impulso; fase aérea: pernas recolhem, braços e propulsores estabilizam; ápice: transição suave; pré-contato: sensores estimam chão e pés alinham; contato 0–5: compressão; 6–15: amortecimento; 16–24: retorno ao controle pleno. Altura e duração derivam da física, não do clipe.
+Dash 0–3: direcionamento; 4–8: impulso; 9–16: deslocamento com varredura de colisão; 17–25: frenagem e ajuste de pés. Dashes frontal, traseiro e laterais/diagonais com poses distintas; sem atravessar paredes.
+Ataque leve 0–5: antecipação; 6–12: aceleração; 13–16: janela de contato; 17–25: recuperação. Ataque pesado 0–15: preparação e pressão; 16–28: descarga; 29–34: contato; 35–55: recuperação. Valores variam por arma/chassis. Usar varredura do volume da arma entre ticks, identificar cada alvo atingido por golpe e impedir dano duplicado involuntário.
+Defesa 0–8: membros cobrem regiões vulneráveis; 9–14: base alarga; sustentação: motores resistem ao impacto; saída: placas e braços retornam. Impacto recebido altera pose e pressão. Mira: cabeça detecta, tórax gira dentro de limites, braços alinham arma; pés reposicionam se alvo exceder arco. Troca de arma: destravar, recolher/encaixar, confirmar trava, preparar mira; não materializar arma sem efeito mecânico justificado.
+
+05. RECUPERAÇÃO CONTEXTUAL E FÍSICA INTERATIVA
+Detectar postura caída, contatos, inclinação, velocidade residual, danos e apoios próximos. Gerar candidatos de apoio via raycasts/sweeps; avaliar alcance, resistência, atrito, normal, espaço para dedos e estabilidade. Escolher sequência com menor risco e custo. Fixar mão/pé em coordenadas locais do objeto móvel. Se apoio quebra, escorrega ou sai do alcance, soltar e replanejar. Nunca levantar apoiando-se no ar.
+Chão livre, de costas: 0–12 sensores orientam; 13–28 gira tronco e pelve; 29–45 apoia palma e joelho; 46–70 transfere peso; 71–84 estende pernas; 85–95 estabiliza. De bruços: duas mãos empurram chão, joelhos avançam. De lado: braço inferior apoia, quadril gira. Parede: 0–6 classificar queda; 7–15 localizar superfície; 16–26 estender braço; 27–35 palma e dedos firmam; 36–45 pistões carregam; 46–60 pé se posiciona; 61–75 extensão; 76–85 verticalização; 86–95 soltar apoio. Destroços: testar resistência de cada apoio, distribuir peso. Escada: mãos e pés em degraus distintos. Inclinação: compensar centro de massa e risco de escorregar. Braço danificado: usar braço funcional; perna danificada: apoio alternativo; propulsores funcionais: recuperação assistida. Se não houver apoio viável, rastejar/reorientar ou aguardar recuperação de energia, sem travar o jogo indefinidamente.
+Interações: empurrar e arrastar objetos com força limitada; levantar conforme massa e alavanca; abrir portas com mão fixada; usar terminais com dedos; passar por espaço estreito girando ombros; escalar com três pontos de apoio quando possível; agarrar bordas; amortecer colisão com parede; caminhar sobre objetos móveis; atravessar água com arrasto, flutuação coerente e dissipação térmica conforme vedação. Cada superfície possui material, atrito, resistência, massa, capacidade de apoio e destrutibilidade. Não tornar tudo destrutível por padrão.
+Equilíbrio: estimar centro de massa e sua velocidade, polígono de apoio e ponto de captura. Fora da base, tentar passo corretivo, apoio manual ou propulsão. Se força exceder torque e apoio disponíveis, cair. Impactos leves geram reação localizada; médios deslocam tronco; pesados causam recuo/desequilíbrio; ascendentes lançam; descendentes comprimem; explosões aplicam impulso radial com oclusão. Ragdoll ativo mantém rigidez e limites; colapso total apenas quando necessário. Reativar motores gradualmente ao recuperar. Evitar aplicar dano repetido por contato persistente sem intervalo definido.
+
+06. SISTEMAS INTERNOS E SUPERAQUECIMENTO
+HP global representa integridade operacional; componentes têm condição própria. Energia em UE (proposta base 100); pressão hidráulica 0–100%; temperatura em graus Celsius como escala ficcional de operação. Simular calor do núcleo, arma, motores e corpo, com condução entre zonas. Equação por zona: C*dT/dt = potência térmica gerada - dissipação para ambiente + troca térmica com zonas vizinhas. Limitar dissipação passiva ao equilíbrio ambiental; refrigeração ativa consome energia. Calor aumenta com ataque, corrida, dash, defesa sob impacto, habilidade e danos de refrigeração. Não gerar calor por frame sem multiplicar por dt.
+Faixas propostas: até 59°C normal; 60–79°C ventilação elevada; 80–99°C alerta, regeneração e potência começam a cair; 100–119°C superaquecimento, limitar ataques de alta potência; 120°C ou mais proteção crítica, interromper ações de alta carga e preservar movimento básico quando possível. Retornar do estado crítico abaixo de 90°C (histerese). Valores iniciais ajustáveis. Não confundir calor com dano imediato; dano térmico somente se exposição crítica persistir. Feedback: radiadores abrem, ventoinhas aceleram, vapor de fluido, luzes de alerta, áudio e HUD. Sem chamas gratuitas em todo aquecimento.
+Energia: alocar automaticamente para locomoção, armas, defesa, refrigeração e sensores. Priorizar refrigeração e controle básico em emergência. Pressão: 80–100 potência plena; 50–79 normal; 25–49 força reduzida; 1–24 esforço pesado limitado; 0 bloqueia grandes esforços até recuperação. Bomba danificada reduz recuperação. Reservas mínimas ou recuperação passiva impedem softlock. Sensores danificados reduzem assistência, nunca retiram controle arbitrariamente.
+Condição de peças: 76–100 normal; 51–75 desgaste visual; 26–50 eficiência reduzida; 1–25 falhas; 0 desativada. Aplicar efeitos específicos: perna altera apoio, braço altera força, radiador altera dissipação, sensor altera mira. Não multiplicar penalidades até tornar partida irrecuperável. Estações de manutenção: abrir placas, remover peças, instalar, soldar, testar e reiniciar. Inicialização: núcleo -> circuitos -> sensores -> pressão -> postura. Desligamento: potência cai, visor apaga, corpo perde sustentação, luz residual some.
+
+07. MÓDULOS AUXILIARES (propostas iniciais)
+Orçamento comum sugerido: 6 pontos de instalação e até 3 módulos; cada módulo custa 2 ou 3 pontos. Compatibilidade física e encaixes devem ser validados. Não permitir bônus infinitos por empilhamento.
+Criorradiador (2): +25% dissipação, massa adicional; aletas abrem conforme calor.
+Turbina térmica (2): +40% dissipação ativa, consumo de 3 UE/s quando ligada; rotor e dutos animados.
+Capacitor auxiliar (2): +20 UE de capacidade, recarga mais demorada em termos absolutos; células acendem por carga.
+Supercapacitor (2): reduz custo de picos de dash em 15%, aumenta calor em 10%; descarga luminosa.
+Pistões reforçados (3): +15% força física, +10% consumo hidráulico; hastes mais robustas.
+Estabilizador giroscópico (2): +20% resistência a desequilíbrio, consumo contínuo durante correções; anéis giratórios.
+Blindagem reativa (3): reduz impacto inicial em 20%, aumenta massa e reduz aceleração; placas comprimem.
+Propulsores vetoriais (3): +20% controle aéreo, consumo e calor adicionais; bocais giram conforme força.
+Coprocessador (2): +15% velocidade de aquisição de alvo, consumo adicional; indicadores de processamento.
+Bomba hidráulica dupla (2): +25% recuperação de pressão, calor adicional; válvulas alternam.
+Vedação ambiental (2): reduz penalidades de água/poeira, reduz dissipação passiva; juntas fecham.
+Módulo de manutenção (3): restaura lentamente condição de peças fora de combate, consome energia e suprimento; microatuadores visíveis. Não ressuscita componentes destruídos sem estação.
+Solicitar referência visual de cada módulo antes da modelagem definitiva.
+
+08. CINCO NÚCLEOS — UM EQUIPADO POR VEZ
+Pedir folha de sprites aprovada. Formas e cores identificam núcleos independentemente do chassis. Encaixe universal com adaptador mecânico; circuitos e efeitos assumem a cor do núcleo sem apagar a identidade estrutural do chassis. Habilidade no botão HABILIDADE; passiva automática. Valores são propostas para testes.
+IGNIS: circular vermelho/laranja, oito câmaras e anéis. Sobrecarga Absoluta: +35% dano, +20% velocidade de ataque, +10% movimento por 10s; 35 UE, recarga 30s, +2,5°C/s. Passiva Conversão Térmica: até +20% dano entre 50 e 100°C; penalidades térmicas continuam. Animação: placas abrem, anéis aceleram, circuitos pulsam, ventilação aumenta.
+CRYON: hexagonal azul/ciano, seis câmaras e cristal. Zero Térmico: reduz temperatura em até 35°C respeitando limite operacional; onda de 6m desacelera inimigos em 35% por 5s; 25 UE, recarga 25s. Passiva Circulação Criogênica: +35% dissipação e -15% geração de calor. Animação: bombas aceleram, válvulas abrem, descarga fria e condensação.
+VOLTRIX: losangular amarelo, quatro condutores. Pulso Relâmpago: até 3 dashes de 5m em 4s, direção pelo joystick; 30 UE, recarga 22s, +4°C por dash; contato causa dano configurável, sem atravessar paredes. Passiva Motores de Alta Frequência: -25% custo de dash comum e -20% intervalo. Condutores expandem e pernas recebem pulsos elétricos.
+AEGIRON: cúbico verde, placas encaixáveis. Fortaleza Mecânica: redução de dano 45%, resistência a desequilíbrio +80%, barreira de 25% HP máximo por 8s; 35 UE, recarga 30s, velocidade -35%. Passiva Estrutura Adaptativa: -15% dano de impacto e +25% estabilidade. Definir ordem de mitigação: barreira absorve dano após mitigação com teto global; não invulnerável. Placas travam e emissores projetam barreira.
+NEXORIS: piramidal violeta/branco, centro suspenso. Colapso Gravitacional: atrai objetos e inimigos leves em 8m por 2,5s, depois repulsão; 40 UE, recarga 35s, +15°C. Passiva Massa Variável: massa efetiva -15% em salto/dash e +25% na defesa. Aplicar modificadores de força/inércia de forma estável, sem alterar massa do solver abruptamente. Boss recebe pressão limitada e dano de estabilidade, não é arrastado. Estruturas abrem, centro gira, campo distorce partículas.
+
+09. OITO CHASSIS — BALANCEAMENTO HORIZONTAL
+Ordem dos atributos: integridade, força, mobilidade, estabilidade, energia, refrigeração, precisão. Todos somam 42 pontos. Isso não garante equilíbrio real: testar desempenho por situação. Atributos normalizados 1–10; proposta de conversão: HP=1000*(0,7+0,05*integridade); energia=100*(0,7+0,05*energia); força e estabilidade multiplicadores análogos; velocidade usa tabela própria; precisão modifica dispersão, refrigeração modifica dissipação. Evitar contar o mesmo bônus duas vezes. A aparência segue a folha aprovada dos oito corpos lado a lado; pedir vistas individuais antes de modelar.
+
+VANGUARD
+Atributos: 6,6,6,6,6,6,6. Corrida: 6 m/s; passadas/s: 2,6; recuperação-base: 1,4s.
+Corpo: Equilibrado, armadura branca/preta/vermelha, proporções médias.
+Movimentação exclusiva: Passadas firmes, giro controlado, recuperação com mão e joelho.
+Vantagem e desvantagem: Barramento universal; versátil, sem especialidade dominante.
+
+RAZOR
+Atributos: 4,4,10,4,7,6,7. Corrida: 9 m/s; passadas/s: 4,0; recuperação-base: 0,75s.
+Corpo: Estreito, pernas longas, placas aerodinâmicas amarelas.
+Movimentação exclusiva: Passos rápidos, tronco inclinado, placas retraem, rolamento de recuperação.
+Vantagem e desvantagem: Atuadores rápidos; melhor velocidade terrestre, baixa força e resistência.
+
+BASTION
+Atributos: 10,8,2,10,4,4,4. Corrida: 3,5 m/s; passadas/s: 1,4; recuperação-base: 2,4s.
+Corpo: Largo, robusto, blindagem verde, pés grandes com âncoras.
+Movimentação exclusiva: Passos pesados, compressão profunda, levanta com dois braços.
+Vantagem e desvantagem: Ancoragem; melhor defesa e estabilidade, baixa aceleração.
+
+RAVAGER
+Atributos: 7,10,5,7,4,4,5. Corrida: 5,5 m/s; passadas/s: 2,2; recuperação-base: 1,3s.
+Corpo: Braços enormes, pistões de alta pressão, laranja.
+Movimentação exclusiva: Ritmo explosivo, prepara torque e descarrega, ergue-se com braços.
+Vantagem e desvantagem: Pressão de impacto; maior força, alto consumo e recuperação de golpes lenta.
+
+SPECTER
+Atributos: 4,4,6,6,7,6,9. Corrida: 6 m/s; passadas/s: 2,4; recuperação-base: 1,5s.
+Corpo: Fino, sensores violetas, braços de precisão.
+Movimentação exclusiva: Tronco estabilizado, passos calculados, protege sensores ao levantar.
+Vantagem e desvantagem: Estabilização óptica; precisão, fragilidade em confronto direto.
+
+GLACIER
+Atributos: 6,4,5,5,7,10,5. Corrida: 5 m/s; passadas/s: 2,0; recuperação-base: 1,7s.
+Corpo: Radiadores dorsais, tubulações ciano, reservatórios.
+Movimentação exclusiva: Ritmo econômico, ventilação independente, recuperação gradual.
+Vantagem e desvantagem: Circuito térmico duplo; combate prolongado, força baixa e radiadores expostos.
+
+AERION
+Atributos: 3,4,9,3,10,6,7. Corrida: 7,5 m/s; passadas/s: 2,8; recuperação-base: 0,85s.
+Corpo: Leve, propulsores azuis nas costas e pernas.
+Movimentação exclusiva: Saltos assistidos, bocais direcionais, frenagem aérea e recuperação por impulso.
+Vantagem e desvantagem: Propulsão vetorial; melhor mobilidade aérea, baixa integridade e estabilidade terrestre.
+
+ATLAS
+Atributos: 6,6,7,8,4,6,5. Corrida: 6,5 m/s; passadas/s: 2,3; recuperação-base: 1,2s.
+Corpo: Pernas articuladas adicionais, pés segmentados, garras, detalhes turquesa.
+Movimentação exclusiva: Suspensão adapta amplitude, mãos e pés procuram apoios.
+Vantagem e desvantagem: Suspensão adaptativa; melhor terreno irregular, reserva energética baixa.
+Cada chassis precisa de clipes e curvas próprios. Não apenas acelerar a mesma animação. Para salto, Razor comprime rapidamente e recolhe pernas; Bastion comprime profundamente e aterrissa pesado; Ravager acumula pressão e usa braços como contrapeso; Specter estabiliza sensores; Glacier evita picos de potência; Aerion orienta bocais; Atlas adapta contato à superfície; Vanguard usa ciclo equilibrado. Aplicar o mesmo princípio a corrida, defesa, ataque, queda e interação. Afinidades não são restrições: Vanguard qualquer; Razor Voltrix/Lâmina; Bastion Aegiron/Canhão; Ravager Ignis/Lâmina; Specter Nexoris/Fuzil; Glacier Cryon/Canhão; Aerion Voltrix/Fuzil; Atlas Nexoris/Lâmina. 120 combinações básicas de chassis, núcleo e arma, sem módulos. Nenhum sistema de raridade deve invalidar chassis antigos.
+
+10. TRÊS ARMAS
+Pedir folha definitiva antes de modelar. Lâmina Vórtex: rápida, curta distância; proposta alcance 2,2m, 0,4s por golpe, 4 UE, +3°C, dano 45. Combos de cortes com rotação de quadril, trajetória contínua e recuperação curta; fraqueza alcance. Fuzil Pulso: intermediário, alcance médio 20m, intervalo 0,7s, 6 UE, +5°C, dano 75; mecanismos de alimentação e recuo, estabilização de ombro; fraqueza não domina extremos. Canhão Orbital: lento, longo alcance 45m, ciclo 2,2s, 18 UE, +15°C, dano 220; preparação, abertura de câmara, carga, disparo, recuo e ventilação; fraqueza exposição, calor e recuperação. Valores ficcionais de gameplay, ajustar DPS efetivo e oportunidades reais. Ataque único do HUD dispara ou golpeia conforme arma. Projéteis respeitam colisão, alcance, linha de visão e tempo de vida. Troca de arma tem encaixe e confirmação, sem duplicar dano ou consumo. Armas pesadas alteram postura, aceleração e equilíbrio de maneira limitada.
+
+11. BOSS DEFINITIVO — TITÃ INVOKAR
+Referência aprovada: folha do quadrúpede mecânico com armadura prata/grafite, núcleo vermelho-alaranjado, garras, cabeça dracônica, cauda segmentada e placas dorsais. Escala visual indicada aproximadamente 6–8 vezes maior que jogador; validar dimensões com folha. Não humanizar nem alterar anatomia. Rig: quatro patas independentes, coluna segmentada, cauda contrapeso, mandíbula articulada, garras, placas dorsais e radiadores. Passadas quadrúpedes com distribuição de peso, contato individual e antecipação de terreno. Corrida com flexão de coluna; salto com impulso traseiro; aterrissagem dianteira amortecida e traseira acompanha. Se uma pata perde apoio, outras compensam e cauda corrige; queda e recuperação respeitam massa e resistência do cenário.
+Fase 1 Contenção: movimentos físicos e investidas, energia limitada, blindagem fechada. Fase 2 Sobrecarga: velocidade e força aumentam, novas áreas de ataque, radiadores abrem. Fase 3 Liberação Total: núcleo exposto, ataques amplos e padrões mais rápidos. Limiares propostos 70% e 35% HP, transições com sinalização e sem dano inevitável. IA usa distância, linha de visão, temperatura, estabilidade e histórico de ataques; não lê entrada futura do jogador. Evitar repetição de ataque e garantir janelas de resposta.
+Ataques da folha, com poses-chave propostas a 60 FPS:
+Investida demolidora: 0–24 baixa cabeça e comprime patas; 25–42 impulso; deslocamento físico até limite; frenagem com garras e cauda. Poeira no contato real.
+Golpe de garras: 0–20 eleva pata, transfere peso; 21–34 varredura; 35–55 recolhe. Arcos luminosos seguem garras, hitbox acompanha trajetória.
+Martelada sísmica: 0–30 ergue dianteiras; 31–45 queda; 46 contato e onda no solo; 47–80 recuperação. Onda respeita altura e obstáculos conforme regra da arena.
+Ondas de impacto: 0–35 núcleo carrega; 36–60 pulsos radiais telegrafados; 61–90 ventila. Cada onda tem identificador de dano.
+Raio do núcleo: 0–50 placas abrem e carga visível; 51–110 emissão direcionada; 111–145 resfriamento. Linha de visão e direção coerentes, sem girar instantaneamente durante emissão.
+Chuva de mísseis: 0–35 compartimentos abrem; 36–65 lançamentos ficcionais; áreas de impacto sinalizadas com antecedência; 66–100 fecha compartimentos. Evitar cobrir toda arena sem rota de fuga.
+Área de supressão: 0–40 emissores ativam e área aparece; 41–100 pulsos; 101–130 desativa. Limites legíveis.
+Pilares de energia: 0–40 marcações no chão; 41–80 pilares emergem; 81–110 dissipação. Posicionamento com rotas seguras.
+Explosão do núcleo: 0–65 carga progressiva, placas abertas; 66 descarga; 67–120 recuperação vulnerável. Ataque de alto calor com aviso inequívoco.
+Rugido de dominância: 0–25 pescoço eleva, mandíbula abre; 26–55 pulso e vibração mecânica; 56–80 retorno. Sem respiração ou voz animal orgânica; usar ressonância metálica.
+Superaquecimento abre radiadores e cria oportunidades. Fase final não elimina regras térmicas. Boss colossal não é deslocado como inimigo leve por Nexoris. Dano de estabilidade pode expor pontos fracos. Efeitos não devem esconder garras, telegráficos ou jogador.
+
+12. CENÁRIO, CÂMERA, ÁUDIO E EFEITOS
+Arena inicial com chão plano, paredes, coluna, rampa, escada, plataforma, destroços e objetos móveis para validar física contextual. Pedir referência artística da arena antes de finalizar. Câmera terceira pessoa com amortecimento, colisão, ajuste de distância para boss e opção de reduzir tremor. Evitar atravessar paredes e ocultar jogador. Efeitos: faíscas em contato metálico, partículas de poeira conforme material, marcas de impacto, emissivos de circuitos, vapor térmico, distorção de energia limitada. Áudio em camadas: servo por articulação, pistão por carga, passo por massa/material, ventilador por temperatura, núcleo por estado, arma por ação. Limitar vozes simultâneas e repetição. Sons e partículas acionados por eventos de contato reais, não apenas por tempo de clipe. Solicitar referências de efeitos e interface quando a direção visual não estiver aprovada.
+
+13. ARQUITETURA E DESEMPENHO
+Separar Input, CharacterController, RigController, AnimationGraph, ContactSolver, Physics, Combat, EnergyThermal, Damage, Equipment, BossAI, HUD, Audio, VFX, Save e AssetRegistry. Dados de chassis/núcleos/armas/módulos em configurações versionadas, sem duplicar lógica. IDs estáveis, unidades SI, tempo em segundos, eventos com tick e identificador. Salvar equipamento, configurações e progresso; validar versão e valores ao carregar. Não salvar referências de objetos físicos transitórios.
+Proposta se projeto web: engine 3D com suporte a glTF e física de corpos rígidos; escolher biblioteca após inspeção do projeto. Não depender de CDN em versão offline. LOD de modelos, colisores simples, pooling de partículas, instancing de destroços, sombras seletivas e redução de efeitos distantes. IK e física detalhada prioritárias para jogador e boss próximos. Meta 60 FPS quando viável, modo 30 FPS estável em aparelhos limitados; medir em hardware real. Reduzir efeitos antes de comprometer responsividade e contatos essenciais. Não afirmar compatibilidade APK antes de empacotar e testar.
+
+14. IMPLEMENTAÇÃO POR ETAPAS E CRITÉRIOS DE ACEITAÇÃO
+Etapa 0: inspecionar código, inventariar referências, confirmar engine/plataforma, criar backup e arena de teste. Entregar diagnóstico e dependências.
+Etapa 1: Vanguard provisório ou aprovado, rig separado, pivôs, IK, pistões, caminhada/corrida/frenagem/giro/salto/dash. Aceitar somente com contatos coerentes e sem travamentos.
+Etapa 2: física de impacto, ragdoll ativo, equilíbrio e recuperação contextual. Testar chão, parede, rampa, escada, apoio móvel/destruído e membro danificado. Mãos não podem atravessar parede; pés não podem flutuar persistentemente.
+Etapa 3: HUD e multitoque, três armas, defesa, mira, troca e interação. Validar toque simultâneo e ausência de botão de disparo/hotbar.
+Etapa 4: energia, temperatura, pressão, danos e módulos. Testar calor em uso contínuo, proteção crítica, resfriamento e recuperação sem softlock.
+Etapa 5: cinco núcleos, efeitos e passivas. Testar custo único, recarga, cancelamento, colisão e interação com boss.
+Etapa 6: sete chassis restantes com rig e animações individuais, UM POR VEZ na ordem Razor, Bastion, Ravager, Specter, Glacier, Aerion e Atlas. Para cada um, seguir o protocolo 00-A e não avançar ao próximo antes de validar a etapa atual. Comparar corrida, salto, queda, defesa e ataques. Confirmar 42 pontos e diferenças reais de ritmo.
+Etapa 7: Invokar, locomoção quadrúpede, dez ataques, fases, vulnerabilidades térmicas e arena. Testar todos os ataques com rotas de fuga e feedback legível.
+Etapa 8: acabamento artístico, áudio, menus, manutenção, salvamento, acessibilidade e otimização. Solicitar imagens faltantes por área.
+Etapa 9: balanceamento e regressão. Testar 120 combinações básicas por simulação e amostras jogadas; medir dano efetivo, sobrevivência, tempo de exposição, consumo, calor, mobilidade e taxa de sucesso em diferentes arenas. Ajustar especialidades sem homogeneizar corpos. Testar 30/60 FPS, multitoque, pausas, perda de foco, colisões e sessões prolongadas.
+Em cada entrega: informar arquivos alterados, sistemas concluídos, testes realizados e resultados, bugs conhecidos, referências faltantes e próxima etapa. Não declarar testes que não foram executados. Não avançar arte definitiva sem referência aprovada. Manter versão anterior recuperável.
+
+15. DEFINIÇÃO FINAL DE QUALIDADE
+O jogador deve reconhecer cada chassis pela silhueta e pelo movimento, mesmo sem cor ou nome. Pistões e placas devem reagir ao esforço real. O corpo deve manter contato convincente com o cenário, recuperar-se de forma contextual e responder rapidamente ao controle. Nenhum chassis deve dominar todas as situações. Núcleos e módulos mudam o comportamento, não apenas números ou partículas. O boss deve parecer uma máquina colossal articulada, não um monstro orgânico com textura metálica. Priorizar animação e física antes de quantidade de conteúdo. Este documento é uma especificação, não código implementado; parâmetros numéricos adicionais são propostas de prototipagem e precisam de validação.
