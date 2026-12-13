@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import * as G from './geo.js';
 import { V3, Q, rng } from '../core/math.js';
+import { rockForm, mistTexture } from './terrain.js';
 
 export const PLATEAU_R = 84;
 // portões (ângulo a: direção (sin a, cos a) no plano xz; 0 = sul/+z, que é a frente da câmera inicial vista de trás)
@@ -17,6 +18,11 @@ export const GATES = [
   { id: 'NW', a: 3.77, zone: 'resfriamento' },
   { id: 'W', a: Math.PI * 1.5, zone: 'ruinas' },
 ];
+// guarda invisível (corrimãos): só o corpo do robô colide; visão, mira e projéteis ignoram (ver isGuard)
+export const GUARD = { tag: 'guard' };
+export const isGuard = (c) => c.tag === 'guard';
+export const VALLEY_WATER = -44;   // lago do vale (abaixo de tudo; cair nele ainda é queda no vazio)
+export const FALL_ANGLES = [0.8, 2.98, 4.24, 5.5];   // drenos do platô que despejam no lago
 export const GATE_HALF = 7;   // meia abertura do portão (m) na barreira do platô
 // zonas: retângulos orientados (centro a rC na direção a; hw = meia largura lateral, hl = meia profundidade radial)
 export const ZONES = [
@@ -56,7 +62,7 @@ export function toLocal(Z, x, z) { const [cx, cz] = zc(Z), [fx, fz] = fwd(Z.a), 
 export function toWorld(Z, lx, lz) { const [cx, cz] = zc(Z), [fx, fz] = fwd(Z.a), [sx, sz] = side(Z.a); return [cx + sx * lx + fx * lz, cz + sz * lx + fz * lz]; }
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 export function inZone(Z, x, z, m = 0) { const [lx, lz] = toLocal(Z, x, z); return Math.abs(lx) <= Z.hw + m && Math.abs(lz) <= Z.hl + m; }
-function rampLocal(R, x, z) { const [fx, fz] = fwd(R.a), [sx, sz] = side(R.a); const dx = x - R.x, dz = z - R.z; return [dx * sx + dz * sz, dx * fx + dz * fz]; }
+export function rampLocal(R, x, z) { const [fx, fz] = fwd(R.a), [sx, sz] = side(R.a); const dx = x - R.x, dz = z - R.z; return [dx * sx + dz * sz, dx * fx + dz * fz]; }
 export function onRamp(R, x, z, m = 0) { const [lx, lz] = rampLocal(R, x, z); return Math.abs(lx) <= R.w / 2 + m && lz >= -m && lz <= R.len + m; }
 // ocupado por zonas/rampas (para não pôr rocha decorativa em cima)
 export function occupied(x, z, m = 0) {
@@ -82,15 +88,21 @@ const _m4 = new THREE.Matrix4(), _one = new V3(1, 1, 1);
 const qYX = (a, tilt) => new Q().setFromAxisAngle(new V3(0, 1, 0), a).multiply(new Q().setFromAxisAngle(new V3(1, 0, 0), tilt));
 
 export function buildZones(ctx) {
-  const { scene, world, M, addS, streak, waterMat } = ctx;
+  const { scene, world, M, addS, streak, waterMat, makeWater } = ctx;
   const r = rng(91);
-  const animated = { fans: [], pulse: [], falls: [], seals: [] };
+  const animated = { fans: [], pulse: [], falls: [], seals: [], mist: [] };
   // caixa orientada (ry = a, inclinação em x local); visual opcional (mat) e colisão opcional (phys)
   const obox = (cx, cy, cz, hx, hy, hz, a = 0, tilt = 0, mat = 'block', phys = 'stone', o = {}) => {
     const q = qYX(a, tilt);
     if (mat) { const g = G.box(hx * 2, hy * 2, hz * 2); g.applyMatrix4(_m4.compose(new V3(cx, cy, cz), q, _one)); addS(mat, g); }
     if (phys && world) return world.addBox(new V3(cx, cy, cz), new V3(hx, hy, hz), { quat: q, material: phys, ...o });
     return null;
+  };
+  // colisão do corrimão: mureta física de 1 m + guarda invisível de 1 a 4 m (tag GUARD: segura o robô, mas
+  // linhas de visão, mira e projéteis passam por cima da mureta)
+  const railCol = (rx, y, rz, n, hl, a, th) => {
+    obox(rx + n.x * 0.5, y + n.y * 0.5, rz + n.z * 0.5, 0.35, 0.5, hl, a, th, null, 'metal');
+    obox(rx + n.x * 2.5, y + n.y * 2.5, rz + n.z * 2.5, 0.35, 1.5, hl, a, th, null, 'metal', GUARD);
   };
   // ponto local de uma zona -> mundo
   const Lp = toWorld;
@@ -105,9 +117,29 @@ export function buildZones(ctx) {
     g.computeVertexNormals(); g.translate(0, -23.05, 0);
     addS('rock', G.clean(g));
   }
-  // vale lá embaixo (névoa esconde o fim) e ilhas de rocha ao redor (mapa de ilhas da referência)
+  // vale lá embaixo: lago turquesa sobre leito de rocha (a névoa esconde o fim), ilhas em mesa com
+  // cachoeiras, agulhas (arena.js) e névoa nas quedas e sobre a água (mapa de ilhas da referência)
+  const r2 = rng(92);                       // sorteios novos à parte: não deslocam o resto do mapa
+  const mist = mistTexture();
+  const mistMats = new Map();
+  const mistAt = (x, y, z, s, op = 0.5) => {
+    const k = op.toFixed(2); if (!mistMats.has(k)) mistMats.set(k, new THREE.SpriteMaterial({ map: mist, color: 0xe4f0f4, transparent: true, opacity: op, depthWrite: false, fog: true }));
+    const sp = new THREE.Sprite(mistMats.get(k)); sp.position.set(x, y, z); sp.scale.set(s, s * 0.55, 1); sp.renderOrder = 2; scene.add(sp);
+    animated.mist.push({ sp, s, y, ph: r2() * 6.28, sp0: 0.3 + r2() * 0.4 });
+  };
+  // cachoeira inclinada que acompanha um paredão (topo recuado para dentro); normal virada para (dx, dz)
+  const fallAt = (x, z, yTop, yBot, dx, dz, w, lean, op = 0.8, color = 0xffffff) => {
+    const h = yTop - yBot, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, th = Math.atan2(lean, h);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, Math.hypot(h, lean), 1, 8), fallMaterial(streak, op, color));
+    f.rotation.order = 'YXZ'; f.rotation.set(-th, Math.atan2(ux, uz), 0);
+    f.position.set(x + ux * lean * 0.5, (yTop + yBot) / 2, z + uz * lean * 0.5); scene.add(f); animated.falls.push(f);
+    mistAt(x + ux * (lean + 1.5), yBot + 1.5, z + uz * (lean + 1.5), 10 + w * 1.6, 0.6);
+    return f;
+  };
+  const mesaTops = [];
   {
     const v = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), M.rock); v.rotation.x = -Math.PI / 2; v.position.y = -46; scene.add(v);
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(900, 72), makeWater(0x125d6a, 0.9, 0.22)); lake.rotation.x = -Math.PI / 2; lake.position.y = VALLEY_WATER; lake.renderOrder = 1; scene.add(lake);
     const isl = [];
     for (let i = 0; i < 30; i++) {
       const a = r() * Math.PI * 2, R = 175 + r() * 110, x = Math.sin(a) * R, z = Math.cos(a) * R;
@@ -115,6 +147,28 @@ export function buildZones(ctx) {
       isl.push(mesa(x, z, -8 - r() * 22, 10 + r() * 14, 9 + r() * 12, r));
     }
     if (isl.length) addS('rock', G.merge(isl));
+    // cachoeiras nas bordas das ilhas mais altas, viradas para o platô
+    let nf = 0;
+    for (const m of mesaTops) {
+      if (nf >= 9 || m.y < -30) continue;
+      const d = Math.hypot(m.x, m.z), wx = -m.x / d, wz = -m.z / d;
+      const ca = Math.cos(m.rot), sa = Math.sin(m.rot), lx = wx * ca - wz * sa, lz = wx * sa + wz * ca;
+      const rr = 1 / Math.sqrt(lx * lx / (m.r * m.r) + lz * lz / (m.r * m.r * m.sq * m.sq));
+      const h = m.y - VALLEY_WATER;
+      fallAt(m.x + wx * (rr + m.r * 0.08), m.z + wz * (rr + m.r * 0.08), m.y + 0.2, VALLEY_WATER, wx, wz, 3 + r2() * 2.5, m.r * 0.5 + h * 0.06, 0.78, 0xe8fbff);
+      nf++;
+    }
+    // drenos do platô: bocas de metal na borda despejam no lago
+    for (const a of FALL_ANGLES) {
+      const fx = Math.sin(a), fz = Math.cos(a);
+      if (occupied(fx * 92, fz * 92, 10)) continue;
+      obox(fx * (PLATEAU_R + 0.6), -1.6, fz * (PLATEAU_R + 0.6), 3.4, 1.1, 1.6, a, 0, 'darkMetal', null);
+      obox(fx * (PLATEAU_R + 2.25), -1.6, fz * (PLATEAU_R + 2.25), 3.6, 0.12, 0.08, a, 0, 'red', null);
+      obox(fx * (PLATEAU_R + 1.9), -2.55, fz * (PLATEAU_R + 1.9), 2.6, 0.12, 0.45, a, 0, 'hazard', null);
+      fallAt(fx * (PLATEAU_R + 2.3), fz * (PLATEAU_R + 2.3), -2.6, VALLEY_WATER, fx, fz, 5, 6.4, 0.85, 0xe8fbff);
+    }
+    // névoa baixa sobre o lago
+    for (let i = 0; i < 26; i++) { const a = r2() * Math.PI * 2, R = 110 + r2() * 230; mistAt(Math.sin(a) * R, VALLEY_WATER + 4 + r2() * 5, Math.cos(a) * R, 60 + r2() * 50, 0.32); }
   }
 
   // ---- portões: aventais, pilares com luz vermelha e lacre de energia (modo boss) ----
@@ -147,11 +201,11 @@ export function buildZones(ctx) {
     for (const s of [-1, 1]) {
       const ex = mx + sx * s * (R.w / 2 - 0.25), ez = mz + sz * s * (R.w / 2 - 0.25);
       obox(ex + n.x * 0.01, my + n.y * 0.01, ez + n.z * 0.01, 0.18, 0.02, L / 2, R.a, th, 'hazard', null);
-      // corrimão: mureta de 1 m e colisão de 4 m
+      // corrimão: mureta de 1 m e guarda invisível até 4 m (GUARD: não bloqueia mira nem visão)
       const rx = mx + sx * s * (R.w / 2 + 0.35), rz = mz + sz * s * (R.w / 2 + 0.35);
       obox(rx + n.x * 0.5, my + n.y * 0.5, rz + n.z * 0.5, 0.35, 0.5, L / 2, R.a, th, 'darkMetal', null);
       obox(rx + n.x * 1.02, my + n.y * 1.02, rz + n.z * 1.02, 0.08, 0.04, L / 2, R.a, th, 'red', null);
-      obox(rx + n.x * 2, my + n.y * 2, rz + n.z * 2, 0.35, 2, L / 2 + 0.3, R.a, th, null, 'metal');
+      railCol(rx, my, rz, n, L / 2 + 0.3, R.a, th);
     }
     // sustentação: rocha embaixo das rampas do platô (a rampa da rota inferior encosta no cânion)
     if (!R.lower) { const g = mesa(mx, mz, my - 2.2, R.w * 0.55, R.len * 0.45, r); addS('rock', g); }
@@ -176,7 +230,7 @@ export function buildZones(ctx) {
     }
     addS('rock', G.merge(rocks));
   }
-  // parapeitos: mureta visual + colisão alta; aberturas em coordenadas locais [lado, de, até]
+  // parapeitos: mureta (visual e física) + guarda invisível até 4 m (GUARD); aberturas em coordenadas locais [lado, de, até]
   const parapet = (Z, open = []) => {
     const sides = [['in', -Z.hl], ['out', Z.hl], ['l', -Z.hw], ['r', Z.hw]];
     for (const [sd, v] of sides) {
@@ -193,7 +247,8 @@ export function buildZones(ctx) {
         const [x, z] = Lp(Z, lx, lz);
         obox(x, Z.y + 0.55, z, hx, 0.55, hz, Z.a, 0, 'block', null);
         obox(x, Z.y + 1.12, z, sd === 'in' || sd === 'out' ? hx : 0.1, 0.03, sd === 'in' || sd === 'out' ? 0.1 : hz, Z.a, 0, 'red', null);
-        obox(x, Z.y + 2, z, hx, 2, hz, Z.a, 0, null, Z.phys);
+        obox(x, Z.y + 0.55, z, hx, 0.55, hz, Z.a, 0, null, Z.phys);                 // mureta física
+        obox(x, Z.y + 2.55, z, hx, 1.45, hz, Z.a, 0, null, Z.phys, GUARD);         // guarda invisível até 4 m
       }
     }
   };
@@ -249,11 +304,11 @@ export function buildZones(ctx) {
         const rx = cx + sx * s * (L.w / 2 + 0.35), rz = cz + sz * s * (L.w / 2 + 0.35);
         obox(rx + n.x * 0.5, cy + n.y * 0.5, rz + n.z * 0.5, 0.35, 0.5, hl, L.a, th, 'darkMetal', null);
         obox(rx + n.x * 1.02, cy + n.y * 1.02, rz + n.z * 1.02, 0.08, 0.04, hl, L.a, th, 'red', null);
-        obox(rx + n.x * 2, cy + n.y * 2, rz + n.z * 2, 0.35, 2, hl + 0.3, L.a, th, null, 'metal');
+        railCol(rx, cy, rz, n, hl + 0.3, L.a, th);
       }
     }
     // mureta no início (canto da curva)
-    if (L.cap) { const [cx, cy, cz] = at(-0.35); obox(cx, cy + 0.5, cz, L.w / 2 + 0.7, 0.5, 0.35, L.a, 0, 'darkMetal', null); obox(cx, cy + 1.02, cz, L.w / 2 + 0.7, 0.04, 0.08, L.a, 0, 'red', null); obox(cx, cy + 2, cz, L.w / 2 + 0.7, 2, 0.35, L.a, 0, null, 'metal'); }
+    if (L.cap) { const [cx, cy, cz] = at(-0.35); obox(cx, cy + 0.5, cz, L.w / 2 + 0.7, 0.5, 0.35, L.a, 0, 'darkMetal', null); obox(cx, cy + 1.02, cz, L.w / 2 + 0.7, 0.04, 0.08, L.a, 0, 'red', null); obox(cx, cy + 0.5, cz, L.w / 2 + 0.7, 0.5, 0.35, L.a, 0, null, 'metal'); obox(cx, cy + 2.5, cz, L.w / 2 + 0.7, 1.5, 0.35, L.a, 0, null, 'metal', GUARD); }
     // pilares até o vale, com faixa vermelha e travessa sob o tabuleiro
     for (let u = 12; u < L.len - 4; u += 22) {
       const [cx, cy, cz] = at(u);
@@ -404,18 +459,20 @@ export function buildZones(ctx) {
   }
 
   // ---------- auxiliares (com altura de base) ----------
+  // (as formas antigas gastavam um sorteio por vértice; o mesmo número de sorteios é consumido para que
+  //  o resto do mapa — pedras com colisor, cristais, destroços — continue nas mesmas posições)
+  function burn(rr, n) { const v = rr(); for (let i = 1; i < n; i++) rr(); return v; }
   function mesa(x, z, yTop, sx, sz, rr) {
-    const sy = (yTop + 50) / 2;
-    const g = new THREE.IcosahedronGeometry(1, 2); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const v = new V3(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + Math.sin(v.x * 5 + x) * Math.cos(v.z * 4 + z) * 0.1 + (rr() - 0.5) * 0.08; p.setXYZ(i, v.x * k, v.y * (v.y > 0 ? 0.9 : 1), v.z * k); }
-    g.computeVertexNormals();
-    return G.place(G.clean(g), [x, yTop - sy * 0.95, z], [0, rr() * 3, 0], [sx, sy, sz]);
+    const seed = Math.floor(burn(rr, 540) * 1e6), rot = rr() * 3;
+    const R = Math.max(sx, sz), H = yTop + 46;
+    const o = { x, z, y0: -46, R, H, top: 0.62 + (seed % 17) / 100, bands: 3 + seed % 3, segs: 15, squash: Math.min(sx, sz) / R, rot, skirt: 4, seed };
+    mesaTops.push({ x, z, y: yTop, r: R * o.top * 0.92, sq: o.squash, rot });
+    return rockForm(o);
   }
   function crag(x, y, z, sx, sy, sz, rr) {
-    const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 1 + (rr() - 0.5) * 0.25; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-    g.computeVertexNormals();
-    return G.place(G.clean(g), [x, y, z], [0, rr() * 3, 0], [sx, sy, sz]);
+    const seed = Math.floor(burn(rr, 240) * 1e6), rot = rr() * 3;
+    const R = Math.max(sx, sz);
+    return rockForm({ x, z, y0: y - sy, R, H: sy * 1.9, top: 0.45 + (seed % 23) / 100, bands: 2 + seed % 3, segs: 10, peak: seed % 3 === 0 ? 0.15 : 0, squash: Math.min(sx, sz) / R, rot, skirt: 1.5, rough: 0.2, seed });
   }
   function combatPad(x, y, z, R) {
     const disc = new THREE.CircleGeometry(R, 48); disc.rotateX(-Math.PI / 2); disc.translate(x, y + 0.03, z); addS('plaza', G.clean(disc));
@@ -491,6 +548,7 @@ export function buildZones(ctx) {
       else if (p.op != null) p.mat.opacity = p.op + p.amp * k;
       else p.mat.emissiveIntensity = p.base + p.amp * k;
     }
+    for (const m of animated.mist) { const k = Math.sin(t * m.sp0 + m.ph); m.sp.position.y = m.y + k * 0.6; m.sp.scale.set(m.s * (1 + k * 0.06), m.s * 0.55 * (1 - k * 0.04), 1); }
     for (const s of animated.seals) if (s.mesh.visible) s.mesh.material.opacity = 0.32 + Math.sin(t * 6) * 0.1;
   };
   // objetivos das zonas: torres de resfriamento desligadas/religadas e reator instável/estabilizado

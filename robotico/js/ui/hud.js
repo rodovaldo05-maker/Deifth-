@@ -185,11 +185,11 @@ export class HUD {
     this.t += dt;
     const a = ctx.actor, h = a.hud(), E = this.E, L = this.last;
     const set = (k, v, fn) => { if (L[k] !== v) { L[k] = v; fn(v); } };
-    { const o = ctx.objective; set('obj', o ? `${o.head}|${o.line}|${o.goal}|${o.prog}|${o.active ? 1 : 0}|${o.done ? 1 : 0}` : '', () => {
+    { const o = ctx.objective; set('obj', o ? `${o.head}|${o.line}|${o.goal}|${o.prog}|${o.active ? 1 : 0}|${o.done ? 1 : 0}|${o.alert ? 1 : 0}` : '', () => {
       E.obj.classList.toggle('hidden', !o);
       if (!o) return;
       E.objH.textContent = o.head; E.objL.textContent = o.line; E.objG.textContent = o.goal || ''; E.objP.textContent = o.prog;
-      E.obj.classList.toggle('on', !!o.active); E.obj.classList.toggle('done', !!o.done); E.objP.classList.toggle('hidden', !o.prog);
+      E.obj.classList.toggle('on', !!o.active); E.obj.classList.toggle('done', !!o.done); E.obj.classList.toggle('alert', !!o.alert); E.objP.classList.toggle('hidden', !o.prog);
     }); }
     // estado da barra: valor em texto + rótulo do kit (não depende só da cor)
     const rot = (k, st) => set(k + 'st', st, (v) => { E[k].dataset.s = v; E[k + 'R'].style.backgroundImage = `url(${UI('rot_' + k + '_' + v)})`; });

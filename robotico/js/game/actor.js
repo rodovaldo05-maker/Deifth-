@@ -661,7 +661,7 @@ export class MechActor {
       const d = e.finisherDist ? e.finisherDist(this) : this._targetDist(e); if (d > F.range || d >= bd) continue;
       // trajetória livre entre os corpos (sem parede/obstáculo no caminho)
       const to = _v[12].subVectors(e.center, this.center); const L = to.length();
-      if (!e.finisherDist && L > 0.3 && this.world.raycast(this.center, to.divideScalar(L), Math.max(0, L - 0.7), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' || c.tag === 'boss' })) continue;
+      if (!e.finisherDist && L > 0.3 && this.world.raycast(this.center, to.divideScalar(L), Math.max(0, L - 0.7), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' || c.tag === 'boss' || c.tag === 'guard' })) continue;
       best = e; bd = d;
     }
     return best;
@@ -875,14 +875,14 @@ export class MechActor {
     if (q.target) { // contra armado: não dispara atravessando parede até o alvo reservado
       const m0 = w.muzzle.getWorldPosition(_v[0]), tp = q.target.lockPoint || q.target.center;
       const td = _v[1].subVectors(tp, m0), L = td.length(); td.divideScalar(Math.max(L, 1e-3));
-      if (this.world.raycast(m0, td, Math.max(0, L - 0.6), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'dummy' })) { this.events.push({ type: 'denied', what: 'linha' }); return; }
+      if (this.world.raycast(m0, td, Math.max(0, L - 0.6), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'dummy' || c.tag === 'guard' })) { this.events.push({ type: 'denied', what: 'linha' }); return; }
     }
     w.ammo -= 1;   // commit: emissão do projétil
     const muzzle = w.muzzle.getWorldPosition(_v[0]);
     const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
     // não dispara de dentro de paredes: se a boca estiver atrás de um obstáculo, nasce no ponto de contato
     const toM = _v[2].subVectors(muzzle, chest); const lm = toM.length(); toM.divideScalar(lm);
-    const block = this.world.raycast(chest, toM, lm, { ignore: (c) => c.tag === 'actor' });
+    const block = this.world.raycast(chest, toM, lm, { ignore: (c) => c.tag === 'actor' || c.tag === 'guard' });
     if (block) muzzle.copy(block.point).addScaledVector(toM, -0.05);
     let target = this.aimPoint;
     if (this.lock && this.lockAcq >= 1 && this.settings.aimAssist !== false) target = this.lock.lockPoint;
@@ -1186,7 +1186,7 @@ export class MechActor {
     const p = L.lockPoint || L.center;
     const d = p.distanceTo(this.center);
     const dir = _lk[0].subVectors(p, this.center).normalize();
-    const occl = this.world.raycast(this.center, dir, d - 0.5, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
+    const occl = this.world.raycast(this.center, dir, d - 0.5, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'guard' });
     if (occl || d > 50) this.lockLost += dt; else this.lockLost = 0;
     if (this.lockLost > 1.5) { this.lock = null; this.events.push({ type: 'lock', on: false }); }
   }

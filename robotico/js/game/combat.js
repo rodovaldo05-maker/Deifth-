@@ -62,7 +62,7 @@ export class Combat {
         if (hitP) {
           // linha de visão: lâmina não atravessa paredes
           _d.copy(o.a1); const dir = _e.subVectors(hitP, _d); const L = dir.length();
-          if (L > 0.05) { dir.divideScalar(L); const w = this.world.raycast(_d, dir, L, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || !!c.body || c === e.col }); if (w) continue; }   // o próprio volume do alvo não bloqueia
+          if (L > 0.05) { dir.divideScalar(L); const w = this.world.raycast(_d, dir, L, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'guard' || !!c.body || c === e.col }); if (w) continue; }   // o próprio volume do alvo não bloqueia
           const res = this.deliver(e, { ...o, point: hitP, part: h.part, weakMul: h.mul || 1, normal: _d.subVectors(hitP, h.c).normalize().clone() });
           if (res) hits.push({ e, res, point: hitP });
           break;
@@ -110,7 +110,7 @@ export class Combat {
       const r = pr.radius || 0;
       // cenário (linha de visão real)
       // colisores do boss são só para movimento: o acerto usa as esferas de dano (pontos fracos)
-      const w = this.world.raycast(pr.pos, dir, stepLen, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
+      const w = this.world.raycast(pr.pos, dir, stepLen, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'guard' });
       let tHit = w ? w.dist : Infinity, hitE = null, hitH = null;
       // entidades: interseção segmento-esfera
       for (const e of this.entities) {
@@ -162,7 +162,7 @@ export class Combat {
   _occluded(a, b, allow = null) {
     const dir = _d.subVectors(b, a); const L = dir.length(); if (L < 0.1) return false;
     dir.divideScalar(L);
-    const h = this.world.raycast(a, dir, L - 0.2, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c === allow });
+    const h = this.world.raycast(a, dir, L - 0.2, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'guard' || c === allow });
     return !!h;
   }
 

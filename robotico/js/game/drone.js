@@ -277,7 +277,7 @@ export class TrainingDummy {
 }
 
 // ======================= DRONE SENTINELA =======================
-const DRONE = { hp: 220, speed: 6.5, accel: 9, hover: 3.6, orbitMin: 9, orbitMax: 17, fireEvery: [2.6, 4.2], tele: 0.75, projSpeed: 26, dmg: 34, stab: 14, sight: 46 };
+const DRONE = { hp: 220, speed: 6.5, accel: 9, hover: 3.6, orbitMin: 9, orbitMax: 17, fireEvery: [2.6, 4.2], tele: 0.75, climb: 9, projSpeed: 26, dmg: 34, stab: 14, sight: 46 };
 
 export class SentinelDrone {
   constructor(scene, world, pos, opts = {}) {
@@ -372,7 +372,7 @@ export class SentinelDrone {
     let sees = false;
     if (target && dist < DRONE.sight) {
       const dir = _v[1].copy(toP).divideScalar(dist);
-      sees = !this.world.raycast(this.pos, dir, dist - 0.8, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'dummy' });
+      sees = !this.world.raycast(this.pos, dir, dist - 0.8, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'dummy' || c.tag === 'guard' });
     }
     if (sees && this.state === 'patrol') { this.state = 'engage'; this.events.push({ type: 'droneAlert', pos: this.pos.clone() }); }
     if (this.state === 'engage' && (!target || dist > DRONE.sight * 1.2)) this.state = 'patrol';
@@ -398,6 +398,7 @@ export class SentinelDrone {
     const wall = this.world.raycast(this.pos, steer, 2.4, { bodies: false, radius: 0.5, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' });
     if (wall) { steer.addScaledVector(wall.normal, 1.4); steer.y += 0.6; steer.normalize(); }
     const desired = _v[4].copy(steer).multiplyScalar(Math.min(DRONE.speed * sm, sl * 1.6));
+    if (this.pos.y < this.minY - 1) desired.y = Math.max(desired.y, DRONE.climb * sm);   // abaixo do piso de altitude (emboscada): sobe rápido
     const acc = DRONE.accel * (this.stun > 0 ? 0.25 : 1);
     this.vel.x = damp(this.vel.x, desired.x, acc * 0.35, dt); this.vel.y = damp(this.vel.y, desired.y, acc * 0.35, dt); this.vel.z = damp(this.vel.z, desired.z, acc * 0.35, dt);
     this.pos.addScaledVector(this.vel, dt);

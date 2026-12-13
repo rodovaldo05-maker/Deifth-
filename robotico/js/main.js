@@ -80,7 +80,7 @@ class Game {
     // objetivos das zonas do mapa (inimigos e objetos aparecem ao entrar em cada zona)
     this.missions = new Missions({
       scene: this.arena.scene, world: this.world, arena: this.arena,
-      spawnDrone: (p, zone) => { const d = new SentinelDrone(this.arena.scene, this.world, p, { minY: p.y - 0.6 }); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
+      spawnDrone: (p, zone, minY) => { const d = new SentinelDrone(this.arena.scene, this.world, p, { minY: minY ?? p.y - 0.6 }); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
       spawnDummy: (p, yaw, zone) => { const d = new TrainingDummy(this.arena.scene, this.world, p, yaw); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
       addEnemy: (e) => { this.enemies.push(e); this.combat.add(e); },
       onEvent: (e) => this._missionEvent(e),
@@ -339,7 +339,7 @@ class Game {
       stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     } else {
       pr.trainingKills += S.drones;
-      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ...(this.missions.amb.state !== 'idle' ? [['Emboscada na passarela', this.missions.amb.state === 'done' ? 'repelida' : `${this.missions.amb.n}/${this.missions.amb.total}`]] : []), ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     }
     this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
@@ -592,6 +592,15 @@ class Game {
         if (sys && !this.player.dead) sys.hp = Math.min(sys.maxHp, sys.hp + sys.maxHp * 0.25);
         if (this.stats) this.stats.zones = e.count;
         H.warn('mission', `ZONA ASSEGURADA · ${e.name} · ${e.count}/${e.of} · INTEGRIDADE +25%`, 'ok', 3.2); if (A) A.ui('confirm');
+        break;
+      }
+      case 'ambushStart': H.warn('ambush', 'EMBOSCADA NA PASSARELA · DRONES SUBINDO DO VÃO', '', 3.4); if (A) A.ui('critical'); this.cam.addTrauma(0.25 * this.settings.shake); break;
+      case 'ambushStep': if (A) A.ui('click'); break;
+      case 'ambushDone': {
+        const sys = this.player && this.player.sys;
+        if (sys && !this.player.dead) sys.hp = Math.min(sys.maxHp, sys.hp + sys.maxHp * 0.15);
+        if (this.stats) this.stats.ambush = true;
+        H.warn('ambush', 'EMBOSCADA REPELIDA · INTEGRIDADE +15%', 'ok', 3); if (A) A.ui('confirm');
         break;
       }
       case 'sectorDone': {

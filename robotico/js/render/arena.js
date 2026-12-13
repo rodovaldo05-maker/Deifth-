@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import * as G from './geo.js';
 import { terrainTexture, glowMaterial } from './materials.js';
 import { V3, Q, rng, clamp, lerp, smooth } from '../core/math.js';
-import { buildZones, occupied, GATES, GATE_HALF, PLATEAU_R } from './zones.js';
+import { buildZones, occupied, GATES, GATE_HALF, PLATEAU_R, FALL_ANGLES } from './zones.js';
+import { rockForm } from './terrain.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SUN_DIR = new V3(-0.45, 0.78, 0.42).normalize();
 
@@ -252,17 +254,23 @@ export function buildArena(renderer, o = {}) {
     // degraus de saída do lago (sul)
     for (let i = 0; i < 3; i++) box(-6 + 0, -1.2 + (i + 1) * 0.3 - 0.15 - 0.15, -49.2 - i * 0.6 + 0.0, 3, 0.15 + (i + 1) * 0.15, 0.3, 'block', 'stone');
   }
-  const waterMat = new THREE.MeshStandardMaterial({ color: 0x2f7f94, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.78, envMapIntensity: 1.3 });
+  // água: ondulação procedural na normal (escala por material: o lago do vale usa ondas mais largas)
   const waterU = { uTime: { value: 0 } };
-  waterMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = waterU.uTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix*vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec2 q = vWP.xz; float t = uTime;
-        vec3 wn = vec3(sin(q.x*1.7+t*1.9)*0.06 + sin(q.y*2.3-t*1.4)*0.05 + sin((q.x+q.y)*4.1+t*3.0)*0.03, 1.0, cos(q.y*1.9+t*1.6)*0.06 + cos((q.x-q.y)*3.7-t*2.2)*0.03);
-        normal = normalize((viewMatrix * vec4(normalize(wn), 0.0)).xyz);`);
+  const makeWater = (color, opacity, scale = 1) => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0.1, transparent: opacity < 1, opacity, envMapIntensity: 1.3 });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = waterU.uTime;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix*vec4(transformed,1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec2 q = vWP.xz * ${scale.toFixed(3)}; float t = uTime;
+          vec3 wn = vec3(sin(q.x*1.7+t*1.9)*0.06 + sin(q.y*2.3-t*1.4)*0.05 + sin((q.x+q.y)*4.1+t*3.0)*0.03, 1.0, cos(q.y*1.9+t*1.6)*0.06 + cos((q.x-q.y)*3.7-t*2.2)*0.03);
+          normal = normalize((viewMatrix * vec4(normalize(wn), 0.0)).xyz);`);
+    };
+    m.customProgramCacheKey = () => 'water' + scale.toFixed(3);
+    return m;
   };
+  const waterMat = makeWater(0x2f7f94, 0.78);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(28, 14, 1, 1), waterMat); water.rotation.x = -Math.PI / 2; water.position.set(0, -0.25, -55); scene.add(water);
   if (world) world.addWater(new V3(0, -0.8, -55), new V3(14, 0.6, 7), -0.25);
   // cachoeira
@@ -271,25 +279,47 @@ export function buildArena(renderer, o = {}) {
   const fall = new THREE.Mesh(new THREE.PlaneGeometry(9, 24, 1, 8), fallMat); fall.position.set(0, 11.7, -63.2); scene.add(fall);
   const fall2 = new THREE.Mesh(new THREE.PlaneGeometry(6, 24, 1, 8), fallMat.clone()); fall2.material.opacity = 0.5; fall2.position.set(0.6, 11.7, -62.6); scene.add(fall2);
 
-  // ---- falésias e montanhas ----
+  // ---- falésias e montanhas: rochas em estratos (terrain.js), sem frestas ----
   {
-    const rockGeo = []; const rr = rng(33);
-    const crag = (x, z, sx, sy, sz, ry) => { const g = new THREE.IcosahedronGeometry(1, 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = new V3(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + (Math.sin(v.x * 5 + x) * Math.cos(v.z * 4 + z) * 0.12) + (rr() - 0.5) * 0.1; p.setXYZ(i, v.x * k, v.y * k, v.z * k); } g.computeVertexNormals(); return G.place(G.clean(g), [x, sy * 0.45, z], [0, ry, 0], [sx, sy, sz]); };
-    // anel de falésias atrás das ruínas (abertura ao norte para a cachoeira)
+    const rockGeo = []; const rr = rng(33); const TAU = Math.PI * 2;
+    // agulhas na borda do platô (abertura ao norte para a cachoeira); descem até o vale
     for (let i = 0; i < 34; i++) {
-      const a = i / 34 * Math.PI * 2 + rr() * 0.05;
-      const R = 82 + rr() * 16;
+      const a = i / 34 * TAU + rr() * 0.05;
+      const R = 86 + rr() * 12;
       const x = Math.sin(a) * R, z = Math.cos(a) * R;
       if (Math.abs(a - Math.PI) < 0.09) continue;
       if (GATES.some((g) => Math.abs(Math.atan2(Math.sin(a - g.a), Math.cos(a - g.a))) < 0.3) || occupied(x, z, 12)) continue;
-      rockGeo.push(crag(x, z, 14 + rr() * 10, 16 + rr() * 22, 12 + rr() * 8, rr() * 3));
+      if (FALL_ANGLES.some((f) => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f))) < 0.1)) continue;
+      const H = 14 + rr() * 22;
+      rockGeo.push(rockForm({ x, z, y0: -1, R: 5.4 + rr() * 2, H, top: 0.42 + rr() * 0.25, bands: 3 + Math.floor(rr() * 3), segs: 13, peak: rr() < 0.25 ? 0.08 + rr() * 0.1 : 0, rough: 0.22, ridge: 0.2,
+        lean: [(rr() - 0.5) * 3, (rr() - 0.5) * 3], squash: 0.7 + rr() * 0.4, rot: a, skirt: 45, seed: 100 + i }));
     }
     // falésia da cachoeira
-    rockGeo.push(crag(-11, -70, 9, 30, 8, 0.3), crag(11, -70, 9, 31, 8, -0.4), crag(0, -76, 14, 34, 8, 0.1));
-    // montanhas distantes
-    // (ficam além das zonas externas, que chegam a r≈205: borda interna ≥ 290)
-    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; const R = 410 + rr() * 60; rockGeo.push(crag(Math.sin(a) * R, Math.cos(a) * R, 70 + rr() * 50, 80 + rr() * 90, 60 + rr() * 40, rr() * 3)); }
+    rockGeo.push(rockForm({ x: 0, z: -72, y0: -1, R: 9, H: 25, top: 0.82, bands: 4, segs: 18, squash: 0.95, skirt: 4, seed: 41 }),
+      rockForm({ x: -11, z: -69, y0: -1, R: 7, H: 30, top: 0.5, bands: 4, segs: 16, peak: 0.15, skirt: 4, seed: 42 }),
+      rockForm({ x: 11, z: -69, y0: -1, R: 7, H: 31, top: 0.5, bands: 5, segs: 16, peak: 0.12, skirt: 4, seed: 43 }));
+    // agulhas no vale, entre as ilhas (névoa e água na base)
+    for (let i = 0, n = 0; i < 40 && n < 16; i++) {
+      const a = rr() * TAU, R = 130 + rr() * 190, x = Math.sin(a) * R, z = Math.cos(a) * R, rad = 5 + rr() * 6;
+      const H = 34 + rr() * 50, lean = [(rr() - 0.5) * 8, (rr() - 0.5) * 8], sq = 0.7 + rr() * 0.4, pk = 0.12 + rr() * 0.25;
+      if (occupied(x, z, rad + 14) || Math.hypot(x, z) < PLATEAU_R + 26) continue;
+      rockGeo.push(rockForm({ x, z, y0: -46, R: rad, H, top: 0.3 + rr() * 0.2, bands: 4 + Math.floor(rr() * 3), segs: 14, peak: pk, lean, squash: sq, rot: a, skirt: 4, seed: 200 + i })); n++;
+    }
+    // cordilheira distante em duas camadas: maciços em mesa (perto) e agulhas altas (fundo, na névoa)
+    // (ficam além das ilhas, que chegam a r≈300)
+    const farGeo = [];
+    for (let i = 0; i < 18; i++) {
+      const a = (i + rr() * 0.6) / 18 * TAU, R = 330 + rr() * 45;
+      farGeo.push(rockForm({ smooth: true, x: Math.sin(a) * R, z: Math.cos(a) * R, y0: -46, R: 32 + rr() * 22, H: 60 + rr() * 60, top: 0.48 + rr() * 0.22, bands: 4 + Math.floor(rr() * 3),
+        segs: 22, squash: 0.45 + rr() * 0.35, rot: a + Math.PI / 2, rough: 0.2, ridge: 0.22, skirt: 6, seed: 300 + i }));
+    }
+    for (let i = 0; i < 22; i++) {
+      const a = (i + 0.5 + rr() * 0.5) / 22 * TAU, R = 440 + rr() * 50;
+      farGeo.push(rockForm({ smooth: true, x: Math.sin(a) * R, z: Math.cos(a) * R, y0: -46, R: 34 + rr() * 22, H: 140 + rr() * 120, top: 0.22 + rr() * 0.14, peak: 0.12 + rr() * 0.2,
+        bands: 5 + Math.floor(rr() * 3), segs: 18, lean: [(rr() - 0.5) * 40, (rr() - 0.5) * 40], squash: 0.6 + rr() * 0.4, rot: rr() * 3, ridge: 0.24, skirt: 6, seed: 400 + i }));
+    }
     const m = new THREE.Mesh(G.merge(rockGeo), M.rock); m.receiveShadow = true; m.castShadow = false; scene.add(m);
+    const far = new THREE.Mesh(mergeGeometries(farGeo, false), M.rock); far.castShadow = false; scene.add(far);
     if (world) {
       // barreira física nas bordas (não sai da arena)
       // barreira em arcos entre os portões (aberturas de 2×GATE_HALF para as rampas)
@@ -486,7 +516,7 @@ export function buildArena(renderer, o = {}) {
   }
 
   // zonas do mapa do Titã (portões, rampas, ponte, cânion, ruínas, manutenção, núcleo, resfriamento)
-  const zones = buildZones({ scene, world, M, addS, streak, waterMat });
+  const zones = buildZones({ scene, world, M, addS, streak, waterMat, makeWater });
 
   // mescla estáticos por material
   for (const [k, list] of Object.entries(statics)) {

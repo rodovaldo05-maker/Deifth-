@@ -809,7 +809,7 @@ if (want('missoes')) {
   for (const id of ['ponte', 'terraco', 'ruinas']) {
     const enter = await go(id);
     // ponte: drones em combate ficam acima do tabuleiro (não afundam no vão do cânion) e atiram
-    const fight = id === 'ponte' ? await T(() => { const g = window.__game, a = g.player, m = g.missions._state('ponte'); const hp0 = a.sys.hp; let minY = 1e9, shots = 0; for (const e of m.enemies) { const f = e._fire.bind(e); e._fire = (...q) => { shots++; return f(...q); }; } for (let i = 0; i < 480; i++) { T.step(1); for (const e of m.enemies) if (e.alive) minY = Math.min(minY, e.pos.y); } return { minY: +minY.toFixed(2), shots, hpDrop: Math.round(hp0 - a.sys.hp), engaged: m.enemies.filter((e) => e.state === 'engage').length }; }) : null;
+    const fight = id === 'ponte' ? await T(() => { const g = window.__game, a = g.player, m = g.missions._state('ponte'); const hp0 = a.sys.hp; let minY = 1e9, shots = 0; for (const e of m.enemies) { const f = e._fire.bind(e); e._fire = (...q) => { shots++; return f(...q); }; } for (let i = 0; i < 720; i++) { T.step(1); for (const e of m.enemies) if (e.alive) minY = Math.min(minY, e.pos.y); } return { minY: +minY.toFixed(2), shots, hpDrop: Math.round(hp0 - a.sys.hp), engaged: m.enemies.filter((e) => e.state === 'engage').length }; }) : null;
     R.kill[id] = { enter, fight, end: await killAll(id) };
   }
   // repetir a entrada não reativa uma zona concluída
@@ -866,6 +866,70 @@ if (want('missoes')) {
   check('missões: núcleo — destruir os 3 capacitores conclui', R.caps.end.done && R.caps.end.n === 3, R.caps.end);
   check('missões: 7/7 assegura o setor, salva e o HUD mostra SETOR ASSEGURADO', R.sector.count === 7 && R.sector.all && R.sector.clears >= 1 && R.sector.tracker.done, R.sector);
   check('missões: fora do treinamento não há objetivos nem ativação', !R.boss.tracker && R.boss.active === 0 && R.boss.fansOn, R.boss);
+}
+
+// ---------- emboscada de drones na Passarela Oeste ----------
+if (want('emboscada')) {
+  log('cenário: emboscada na passarela');
+  const R = {};
+  // anda pelo trecho sul (rumo norte) até a emboscada disparar
+  R.trigger = await T(async () => {
+    const g = window.__game; g.startMode('training'); T.step(5);
+    const a = g.player, S = a.S, I = g.input, M = g.missions;
+    const { LINKS, linkY } = await import('./js/render/zones.js');
+    const L = LINKS.find((l) => l.id === 'sul');
+    T.ready(-126, 66, 0); S.pos.set(-126, linkY(L, -126, 66) + 0.02, 66); S.vel.set(0, 0, 0); S.yaw = 0; g.cam.yaw = 0; g.cam.initialized = false; T.step(10);
+    const before = M.amb.state;
+    let f = 0; I.setTouchMove(0, 1, true);
+    for (; f < 900 && M.amb.state === 'idle'; f++) { g.cam.yaw = 0; T.step(1); }
+    I.setTouchMove(0, 0, false); T.step(2);
+    const ds = g.enemies.filter((e) => e.zone === 'emboscada');
+    const deck = linkY(L, S.pos.x, S.pos.z);
+    return { before, state: M.amb.state, z: +S.pos.z.toFixed(1), along: +(S.pos.z - L.z).toFixed(1), drones: ds.length, alive: ds.filter((e) => e.alive).length,
+      below: ds.filter((e) => e.pos.y < deck - 10).length, sides: [ds.filter((e) => e.pos.x > -126).length, ds.filter((e) => e.pos.x < -126).length],
+      ahead: ds.filter((e) => e.pos.z > S.pos.z).length, tracker: M.tracker(), deck: +deck.toFixed(2) };
+  });
+  // os drones sobem do vão até acima do tabuleiro e atacam
+  R.rise = await T(async () => {
+    const g = window.__game, a = g.player, M = g.missions;
+    const ds = M.amb.enemies; let shots = 0;
+    for (const e of ds) { const f = e._fire.bind(e); e._fire = (...q) => { shots++; return f(...q); }; }
+    const hp0 = a.sys.hp; let t3 = null;
+    for (let i = 0; i < 420; i++) { T.step(1); if (t3 === null && ds.every((e) => e.pos.y > a.S.pos.y + 1)) t3 = i; }
+    const ys = ds.map((e) => +(e.pos.y - a.S.pos.y).toFixed(2));
+    return { ys, riseFrames: t3, engaged: ds.filter((e) => e.state === 'engage').length, shots, hpDrop: Math.round(hp0 - a.sys.hp), dead: !!a.dead, near: ds.map((e) => +Math.hypot(e.pos.x - a.S.pos.x, e.pos.z - a.S.pos.z).toFixed(1)) };
+  });
+  await shot('c_emboscada.png');
+  // abatê-los repele a emboscada: +15% de integridade, sem reaparecer, HUD volta ao normal
+  R.clear = await T(() => {
+    const g = window.__game, a = g.player, M = g.missions, V = a.S.pos.constructor, q0 = g.respawnQ.length;
+    const steps = [], kill = (e) => { if (e.alive) e.receiveHit({ damage: 99999, dir: new V(0, 0, 1), stab: 10, part: 'torso' }); };
+    for (const e of M.amb.enemies.slice(0, 3)) { kill(e); T.step(4); steps.push(M.amb.n); }
+    T.step(120);   // projéteis em voo terminam antes de medir o reparo
+    a.sys.hp = a.sys.maxHp * 0.5; const hpA = a.sys.hp;
+    kill(M.amb.enemies[3]); T.step(4); steps.push(M.amb.n);
+    const heal = +((a.sys.hp - hpA) / a.sys.maxHp).toFixed(2); T.step(40);
+    return { state: M.amb.state, n: M.amb.n, total: M.amb.total, steps, heal, respawn: g.respawnQ.length - q0, tracker: M.tracker(), sector: M.doneCount };
+  });
+  // cruzar de novo não repete; uma nova entrada no modo rearma
+  R.again = await T(async () => {
+    const g = window.__game, S = g.player.S, M = g.missions;
+    const { LINKS, linkY } = await import('./js/render/zones.js');
+    const L = LINKS.find((l) => l.id === 'sul');
+    S.pos.set(-126, linkY(L, -126, 100) + 0.02, 100); S.vel.set(0, 0, 0); T.step(30);
+    const r = { state: M.amb.state, newDrones: g.enemies.filter((e) => e.zone === 'emboscada' && e.alive).length };
+    g.startMode('training'); T.step(3); r.afterRestart = M.amb.state;
+    return r;
+  });
+  await ready();
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.emboscada = R;
+  const t = R.trigger;
+  check('emboscada: dispara no meio do trecho sul da passarela (uma vez), 4 drones nascem no vão, dos dois lados, à frente e atrás', t.before === 'idle' && t.state === 'active' && t.along >= 39 && t.along <= 46 && t.drones === 4 && t.alive === 4 && t.below === 4 && t.sides[0] === 2 && t.sides[1] === 2 && t.ahead === 2, t);
+  check('emboscada: HUD mostra a emboscada em alerta (0/4 ABATIDOS)', t.tracker && t.tracker.alert && t.tracker.line === 'EMBOSCADA · PASSARELA OESTE' && t.tracker.prog === '0/4 ABATIDOS', t.tracker);
+  check('emboscada: os drones sobem do vão para cima do tabuleiro, em combate, e atiram', R.rise.riseFrames !== null && R.rise.riseFrames < 360 && R.rise.ys.every((y) => y > 1) && R.rise.engaged === 4 && R.rise.shots >= 2, R.rise);
+  check('emboscada: abater os 4 repele (+15% de integridade), sem reaparecer e sem contar como zona', R.clear.state === 'done' && R.clear.n === 4 && R.clear.steps.join() === '1,2,3,4' && Math.abs(R.clear.heal - 0.15) < 0.02 && R.clear.respawn === 0 && !R.clear.tracker.alert && R.clear.sector === 0, R.clear);
+  check('emboscada: não se repete ao cruzar de novo; nova entrada no modo rearma', R.again.state === 'done' && R.again.newDrones === 0 && R.again.afterRestart === 'idle', R.again);
 }
 
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------

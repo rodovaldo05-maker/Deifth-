@@ -134,7 +134,7 @@ export class ThirdPersonCamera {
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     // ponto de mira: raio pelo centro da tela, a partir da profundidade do robô
     const start = _v[2].copy(this.pos).addScaledVector(fwd, this.curDist + 0.3);
-    const ah = this.world.raycast(start, fwd, 120, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
+    const ah = this.world.raycast(start, fwd, 120, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'guard' });
     let best = ah ? ah.dist : 120;
     if (ctx.combat) for (const e of ctx.combat.enemiesOf(actor.team)) for (const h of e.hurt) {
       const oc = _v[6].subVectors(start, h.c); const b = oc.dot(fwd); const c = oc.lengthSq() - h.r * h.r; const disc = b * b - c;

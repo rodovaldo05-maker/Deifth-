@@ -9,7 +9,7 @@
 // Posições em coordenadas locais da zona (lx lateral, lz radial a partir do centro), convertidas por toWorld.
 import * as THREE from 'three';
 import { V3, uid } from '../core/math.js';
-import { ZONE_BY_ID, toWorld, inZone, onRamp, GATES, LINKS, PLATEAU_R } from '../render/zones.js';
+import { ZONE_BY_ID, toWorld, inZone, onRamp, GATES, LINKS, PLATEAU_R, rampLocal, linkY } from '../render/zones.js';
 
 export const MISSIONS = [
   { id: 'ponte', kind: 'kill', goal: 'ABATA OS DRONES DA PASSAGEM', drones: [[0, -10], [0, 12]] },
@@ -20,6 +20,13 @@ export const MISSIONS = [
   { id: 'nucleo', kind: 'destroy', goal: 'DESTRUA OS CAPACITORES INSTÁVEIS', caps: [[-10, -8], [10, -8], [0, -16]], drones: [[-16, 6], [16, 6]] },
   { id: 'resfriamento', kind: 'activate', goal: 'RELIGUE AS TORRES DE RESFRIAMENTO', label: 'RELIGAR TORRE', color: 0x40e0ff, terminals: [[-14, -0.4], [0, 6.6], [14, -0.4]], fans: true, drones: [[-20, -12], [20, -12], [0, -6]] },
 ];
+// Emboscada na Passarela Oeste: uma vez por entrada no modo, ao cruzar o meio do trecho sul (sobre o vale),
+// drones sentinela sobem do vão dos dois lados do tabuleiro, à frente e atrás do jogador. Não conta para o
+// total do setor; repelir a emboscada repara 15% da integridade.
+//  drones: [lateral (m, + = leste), adiante do jogador (m)] · depth: quanto abaixo do tabuleiro nascem
+export const AMBUSH = { id: 'emboscada', link: 'sul', from: 40, to: 100, depth: 15, lift: 2.4, name: 'EMBOSCADA · PASSARELA OESTE',
+  drones: [[13, 16], [-13, 8], [13, -12], [-13, -20]] };
+
 const VERB = { kill: 'ABATIDOS', collect: 'RECUPERADAS', activate: 'REATIVADOS', destroy: 'DESTRUÍDOS' };
 
 const _v = new V3();
@@ -140,6 +147,7 @@ export class Missions {
   // o: { scene, world, arena, spawnDrone(pos, zone), spawnDummy(pos, yaw, zone), addEnemy(e), onEvent(ev) }
   constructor(o) {
     this.o = o; this.enabled = false; this.list = []; this.marks = []; this.zoneT = 0; this.allDone = false;
+    this.amb = { state: 'idle', n: 0, total: 0, enemies: [] };
     // objetos fixos do cenário (consoles e células) são montados uma vez; o estado é refeito em reset()
     const { scene, world, arena } = o;
     this.consoles = []; this.cells = [];
@@ -175,6 +183,7 @@ export class Missions {
 
   reset(enabled) {
     this.enabled = !!enabled; this.allDone = false; this.zoneT = 0;
+    this.amb = { state: 'idle', n: 0, total: 0, enemies: [] };
     this.list = MISSIONS.map((M) => ({ id: M.id, def: M, name: ZONE_BY_ID[M.id].name, active: false, done: false, n: 0, total: 0, enemies: [] }));
     for (const c of this.consoles) this._setConsole(c, false);
     for (const c of this.cells) { c.taken = false; c.g.visible = false; }
@@ -204,6 +213,18 @@ export class Missions {
     }
     o.onEvent({ type: 'missionStart', id: M.id, name: m.name, goal: M.goal, total: m.total, pos: player.S.pos.clone() });
   }
+  _ambush(L, lz, player) {
+    const A = this.amb, fx = Math.sin(L.a), fz = Math.cos(L.a), sx = Math.cos(L.a), sz = -Math.sin(L.a);
+    A.state = 'active'; A.n = 0; A.enemies = [];
+    for (const [i, [lat, ahead]] of AMBUSH.drones.entries()) {
+      const t = Math.min(L.len - 6, Math.max(6, lz + ahead)), x = L.x + sx * lat + fx * t, z = L.z + sz * lat + fz * t, deck = linkY(L, x, z);
+      const d = this.o.spawnDrone(new V3(x, deck - AMBUSH.depth, z), AMBUSH.id, deck + AMBUSH.lift);
+      if (d && 'state' in d) { d.state = 'engage'; d.fireT = 0.6 + i * 0.35; }   // já sabem onde o jogador está: chegam atirando, em sequência
+      A.enemies.push(d);
+    }
+    A.total = A.enemies.length;
+    this.o.onEvent({ type: 'ambushStart', name: AMBUSH.name, total: A.total, pos: player.S.pos.clone() });
+  }
   _progress(m, pos) {
     if (m.done) return;
     m.n++;
@@ -219,6 +240,12 @@ export class Missions {
   // inimigo de zona abatido (drone, alvo de combate ou capacitor); cada um conta uma vez
   onEnemyDown(e, pos) {
     if (!this.enabled || !e.zone || e._counted) return;
+    if (e.zone === AMBUSH.id) {
+      const A = this.amb; e._counted = true; if (A.state !== 'active') return;
+      A.n++; this.o.onEvent({ type: 'ambushStep', n: A.n, total: A.total, pos: pos || e.center });
+      if (A.n >= A.total) { A.state = 'done'; this.o.onEvent({ type: 'ambushDone', name: AMBUSH.name, pos: pos || e.center }); }
+      return;
+    }
     const m = this._state(e.zone); if (!m || !m.active) return;
     if (m.def.kind === 'kill' || (m.def.kind === 'destroy' && e.isCapacitor)) { e._counted = true; this._progress(m, pos || e.center); }
     else e._counted = true;
@@ -241,6 +268,11 @@ export class Missions {
       const zs = this.o.arena.zones, name = zs ? zs.zoneAt(p) : null;
       const m = name && this.list.find((x) => x.name === name);
       if (m && !m.active && !m.done && !player.dead) this._activate(m, player);
+    }
+    // emboscada: meio do trecho sul da passarela, em cima do tabuleiro
+    if (this.amb.state === 'idle' && !player.dead) {
+      const L = LINKS.find((l) => l.id === AMBUSH.link), [lx, lz] = rampLocal(L, p.x, p.z);
+      if (Math.abs(lx) <= L.w / 2 + 0.5 && lz >= AMBUSH.from && lz <= AMBUSH.to && Math.abs(p.y - linkY(L, p.x, p.z)) < 3) this._ambush(L, lz, player);
     }
     // células: giram, flutuam e são recolhidas ao passar por cima
     for (const c of this.cells) {
@@ -280,6 +312,7 @@ export class Missions {
   tracker() {
     if (!this.enabled) return null;
     const head = `OBJETIVOS DO SETOR ${this.doneCount}/${this.list.length}`;
+    if (this.amb.state === 'active') return { head, line: AMBUSH.name, goal: 'DRONES SUBINDO DO VÃO · ABATA TODOS', prog: `${this.amb.n}/${this.amb.total} ABATIDOS`, active: true, alert: true };
     const a = this.list.find((m) => m.active);
     if (a) return { head, line: a.name, goal: a.def.goal, prog: `${a.n}/${a.total} ${VERB[a.def.kind]}`, active: true };
     if (this.allDone) return { head, line: 'SETOR DO TITÃ ASSEGURADO', goal: 'O TITÃ AGUARDA NA ARENA', prog: '', active: false, done: true };

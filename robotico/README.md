@@ -99,6 +99,12 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   Passarela Oeste: liga o lado sul das Ruínas (−5 m) ao lado oeste das Arenas Abertas (−3 m) por fora do cânion
   (trecho sul em leve subida + trecho leste, corrimão com colisão alta, pilares até o vale, pórticos nas pontas),
   fechando o circuito platô → ponte → terraço → passarela → ruínas → platô.
+  Emboscada na passarela: uma vez por entrada no treino, no meio do trecho sul, 4 drones sobem do vão dos dois
+  lados (à frente e atrás) e chegam atirando; o HUD mostra a emboscada em vermelho e repeli-la repara 15%.
+  A guarda invisível dos corrimãos (1–4 m) segura o robô mas não bloqueia visão, mira nem projéteis.
+- Vale e relevo: lago turquesa no vale, cachoeiras nas ilhas e nos drenos de metal do platô, névoa nas quedas e
+  sobre a água; rochas em estratos sem frestas (`js/render/terrain.js`): agulhas na borda do platô e no vale,
+  ilhas em mesa e cordilheira distante em duas camadas (maciços e agulhas altas na névoa).
 - Objetivos das zonas (`js/game/missions.js`, no Treinamento): cada zona tem um objetivo, e os inimigos e objetos
   só aparecem quando o robô entra nela — Passagem Elevada: abater 2 drones; Arenas Abertas: derrubar 2 sentinelas de
   combate e 2 drones; Ruínas: 3 drones e 1 sentinela; Cânion: recuperar 3 células de energia (com 2 drones de guarda);
