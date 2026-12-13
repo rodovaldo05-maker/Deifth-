@@ -90,6 +90,9 @@ export class HUD {
     this.E.ret = el('div', 'reticle hidden', `<svg viewBox="0 0 90 90" fill="none" stroke="currentColor" stroke-width="4"><path d="M6 28V6h22M62 6h22v22M84 62v22H62M28 84H6V62"/><circle cx="45" cy="45" r="4" fill="currentColor"/></svg>`); R.appendChild(this.E.ret);
     this.E.ilabel = el('div', 'ilabel hidden'); R.appendChild(this.E.ilabel);
     this.E.warns = el('div', 'warns'); R.appendChild(this.E.warns);
+    // acompanhamento dos objetivos das zonas (modo treinamento)
+    this.E.obj = el('div', 'objtrk hidden', '<div class="oh"></div><div class="ol"></div><div class="og"></div><div class="op"></div>'); R.appendChild(this.E.obj);
+    this.E.objH = this.E.obj.querySelector('.oh'); this.E.objL = this.E.obj.querySelector('.ol'); this.E.objG = this.E.obj.querySelector('.og'); this.E.objP = this.E.obj.querySelector('.op');
     this.E.vig = el('div', 'hit-vig'); R.appendChild(this.E.vig);
     this.E.boot = el('div', 'boot hidden'); R.appendChild(this.E.boot);
     this.E.fps = el('div', 'fps hidden'); R.appendChild(this.E.fps);
@@ -182,6 +185,12 @@ export class HUD {
     this.t += dt;
     const a = ctx.actor, h = a.hud(), E = this.E, L = this.last;
     const set = (k, v, fn) => { if (L[k] !== v) { L[k] = v; fn(v); } };
+    { const o = ctx.objective; set('obj', o ? `${o.head}|${o.line}|${o.goal}|${o.prog}|${o.active ? 1 : 0}|${o.done ? 1 : 0}` : '', () => {
+      E.obj.classList.toggle('hidden', !o);
+      if (!o) return;
+      E.objH.textContent = o.head; E.objL.textContent = o.line; E.objG.textContent = o.goal || ''; E.objP.textContent = o.prog;
+      E.obj.classList.toggle('on', !!o.active); E.obj.classList.toggle('done', !!o.done); E.objP.classList.toggle('hidden', !o.prog);
+    }); }
     // estado da barra: valor em texto + rótulo do kit (não depende só da cor)
     const rot = (k, st) => set(k + 'st', st, (v) => { E[k].dataset.s = v; E[k + 'R'].style.backgroundImage = `url(${UI('rot_' + k + '_' + v)})`; });
     // HP / barreira (escudo sobreposto com a textura do kit)
@@ -322,6 +331,15 @@ export class HUD {
     const [nx, ny] = toR(a.S.pos.x, a.S.pos.z + range * 0.9); const nl = Math.hypot(nx, ny) || 1;
     g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx / nl * (R - 14), ny / nl * (R - 14));
     for (const it of ctx.interactables || []) { const [x, y] = toR(it.pos.x, it.pos.z); if (Math.hypot(x, y) < R - 6) { g.fillStyle = '#f2b134'; g.fillRect(x - 4, y - 4, 8, 8); } }
+    // objetivos: losango dourado (alvo da missão ativa) e anel dourado (próxima zona), presos à borda se longe
+    for (const m of ctx.objMarks || []) {
+      let [x, y] = toR(m.x, m.z); const d = Math.hypot(x, y);
+      if (d > R - 10) { x = x / d * (R - 10); y = y / d * (R - 10); }
+      g.save(); g.translate(x, y); g.shadowColor = '#ffc040'; g.shadowBlur = 8;
+      if (m.kind === 'zone') { g.strokeStyle = '#ffc040'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.stroke(); }
+      else { g.fillStyle = '#ffd050'; g.rotate(Math.PI / 4); g.fillRect(-5.5, -5.5, 11, 11); }
+      g.restore();
+    }
     let alert = false;
     for (const e of ctx.combat.entities) {
       if (e === a || !e.alive || e.team === a.team) continue;

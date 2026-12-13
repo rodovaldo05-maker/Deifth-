@@ -11,6 +11,7 @@ import { ThirdPersonCamera } from './game/camera.js';
 import { Input, lockPointer } from './game/input.js';
 import { AudioEngine } from './game/audio.js';
 import { TrainingDummy, SentinelDrone } from './game/drone.js';
+import { Missions } from './game/missions.js';
 import { Invokar } from './boss/invokar.js';
 import { PART_LABELS } from './game/systems.js';
 import { HUD, LAYOUT_V } from './ui/hud.js';
@@ -76,6 +77,14 @@ class Game {
     this.combat = new Combat(this.world);
     this.vfx = new VFX(this.arena.scene, this.settings); this.vfx.setQuality(pre.particles);
     this.combat.vfx = this.vfx;
+    // objetivos das zonas do mapa (inimigos e objetos aparecem ao entrar em cada zona)
+    this.missions = new Missions({
+      scene: this.arena.scene, world: this.world, arena: this.arena,
+      spawnDrone: (p, zone) => { const d = new SentinelDrone(this.arena.scene, this.world, p, { minY: p.y - 0.6 }); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
+      spawnDummy: (p, yaw, zone) => { const d = new TrainingDummy(this.arena.scene, this.world, p, yaw); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
+      addEnemy: (e) => { this.enemies.push(e); this.combat.add(e); },
+      onEvent: (e) => this._missionEvent(e),
+    });
     this.R.onQuality = (p) => { this.vfx && this.vfx.setQuality(p.particles); this.arena && this.arena.setShadowSize(p.shadowMap); };
     this.audio = new AudioEngine(this.settings);
     const unlock = () => { this.audio.unlock(); };
@@ -172,6 +181,7 @@ class Game {
     }
     A.setDronePanel(mode === 'training', mode === 'training' && !!this.settings.trainingDrones);
     A.zones.setGates(mode !== 'boss');   // no combate contra o Titã os portões da arena ficam lacrados
+    this.missions.reset(mode === 'training');
     this._zone = { name: A.zones.zoneAt(this.player.S.pos), t: 0 };
     this.mode = mode;
     this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0, weak: 0, staggers: 0, vents: 0, phase: 1, winT: 0 };
@@ -219,7 +229,7 @@ class Game {
     this.last = performance.now();
   }
   quitToTitle(silent) {
-    this._clearEnemies(); this.paused = false; this.mode = 'title';
+    this._clearEnemies(); this.missions.reset(false); this.paused = false; this.mode = 'title';
     this.input.enabled = false; this.input.clear(); this.touch.setActive(false); this.hud.show(false);
     if (document.pointerLockElement) document.exitPointerLock();
     this._buildPlayer(this.save.loadout); this.player.boot = { t: 2.0, dur: 3.0 };
@@ -278,7 +288,7 @@ class Game {
     this.audio.setListener(this.R.camera.position, this.cam.yaw);
     this._audioLoops(a, dt);
     if (playing) this._zoneHud(a, dt);
-    if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: this.boss, interactables: this.arena.interactables, camYaw: this.cam.yaw });
+    if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: this.boss, interactables: this.arena.interactables, camYaw: this.cam.yaw, objMarks: this.missions.marks, objective: this.missions.tracker() });
     if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
     this.R.adaptFrame(dt);
     this.R.render();
@@ -311,6 +321,7 @@ class Game {
     }
     for (const r of this.respawnQ) r.t -= dt;
     while (this.respawnQ.length && this.respawnQ[0].t <= 0) { const r = this.respawnQ.shift(); if (this.mode === 'training' && this.settings.trainingDrones && this.enemies.filter((e) => e.isDrone && e.alive).length < 3) this._spawnDrone(r.i); }
+    if (this.mode === 'training') this.missions.update(dt, this.player, S.t);
     if (this.boss && !this.boss.alive && !this.player.dead) {
       S.winT += dt;
       if (S.winT > 5.5 && !this._resultsShown) { this._resultsShown = true; this._results(true); }
@@ -328,7 +339,7 @@ class Game {
       stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     } else {
       pr.trainingKills += S.drones;
-      stats = [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     }
     this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
@@ -517,9 +528,10 @@ class Game {
           case 'droneFire': A.rifle(e.pos); break;
           case 'droneAlert': A.click(e.pos, 2600, 0.5); break;
           case 'dummyTele': A.click(e.pos, 1800, 0.45); A.hydraulic(e.pos, 0.6); break;
-          case 'droneDown': A.explosion(e.pos, 0.5); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 24, 0xffc070, 9); V.light(e.pos, 0xff8040, 10, 0.15); if (S) S.drones++; this.respawnQ.push({ t: 12, i: (Math.random() * 3) | 0 }); H.warn('kill', 'DRONE SENTINELA ABATIDO', 'ok', 1.6); break;
+          case 'droneDown': A.explosion(e.pos, 0.5); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 24, 0xffc070, 9); V.light(e.pos, 0xff8040, 10, 0.15); if (S) S.drones++; if (en.zone) this.missions.onEnemyDown(en, e.pos); else this.respawnQ.push({ t: 12, i: (Math.random() * 3) | 0 }); H.warn('kill', 'DRONE SENTINELA ABATIDO', 'ok', 1.6); break;
           case 'droneCrash': V.explosion(e.pos, 1.6, 0xff6a20); A.explosion(e.pos, 0.8); cam.addTrauma(clamp(0.3 - e.pos.distanceTo(a.S.pos) * 0.01, 0, 0.3) * this.settings.shake); break;
-          case 'dummyDown': A.hydraulic(e.pos, 1.3); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 18, 0xffc070, 7); if (S) S.dummies++; break;
+          case 'dummyDown': A.hydraulic(e.pos, 1.3); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 18, 0xffc070, 7); if (S) S.dummies++; if (en.zone) this.missions.onEnemyDown(en, e.pos); break;
+          case 'capDown': V.explosion(e.pos, 2.2, 0xff4020); A.explosion(e.pos, 1); V.light(e.pos, 0xff3010, 30, 0.4, 18); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 40, 0xff9050, 12); cam.addTrauma(clamp(0.45 - e.pos.distanceTo(a.S.pos) * 0.02, 0, 0.45) * this.settings.shake); if (S) S.caps = (S.caps || 0) + 1; this.missions.onEnemyDown(en, e.pos); break;
           case 'dummyReset': case 'hydraulic': A.hydraulic(e.pos, 0.8); break;
           case 'plateTear': A.impact(e.pos, 'metal', e.off ? 1.2 : 0.6); V.sparksAt(e.pos, _v[0].set(0, 1, 0), e.off ? 14 : 6, 0xffc070, 6); break;
           case 'circuitOff': A.click(e.pos, 3400, 0.18); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 3, 0xff7a30, 3); break;
@@ -566,6 +578,29 @@ class Game {
       default: break;
     }
     this.cam.addTrauma(0.15 * this.settings.shake);
+  }
+  // objetivos das zonas: avisos, efeitos e recompensa (reparo de 25% da integridade por zona assegurada)
+  _missionEvent(e) {
+    const H = this.hud, A = this.audio, V = this.vfx;
+    switch (e.type) {
+      case 'missionStart': H.warn('mission', `${e.name} · ${e.goal}`, 'info', 3.6); if (A) A.ui('alert'); break;
+      case 'missionStep': if (A) A.ui('click'); break;
+      case 'cellPick': V.light(e.pos, 0x40e8ff, 14, 0.4, 10); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 22, 0x80f0ff, 7); V.ring(e.pos, 0x40e8ff, 0.4, 3, 0.4); H.warn('cell', 'CÉLULA DE ENERGIA RECUPERADA', 'ok', 1.6); break;
+      case 'terminalOn': V.light(e.pos, 0x30ff80, 10, 0.4, 8); if (A) { A.click(e.pos, 2200, 0.4); A.hydraulic(e.pos, 0.7); } H.warn('term', e.id === 'resfriamento' ? 'TORRE DE RESFRIAMENTO RELIGADA' : 'TERMINAL REATIVADO', 'ok', 1.6); break;
+      case 'missionDone': {
+        const sys = this.player && this.player.sys;
+        if (sys && !this.player.dead) sys.hp = Math.min(sys.maxHp, sys.hp + sys.maxHp * 0.25);
+        if (this.stats) this.stats.zones = e.count;
+        H.warn('mission', `ZONA ASSEGURADA · ${e.name} · ${e.count}/${e.of} · INTEGRIDADE +25%`, 'ok', 3.2); if (A) A.ui('confirm');
+        break;
+      }
+      case 'sectorDone': {
+        const pr = this.save.progress; pr.sectorClears = (pr.sectorClears || 0) + 1; this._persist();
+        H.warn('sector', 'SETOR DO TITÃ ASSEGURADO · O TITÃ INVOKAR AGUARDA NA ARENA', 'ok', 5); if (A) A.ui('confirm');
+        break;
+      }
+      default: break;
+    }
   }
   _arenaEvent(e) { if (e.type === 'dronePanel') { this.setTrainingDrones(!this.settings.trainingDrones); if (this.audio) this.audio.click(e.pos, 1900, 0.35); return; } if (!this.audio) return; if (e.type === 'elevator') { this.audio.hydraulic(e.pos, 1.4); this.audio.click(e.pos, 1500, 0.4); } else this.audio.hydraulic(e.pos, 0.9); }
   _breakEvent(b) { if (!this.vfx) return; this.vfx.dust(b.pos, b.matName, 22, 0.8, 0.8); this.audio.impact(b.pos, b.matName, 1.4); }

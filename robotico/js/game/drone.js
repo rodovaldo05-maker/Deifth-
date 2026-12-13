@@ -284,7 +284,7 @@ export class SentinelDrone {
     this.uid = uid('drone'); this.team = 'enemy'; this.alive = true; this.light = true; this.isDrone = true;
     this.scene = scene; this.world = world;
     this.maxHp = opts.hp || DRONE.hp; this.hp = this.maxHp; this.radius = 0.7; this.barOffset = 0.75;
-    this.home = pos.clone();
+    this.home = pos.clone(); this.minY = opts.minY ?? -Infinity;   // piso de altitude (drones das zonas: acima do tabuleiro, não do vão)
     this.pos = pos.clone(); this.prev = pos.clone(); this.vel = new V3();
     this.yaw = 0; this.prevYaw = 0; this.bank = new V3(); this.feet = new V3(); this.center = this.pos; this.lockPoint = new V3();
     this.events = []; this.state = 'patrol'; this.t = 0; this.r = rng((Math.random() * 1e6) | 0);
@@ -387,7 +387,11 @@ export class SentinelDrone {
       const a = this.t * 0.25 + this.uid.length; want.set(this.home.x + Math.sin(a) * 4, 0, this.home.z + Math.cos(a * 0.8) * 4);
     }
     const gy = this._groundY(want.y === 0 ? want.setY(this.pos.y) : want);
-    want.y = Math.max(gy, this._groundY(this.pos)) + DRONE.hover + Math.sin(this.t * 1.3) * 0.25;
+    // altura: pairar sobre o chão; em combate, nunca abaixo da altura do jogador + pairar (sobre vãos e pontes
+    // o chão de baixo é o fundo do cânion, e o drone afundaria sob o tabuleiro sem linha de visão)
+    want.y = Math.max(gy, this._groundY(this.pos)) + DRONE.hover;
+    if (this.state === 'engage' && target) want.y = Math.max(want.y, target.y - 1.2 + DRONE.hover);
+    want.y = Math.max(want.y, this.minY) + Math.sin(this.t * 1.3) * 0.25;
     // evita paredes: sonda na direção do movimento
     const steer = _v[3].subVectors(want, this.pos); const sl = steer.length();
     if (sl > 0.01) steer.divideScalar(sl);

@@ -703,6 +703,7 @@ if (want('mapa')) {
   const R = await page.evaluate(async () => {
     const g = window.__game, a = g.player, S = a.S, I = g.input, V = S.pos.constructor;
     const { ZONES, GATES } = await import('./js/render/zones.js');
+    g.missions.reset(false);   // sem objetivos de zona (inimigos) durante as caminhadas
     const out = { colliders: g.world.colliders.length };
     // caminha para a frente (joystick) por n quadros; devolve posição, altura, área e maior queda de y entre quadros
     const walk = (x, z, yaw, n, y = 0.02) => {
@@ -732,6 +733,7 @@ if (want('mapa')) {
     // queda no vazio volta ao ponto de partida
     T.ready(1.5, 30, Math.PI); S.pos.set(150, -10, 150); S.vel.set(0, 0, 0); let resp = false; for (let i = 0; i < 400 && !resp; i++) { T.step(1); if (Math.hypot(S.pos.x - a.spawn.x, S.pos.z - a.spawn.z) < 1 && S.pos.y > -1) resp = true; }
     out.fallRespawn = resp;
+    g.missions.reset(true);
     T.ready();
     return out;
   });
@@ -743,6 +745,104 @@ if (want('mapa')) {
   check('mapa: cada zona tem chão no nível previsto', Object.values(R.floors).every((d) => d != null && Math.abs(d) < 0.05), R.floors);
   check('mapa: portões lacrados no combate contra o Titã (não sai da arena)', R.sealed.r < 81.6 && R.sealed.p[1] > -0.2, R.sealed);
   check('mapa: queda no vazio volta ao ponto de partida', R.fallRespawn, R.fallRespawn);
+}
+
+// ---------- objetivos das zonas: ativação ao entrar, inimigos de zona, coleta, terminais, capacitores, setor ----------
+if (want('missoes')) {
+  log('cenário: objetivos das zonas');
+  const R = {};
+  R.start = await T(() => {
+    const g = window.__game; g.startMode('training'); T.step(5);
+    const M = g.missions;
+    return { n: M.list.length, active: M.list.filter((m) => m.active).length, zoneEnemies: g.enemies.filter((e) => e.zone).length, tracker: M.tracker(), marks: M.marks.map((k) => k.kind), fansOff: g.arena.zones.fans.every((f) => f.userData.want === 0), consoles: M.consoles.length, cells: M.cells.filter((c) => c.g.visible).length };
+  });
+  // rota do marcador: do platô aponta o portão sul (ponte mais perto); do terraço, com só o cânion pendente, a rampa inferior
+  R.route = await T(async () => {
+    const g = window.__game, M = g.missions, S = g.player.S;
+    M.update(0.3, g.player); const a = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z), name: M.marks[0].name };
+    for (const m of M.list) if (m.id !== 'canion') m.done = true;
+    S.pos.set(0, -2.98, 176); M._marks(S.pos); const b = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
+    S.pos.set(0, 0.02, 30); M._marks(S.pos); const c = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
+    S.pos.set(-120, -4.98, 0); M._marks(S.pos); const d = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
+    S.pos.set(1.5, 0.02, 30); M.reset(true); T.ready(1.5, 30, Math.PI);
+    return { plateau: a, terrace: b, plateauCanyon: c, ruinsCanyon: d };
+  });
+  // leva o robô a um ponto local da zona (sem drones de controle); a entrada ativa a missão
+  const go = (id, lx = 0, lz = -6) => T(async ([id, lx, lz]) => {
+    const g = window.__game, S = g.player.S;
+    const { ZONE_BY_ID, toWorld } = await import('./js/render/zones.js');
+    const Z = ZONE_BY_ID[id], [x, z] = toWorld(Z, lx, lz);
+    T.ready(1.5, 30, Math.PI); S.pos.set(x, Z.y + 0.02, z); S.vel.set(0, 0, 0); S.yaw = Z.a; g.cam.yaw = Z.a; g.cam.initialized = false; g.player.anim.initialized = false; T.step(30);
+    const m = g.missions._state(id);
+    return { active: m.active, total: m.total, n: m.n, enemies: m.enemies.filter((e) => e.alive).length, zoneEnemies: g.enemies.filter((e) => e.zone === id && e.alive).length, tracker: g.missions.tracker(), marks: g.missions.marks.length, y: +S.pos.y.toFixed(2) };
+  }, [id, lx, lz]);
+  const killAll = (id) => T((id) => {
+    const g = window.__game, m = g.missions._state(id), V = g.player.S.pos.constructor;
+    const q0 = g.respawnQ.length;
+    for (const e of m.enemies.concat(m.caps || [])) if (e.alive) e.receiveHit({ damage: 99999, dir: new V(0, 0, 1), stab: 10, part: 'torso' });
+    T.step(60);
+    return { n: m.n, total: m.total, done: m.done, active: m.active, respawn: g.respawnQ.length - q0, count: g.missions.doneCount };
+  }, id);
+  R.kill = {};
+  for (const id of ['ponte', 'terraco', 'ruinas']) {
+    const enter = await go(id);
+    // ponte: drones em combate ficam acima do tabuleiro (não afundam no vão do cânion) e atiram
+    const fight = id === 'ponte' ? await T(() => { const g = window.__game, a = g.player, m = g.missions._state('ponte'); const hp0 = a.sys.hp; let minY = 1e9; for (let i = 0; i < 480; i++) { T.step(1); for (const e of m.enemies) if (e.alive) minY = Math.min(minY, e.pos.y); } return { minY: +minY.toFixed(2), hpDrop: Math.round(hp0 - a.sys.hp), engaged: m.enemies.filter((e) => e.state === 'engage').length }; }) : null;
+    R.kill[id] = { enter, fight, end: await killAll(id) };
+  }
+  // repetir a entrada não reativa uma zona concluída
+  R.again = await go('ponte');
+  // cânion: entra pela borda e passa sobre as 3 células
+  R.collect = { enter: await go('canion', 0, -30) };
+  R.collect.end = await T(() => {
+    const g = window.__game, S = g.player.S, M = g.missions, m = M._state('canion'), hp0 = g.player.sys.hp;
+    g.player.sys.hp = g.player.sys.maxHp * 0.5; const hpA = g.player.sys.hp;
+    for (const c of M.cells.filter((c) => c.mission === 'canion')) { S.pos.set(c.pos.x, c.pos.y + 0.02, c.pos.z); S.vel.set(0, 0, 0); T.step(20); }
+    return { n: m.n, total: m.total, done: m.done, hidden: M.cells.filter((c) => c.mission === 'canion' && !c.g.visible).length, heal: +((g.player.sys.hp - hpA) / g.player.sys.maxHp).toFixed(2), hp0 };
+  });
+  // manutenção: INTERAGIR de verdade no primeiro terminal; o segundo também pelo botão
+  R.act = { enter: await go('manutencao', 0, -12) };
+  R.act.terms = [];
+  for (let i = 0; i < 2; i++) {
+    await T((i) => { const g = window.__game, S = g.player.S, c = g.missions.consoles.filter((c) => c.mission === 'manutencao')[i], it = c.it; const dx = c.g.position.x - it.pos.x, dz = c.g.position.z - it.pos.z; S.pos.set(it.pos.x - dx * 0.4, it.pos.y + 0.02, it.pos.z - dz * 0.4); S.vel.set(0, 0, 0); S.yaw = Math.atan2(dx, dz); g.cam.yaw = S.yaw; g.cam.initialized = false; T.step(8); }, i);
+    const tgt = await T(() => { const it = window.__game.player.interactTarget; return it ? { id: it.id, label: it.label } : null; });
+    await tap('int'); await T(() => T.step(80));
+    R.act.terms.push({ tgt, st: await T((i) => { const g = window.__game, c = g.missions.consoles.filter((c) => c.mission === 'manutencao')[i], m = g.missions._state('manutencao'); return { done: c.done, n: m.n, mDone: m.done, avail: c.it.available(g.player) }; }, i) });
+  }
+  await shot('c_missao_terminal.png');
+  // resfriamento: torres religam as ventoinhas
+  R.fans = { enter: await go('resfriamento', 0, -14) };
+  R.fans.end = await T(() => { const g = window.__game, M = g.missions; for (const c of M.consoles.filter((c) => c.mission === 'resfriamento')) c.it.activate(g.player); T.step(10); return { done: M._state('resfriamento').done, want: g.arena.zones.fans.map((f) => f.userData.want) }; });
+  // núcleo: golpes reais da lâmina num capacitor e depois o resto
+  R.caps = { enter: await go('nucleo', 0, -22) };
+  R.caps.hit = await T(() => {
+    const g = window.__game, S = g.player.S, m = g.missions._state('nucleo'), c = m.caps[0];
+    const dx = c.feet.x - S.pos.x, dz = c.feet.z - S.pos.z, L = Math.hypot(dx, dz);
+    S.pos.set(c.feet.x - dx / L * 2.0, c.feet.y + 0.02, c.feet.z - dz / L * 2.0); S.vel.set(0, 0, 0); S.yaw = Math.atan2(dx, dz); g.cam.yaw = S.yaw; g.cam.initialized = false; T.step(10);
+    return { hp0: c.hp, enemy: g.combat.entities.includes(c) };
+  });
+  for (let i = 0; i < 6; i++) { await tap('atk'); await T(() => T.step(30)); }
+  R.caps.after = await T(() => { const g = window.__game, m = g.missions._state('nucleo'), c = m.caps[0]; return { hp: Math.round(c.hp), alive: c.alive, n: m.n, core: g.arena.zones.fans.length }; });
+  await shot('c_missao_capacitor.png');
+  R.caps.end = await killAll('nucleo');
+  R.sector = await T(() => { const g = window.__game, M = g.missions; return { count: M.doneCount, all: M.allDone, tracker: M.tracker(), clears: g.save.progress.sectorClears || 0, zoneEnemiesAlive: g.enemies.filter((e) => e.zone && e.alive).length }; });
+  // fora do treino: nada de objetivos
+  R.boss = await T(() => { const g = window.__game; g.missions.reset(false); const a = !!g.missions.tracker(); g.missions.update(0.5, g.player); const n = g.missions.list.filter((m) => m.active).length; g.startMode('training'); T.step(3); return { tracker: a, active: n, fansOn: (() => { g.missions.reset(false); const r = g.arena.zones.fans.every((f) => f.userData.want > 0); g.missions.reset(true); return r; })() }; });
+  await ready();
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.missoes = R;
+  check('missões: 7 zonas, nenhuma ativa e sem inimigos de zona ao começar; HUD aponta a próxima zona', R.start.n === 7 && R.start.active === 0 && R.start.zoneEnemies === 0 && R.start.tracker.line === 'PASSAGEM ELEVADA' && /PRÓXIMA ZONA/.test(R.start.tracker.goal) && R.start.marks[0] === 'zone' && R.start.fansOff && R.start.cells === 0, R.start);
+  check('missões: marcador segue a rota (portão sul do platô; rampa inferior do terraço; volta pelo portão oeste das ruínas)', R.route.plateau.name === 'PASSAGEM ELEVADA' && R.route.plateau.x === 0 && R.route.plateau.z === 78 && R.route.terrace.x === 45 && R.route.terrace.z === 150 && R.route.plateauCanyon.z === 78 && R.route.ruinsCanyon.x === -78, R.route);
+  for (const [id, r] of Object.entries(R.kill)) check(`missões: ${id} ativa ao entrar, inimigos aparecem e abatê-los conclui (sem reaparecer)`, r.enter.active && r.enter.enemies === r.enter.total && r.enter.total >= 2 && r.end.done && r.end.n === r.end.total && r.end.respawn === 0, r);
+  check('missões: drones da ponte em combate ficam acima do tabuleiro e atiram', R.kill.ponte.fight.minY > -1.5 && R.kill.ponte.fight.hpDrop > 0 && R.kill.ponte.fight.engaged === 2, R.kill.ponte.fight);
+  check('missões: zona concluída não reativa nem traz inimigos de novo', !R.again.active && R.again.zoneEnemies === 0, R.again);
+  check('missões: cânion — 3 células recolhidas ao passar por cima; zona concluída repara 25%', R.collect.enter.active && R.collect.end.done && R.collect.end.hidden === 3 && Math.abs(R.collect.end.heal - 0.25) < 0.02, R.collect);
+  check('missões: manutenção — INTERAGIR reativa os 2 terminais (tela verde) e conclui', R.act.terms.every((t) => t.tgt && /^obj_manutencao/.test(t.tgt.id) && t.tgt.label === 'REATIVAR TERMINAL' && t.st.done && !t.st.avail) && R.act.terms[1].st.mDone, R.act);
+  check('missões: resfriamento — religar as torres volta a girar as ventoinhas', R.fans.enter.active && R.fans.end.done && R.fans.end.want.every((w) => w > 0), R.fans);
+  check('missões: núcleo — capacitores entram no combate e recebem golpes reais da lâmina', R.caps.enter.active && R.caps.hit.enemy && R.caps.after.hp < R.caps.hit.hp0, R.caps);
+  check('missões: núcleo — destruir os 3 capacitores conclui', R.caps.end.done && R.caps.end.n === 3, R.caps.end);
+  check('missões: 7/7 assegura o setor, salva e o HUD mostra SETOR ASSEGURADO', R.sector.count === 7 && R.sector.all && R.sector.clears >= 1 && R.sector.tracker.done, R.sector);
+  check('missões: fora do treinamento não há objetivos nem ativação', !R.boss.tracker && R.boss.active === 0 && R.boss.fansOn, R.boss);
 }
 
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------

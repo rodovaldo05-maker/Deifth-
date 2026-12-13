@@ -44,6 +44,8 @@ const side = (a) => [Math.cos(a), -Math.sin(a)];
 const zc = (Z) => { const [fx, fz] = fwd(Z.a); return [fx * Z.rC, fz * Z.rC]; };
 // coordenadas locais de um ponto num retângulo de zona
 export function toLocal(Z, x, z) { const [cx, cz] = zc(Z), [fx, fz] = fwd(Z.a), [sx, sz] = side(Z.a); const dx = x - cx, dz = z - cz; return [dx * sx + dz * sz, dx * fx + dz * fz]; }
+export function toWorld(Z, lx, lz) { const [cx, cz] = zc(Z), [fx, fz] = fwd(Z.a), [sx, sz] = side(Z.a); return [cx + sx * lx + fx * lz, cz + sz * lx + fz * lz]; }
+export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 export function inZone(Z, x, z, m = 0) { const [lx, lz] = toLocal(Z, x, z); return Math.abs(lx) <= Z.hw + m && Math.abs(lz) <= Z.hl + m; }
 function rampLocal(R, x, z) { const [fx, fz] = fwd(R.a), [sx, sz] = side(R.a); const dx = x - R.x, dz = z - R.z; return [dx * sx + dz * sz, dx * fx + dz * fz]; }
 export function onRamp(R, x, z, m = 0) { const [lx, lz] = rampLocal(R, x, z); return Math.abs(lx) <= R.w / 2 + m && lz >= -m && lz <= R.len + m; }
@@ -80,7 +82,7 @@ export function buildZones(ctx) {
     return null;
   };
   // ponto local de uma zona -> mundo
-  const Lp = (Z, lx, lz) => { const [cx, cz] = zc(Z), [fx, fz] = fwd(Z.a), [sx, sz] = side(Z.a); return [cx + sx * lx + fx * lz, cz + sz * lx + fz * lz]; };
+  const Lp = toWorld;
   const ZB = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
   // ---- platô central: massa de rocha sólida (paredes do penhasco) + saia visual ----
@@ -291,7 +293,7 @@ export function buildZones(ctx) {
     const Z = ZB.nucleo, y = Z.y;
     const [x, z] = Lp(Z, 0, 8);
     const coreMat = new THREE.MeshStandardMaterial({ color: 0x200000, emissive: 0xff2a10, emissiveIntensity: 3, toneMapped: true });
-    animated.pulse.push({ mat: coreMat, base: 3, amp: 1.4, hz: 0.9 });
+    animated.core = { mat: coreMat, base: 3, amp: 1.4, hz: 0.9 }; animated.pulse.push(animated.core);
     addS('darkMetal', G.place(G.cyl(8, 9, 1.6, 24), [x, y + 0.8, z]));
     if (world) world.addCyl(new V3(x, y + 0.8, z), 9, 1.6, { material: 'metal' });
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; addS('darkMetal', G.place(G.box(0.9, 18, 0.9), [x + Math.sin(a) * 4.3, y + 10.6, z + Math.cos(a) * 4.3], [0, a, 0])); }
@@ -329,7 +331,7 @@ export function buildZones(ctx) {
       const fan = new THREE.Group(); fan.position.set(x, y + 5.3, z); scene.add(fan);
       const hub = new THREE.Mesh(G.cyl(0.8, 0.8, 0.5, 12), M.darkMetal); fan.add(hub);
       for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(G.box(3.7, 0.1, 1.1), fanMat); b.position.set(Math.cos(i / 5 * Math.PI * 2) * 2.1, 0, Math.sin(i / 5 * Math.PI * 2) * 2.1); b.rotation.y = -i / 5 * Math.PI * 2; b.rotation.x = 0.35; fan.add(b); }
-      animated.fans.push(fan);
+      fan.userData.spd = 2.6; fan.userData.want = 2.6; animated.fans.push(fan);
     }
     // canal de água fria até a borda externa, de onde caem as cachoeiras azuis
     { const [x, z] = Lp(Z, 0, 13 + 11); const ch = new THREE.Mesh(new THREE.PlaneGeometry(6, 20), waterMat); ch.rotation.order = 'YXZ'; ch.rotation.set(-Math.PI / 2, Z.a, 0); ch.position.set(x, y + 0.06, z); scene.add(ch); }
@@ -421,7 +423,7 @@ export function buildZones(ctx) {
     }
   };
   const update = (dt, t) => {
-    for (const f of animated.fans) f.rotation.y += dt * 2.6;
+    for (const f of animated.fans) { const u = f.userData; u.spd += (u.want - u.spd) * Math.min(1, dt * 0.8); f.rotation.y += dt * u.spd; }
     for (const p of animated.pulse) {
       const k = Math.sin(t * Math.PI * 2 * p.hz) * 0.5 + 0.5;
       if (p.light) p.light.intensity = p.I + p.amp * k;
@@ -430,5 +432,8 @@ export function buildZones(ctx) {
     }
     for (const s of animated.seals) if (s.mesh.visible) s.mesh.material.opacity = 0.32 + Math.sin(t * 6) * 0.1;
   };
-  return { update, setGates, get gatesOpen() { return gatesOpen; }, zoneAt, falls: animated.falls };
+  // objetivos das zonas: torres de resfriamento desligadas/religadas e reator instável/estabilizado
+  const setFan = (i, on) => { const f = animated.fans[i]; if (f) f.userData.want = on ? 2.6 : 0; };
+  const setCoreStable = (on) => { const c = animated.core; if (!c) return; c.hz = on ? 0.9 : 2.8; c.amp = on ? 1.4 : 3.2; };
+  return { update, setGates, setFan, setCoreStable, get gatesOpen() { return gatesOpen; }, zoneAt, falls: animated.falls, fans: animated.fans };
 }
