@@ -90,6 +90,11 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   energia vermelhas (ref. `refs/mapa_invokar.webp`), rocha basáltica, ruínas em arenito, grama.
 - Arena (ruínas, cachoeira, plataforma, elevador, estação de manutenção, objetos destrutíveis), renderização com pós-processamento,
   câmera de terceira pessoa com colisão, efeitos visuais em pool, áudio procedural.
+- Cap. 12 (efeitos e áudio): distorção de calor/energia limitada a 4 fontes por quadro (saídas traseiras acima de 60 °C,
+  núcleo em uso, carga do canhão, Invokar ventilando, explosões), desligada em "Baixo" e pela opção "Distorção de calor";
+  servo contínuo cujo nível e afinação seguem a velocidade angular das articulações; timbre do reator por núcleo
+  (Ignis estala, Cryon chia, Voltrix zumbido elétrico com tremolo, Aegiron zumbido grave, Nexoris pulso lento);
+  prioridade de vozes (passos e servos pontuais cedem lugar acima de 70% do limite de 28 vozes).
 - **HUD** conforme `refs/hud_batalha.webp`: HP, ENERGIA e TEMPERATURA (valor + texto de alerta) no canto superior esquerdo,
   pressão e condição das peças, armas 1–3 + TROCA, botões e radar no canto superior direito, mira, travamento,
   números de dano, avisos (energia/calor/pressão/recarga/sem alvo), barras dos inimigos. Sem botão de disparo separado e sem hotbar.
@@ -133,7 +138,7 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 Seguir a ordem da Bíblia de animações (`docs/BIBLIA_ANIMACOES_v1.txt`, cap. 26), um chassi por vez: Vanguard
 (locomoção, combo desarmado, armas/recarga, defesa perfeita/contra, idle longo, emote e as finalizações
 "Protocolo de Desativação" e "Protocolo Colossal", e a recuperação contextual de queda — chão, parede, rampa,
-escada, destroços, perna danificada e rastejar sem apoio — estão em validação). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
+escada, destroços, perna danificada e rastejar sem apoio — estão em validação). Efeitos e áudio do cap. 12 entraram (ver acima); falta a referência de arte da arena para fechá-la; validação jogada à mão do equilíbrio do boss (os números de dano,
 tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes

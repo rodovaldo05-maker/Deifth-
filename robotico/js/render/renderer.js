@@ -14,6 +14,30 @@ export const QUALITY = {
   alto: { res: 1.0, shadows: true, shadowMap: 2048, bloom: true, msaa: 4, fxaa: false, grass: 1, particles: 1, maxDpr: 1.5 },
   ultra: { res: 1.0, shadows: true, shadowMap: 4096, bloom: true, msaa: 4, fxaa: false, grass: 1.4, particles: 1.3, maxDpr: 2 },
 };
+// Distorção de calor/energia (guia cap. 12): no máximo 4 fontes por quadro, raio limitado, só desliza a UV
+// da imagem já renderizada (sem refazer a cena). Desligada em 'baixo' e pela opção "Distorção de calor".
+export const HAZE_MAX = 4;
+const HazeShader = {
+  uniforms: { tDiffuse: { value: null }, uSrc: { value: Array.from({ length: HAZE_MAX }, () => new THREE.Vector4()) }, uAspect: { value: 1 }, uTime: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 uSrc[${HAZE_MAX}]; uniform float uAspect, uTime; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+    void main(){
+      vec2 off = vec2(0.0);
+      for (int i = 0; i < ${HAZE_MAX}; i++) {
+        vec4 s = uSrc[i]; if (s.w <= 0.0) continue;
+        vec2 d = vUv - s.xy; d.x *= uAspect;
+        float m = 1.0 - smoothstep(0.0, 1.0, length(d) / s.z); if (m <= 0.0) continue;
+        vec2 q = (vUv - s.xy) * vec2(uAspect, 1.0) / s.z * 3.2;
+        off += m * m * s.w * vec2(n(q + vec2(0.0, -uTime * 2.6)) - 0.5, n(q * 1.37 + vec2(5.2, -uTime * 3.4)) - 0.5);
+      }
+      gl_FragColor = texture2D(tDiffuse, vUv + off * 0.022);
+    }`,
+};
+const _hv = new THREE.Vector3(), _hc = new THREE.Vector3();
+
 export const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
 
 export class Renderer {
@@ -52,10 +76,31 @@ export class Renderer {
     this.composer = new EffectComposer(this.r, rt);
     this.renderPass = new RenderPass(this.scene || new THREE.Scene(), this.camera);
     this.composer.addPass(this.renderPass);
-    this.bloom = null; this.fxaa = null;
+    this.bloom = null; this.fxaa = null; this.haze = null;
+    if (s.haze !== false && p.id !== 'baixo') { this.haze = new ShaderPass(HazeShader); this.haze.enabled = false; this.composer.addPass(this.haze); }
     if (s.bloom && p.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), s.reduceFlash ? 0.32 : 0.48, 0.5, 0.86); this.composer.addPass(this.bloom); }
     this.composer.addPass(new OutputPass());
     if (s.aa && (p.fxaa || !p.msaa)) { this.fxaa = new ShaderPass(FXAAShader); this.composer.addPass(this.fxaa); }
+  }
+  // fontes: [{pos: Vector3 (mundo), r: raio em metros, k: força 0..1}]; mantém as 4 mais fortes visíveis na tela
+  setHaze(list, t) {
+    const H = this.haze; this.hazeInfo = { on: !!H, n: 0 };
+    if (!H) return;
+    const cam = this.camera, U = H.uniforms, src = U.uSrc.value, tanH = Math.tan(cam.fov * Math.PI / 360);
+    const vis = [];
+    cam.getWorldPosition(_hc);
+    for (const h of list) {
+      if (!(h.k > 0.01)) continue;
+      const dist = _hv.copy(h.pos).sub(_hc).length(); if (dist < 0.3) continue;
+      _hv.copy(h.pos).project(cam); if (_hv.z > 1 || Math.abs(_hv.x) > 1.4 || Math.abs(_hv.y) > 1.4) continue;
+      const r = Math.min(0.45, h.r / (dist * tanH) * 0.5); if (r < 0.006) continue;
+      vis.push({ x: _hv.x * 0.5 + 0.5, y: _hv.y * 0.5 + 0.5, r, k: Math.min(1, h.k) * (this.settings.reduceFlash ? 0.6 : 1) });
+    }
+    vis.sort((a, b) => b.k * b.r - a.k * a.r);
+    const n = Math.min(HAZE_MAX, vis.length);
+    for (let i = 0; i < HAZE_MAX; i++) { const v = vis[i]; if (i < n) src[i].set(v.x, v.y, v.r, v.k); else src[i].set(0, 0, 1, 0); }
+    U.uAspect.value = cam.aspect; U.uTime.value = t || 0;
+    H.enabled = n > 0; this.hazeInfo.n = n;
   }
   setScene(scene) { this.scene = scene; this.renderPass.scene = scene; }
   resize() {

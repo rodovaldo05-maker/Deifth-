@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   quality: 'auto',          // auto | baixo | medio | alto | ultra
   resScale: 1.0,
   fps: 60,                  // 60 | 30
-  shadows: true, bloom: true, aa: true, grass: true, particles: 1.0,
+  shadows: true, bloom: true, haze: true, aa: true, grass: true, particles: 1.0,
   sensitivity: 1.0, invertY: false, aimAssist: true, parryAssist: false,
   dashButton: true, dashGesture: true,
   buttonScale: 1.0, buttonOpacity: 0.95, hudScale: 1.0,

@@ -697,6 +697,72 @@ if (want('cores')) {
   check('nexoris: ancoragem só em piso metálico', N.anchorMetal.anchored && N.anchorMetal.knock < 1 && !N.anchorStone.anchored, { metal: N.anchorMetal, stone: N.anchorStone });
 }
 
+// ---------- áudio e VFX do cap. 12: distorção limitada, servo contínuo, timbre por núcleo, prioridade de vozes ----------
+if (want('audiovfx')) {
+  log('cenário: áudio e distorção');
+  const R = {};
+  await T(() => {
+    const g = window.__game;
+    g.audio.unlock();
+    T.prevQ = g.settings.quality; g.settings.quality = 'medio'; g.applySettings();   // a página de teste roda em 'baixo' (sem distorção)
+    // passo com os efeitos por quadro (distorção, laços de áudio), como _frame faz
+    T.fxStep = (n, hot) => { let sv = 0, hz = 0; for (let i = 0; i < n; i++) { if (hot != null) for (const z of Object.keys(g.player.sys.T)) g.player.sys.T[z] = hot; T.step(1); g._continuousFx(1 / 60); g.vfx.update(1 / 60, g.R.camera); g._audioLoops(g.player, 1 / 60); sv = Math.max(sv, g._sv ? g._sv.lvl : 0); hz = Math.max(hz, g.R.hazeInfo ? g.R.hazeInfo.n : 0); } return { sv: +sv.toFixed(3), hz, info: g.R.hazeInfo, rate: g._sv ? +g._sv.rate.toFixed(2) : 0 }; };
+  });
+  await ready();
+  R.ctx = await T(() => ({ ready: window.__game.audio.ready, state: window.__game.audio.ctx && window.__game.audio.ctx.state }));
+  R.hot = await T(() => T.fxStep(30, 95));
+  await shot('c_haze_quente.png');
+  R.cold = await T(() => { window.__game.vfx.hazes.length = 0; return T.fxStep(30, 30); });
+  R.expl = await T(() => { const g = window.__game, a = g.player; const p = a.S.pos.clone(); p.z -= 6; p.y = 1; g.vfx.explosion(p, 2.5); const r0 = T.fxStep(2, 30); const r1 = T.fxStep(70, 30); return { n0: r0.info.n, hazes0: 1, n1: r1.info.n, left: g.vfx.hazes.length }; });
+  R.low = await T(() => { const g = window.__game, q = g.settings.quality; g.settings.quality = 'baixo'; g.applySettings(); const r = T.fxStep(5, 95); const pass = !!g.R.haze; g.settings.quality = q; g.applySettings(); return { pass, on: r.info.on, n: r.info.n }; });
+  R.off = await T(() => { const g = window.__game; g.settings.haze = false; g.applySettings(); const r = T.fxStep(5, 95); const pass = !!g.R.haze; g.settings.haze = true; g.applySettings(); const back = !!g.R.haze; return { pass, n: r.info.n, back }; });
+  R.cap = await T(() => { const g = window.__game, a = g.player, V = a.S.pos.constructor; for (let i = 0; i < 8; i++) g.vfx.explosion(new V(a.S.pos.x - 3 + i, 1.2, a.S.pos.z - 7), 2); const r = T.fxStep(2, 95); g.vfx.hazes.length = 0; return { n: r.info.n, max: 4, sources: 9 }; });
+  await ready();
+  R.idle = await T(() => T.fxStep(60, 30));
+  await joyHold(0, 1);
+  R.walk = await T(() => T.fxStep(90, 30));
+  await releaseAll();
+  R.stopIdle = await T(() => { T.fxStep(90, 30); return T.fxStep(30, 30); });
+  R.loopServo = await T(() => window.__game.audio.loopState.servo);
+  R.timbre = await T(async () => {
+    const g = window.__game, a = g.player, A = g.audio;
+    const { CoreController } = await import('./js/game/cores.js');
+    const { CORE_BY_ID } = await import('./js/data/equipment.js');
+    const { CORE_TIMBRE } = await import('./js/game/audio.js');
+    const orig = a.coreCtl, od = a.coreDef, out = {};
+    for (const id of ['ignis', 'cryon', 'voltrix', 'aegiron', 'nexoris']) {
+      a.coreDef = CORE_BY_ID[id]; a.coreCtl = new CoreController(a, CORE_BY_ID[id]); T.fxStep(3, 30);
+      const P = CORE_TIMBRE[id], L = A.loopState;
+      let crk = [];
+      for (let i = 0; i < 20; i++) { g._audioLoops(a, 1 / 60); crk.push(L.crackle); }
+      out[id] = { core: L.core, ok: L.core === id && (!A.ready || (A.coreBz.type === P.buzz[1] && Math.abs(A.coreBz.frequency.value - P.buzz[0]) < 0.5 && (!P.tex || A.coreTex.type === P.tex[0]))), lfo: L.lfoHz, buzz: L.buzz, tex: L.tex, crackleVar: +(Math.max(...crk) - Math.min(...crk)).toFixed(2) };
+    }
+    a.coreCtl = orig; a.coreDef = od; T.fxStep(2, 30);
+    return out;
+  });
+  R.voices = await T(async () => {
+    const g = window.__game, A = g.audio, a = g.player;
+    const { MAX_VOICES } = await import('./js/game/audio.js');
+    if (!A.ready) return { skipped: true };
+    const v0 = A.voices, rl0 = A.stats.rejectedLow;
+    for (let i = 0; i < 40; i++) A.step(a.S.pos.clone().setX(a.S.pos.x + i * 0.4), 'stone', 0.8, 1850);   // passos comuns (baixa prioridade) em pontos distintos
+    const afterLow = A.voices, rejLow = A.stats.rejectedLow - rl0;
+    for (let i = 0; i < 4; i++) A.swing(a.center, true);
+    return { v0, afterLow, rejLow, afterHigh: A.voices, max: MAX_VOICES, cap: Math.floor(MAX_VOICES * 0.7) };
+  });
+  await T(() => { const g = window.__game; g.settings.quality = T.prevQ; g.applySettings(); });
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.audiovfx = R;
+  check('distorção: robô a 95 °C gera fonte nas saídas traseiras; a 30 °C nenhuma', R.hot.hz >= 1 && R.cold.info.n === 0, { hot: R.hot.hz, cold: R.cold.info });
+  check('distorção: explosão cria fonte temporária que some em ~0,7 s', R.expl.n0 >= 1 && R.expl.left === 0 && R.expl.n1 === 0, R.expl);
+  check('distorção: no máximo 4 fontes mesmo com 9 ativas', R.cap.n === 4, R.cap);
+  check('distorção: desligada na qualidade baixa e pela opção, religa ao voltar', !R.low.pass && !R.low.on && !R.off.pass && R.off.back, { low: R.low, off: R.off });
+  check('servo contínuo: parado ~silencioso, andando sobe, volta a cair ao parar', R.idle.sv < 0.15 && R.walk.sv > 0.3 && R.stopIdle.sv < R.walk.sv * 0.5, { idle: R.idle, walk: R.walk, stop: R.stopIdle });
+  check('timbre do reator: perfil de cada núcleo aplicado (zumbido, textura, modulação)', Object.values(R.timbre).every((t) => t.ok), R.timbre);
+  check('timbre do reator: Ignis estala (textura varia), os outros não', R.timbre.ignis.crackleVar > 0.5 && ['cryon', 'voltrix', 'aegiron', 'nexoris'].every((k) => R.timbre[k].crackleVar === 0), Object.fromEntries(Object.entries(R.timbre).map(([k, v]) => [k, v.crackleVar])));
+  check('prioridade de vozes: passos comuns param em 70% do limite e golpe ainda toca', R.voices.skipped || (R.voices.afterLow <= R.voices.cap && R.voices.rejLow > 0 && R.voices.afterHigh > R.voices.afterLow), R.voices);
+}
+
 // ---------- 5) qualidade adaptativa ----------
 if (want('quality')) {
   log('cenário: qualidade adaptativa');

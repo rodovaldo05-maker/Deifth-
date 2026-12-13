@@ -19,7 +19,7 @@ const SETTINGS_TABS = [
     ['quality', 'Qualidade', 'seg', [['auto', 'Auto'], ['baixo', 'Baixo'], ['medio', 'Médio'], ['alto', 'Alto'], ['ultra', 'Ultra']]],
     ['resScale', 'Escala de resolução', 'range', [0.5, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
     ['fps', 'Taxa de quadros', 'seg', [[60, '60'], [30, '30']]],
-    ['shadows', 'Sombras', 'tog'], ['bloom', 'Brilho (bloom)', 'tog'], ['aa', 'Antisserrilhado', 'tog'], ['grass', 'Grama', 'tog'],
+    ['shadows', 'Sombras', 'tog'], ['bloom', 'Brilho (bloom)', 'tog'], ['haze', 'Distorção de calor', 'tog'], ['aa', 'Antisserrilhado', 'tog'], ['grass', 'Grama', 'tog'],
     ['particles', 'Partículas', 'range', [0.2, 1.5, 0.1], (v) => Math.round(v * 100) + '%'],
   ]],
   ['CONTROLES', [

@@ -3,12 +3,25 @@
 // Sons disparados por eventos reais (contato, disparo, impacto), não pelo tempo do clipe.
 // Sem respiração/voz orgânica: o boss usa ressonância metálica.
 
-const MAX_VOICES = 28;
+export const MAX_VOICES = 28;
+// prioridade: sons de baixa prioridade (passo, servo pontual) cedem lugar quando as vozes passam de 70% do limite
+const LOW_PRIO_CAP = Math.floor(MAX_VOICES * 0.7);
+// timbre do reator por núcleo (guia cap. 12): base do zumbido, textura de ruído [filtro, freq, Q, ganho],
+// zumbido extra [freq, onda, ganho], modulação [Hz, profundidade 0..1] e estalos (Ignis)
+export const CORE_TIMBRE = {
+  ignis: { base: 52, tex: ['bandpass', 2400, 0.7, 0.05], buzz: [104, 'sawtooth', 0.012], lfo: [0, 0], crackle: true },
+  cryon: { base: 62, tex: ['highpass', 5200, 0.5, 0.04], buzz: [248, 'sine', 0.01], lfo: [0.35, 0.25], crackle: false },
+  voltrix: { base: 60, tex: ['bandpass', 3200, 4, 0.014], buzz: [120, 'square', 0.028], lfo: [9, 0.6], crackle: false },
+  aegiron: { base: 41, tex: null, buzz: [82, 'sine', 0.055], lfo: [0.5, 0.15], crackle: false },
+  nexoris: { base: 58, tex: ['bandpass', 900, 1.5, 0.022], buzz: [233, 'triangle', 0.022], lfo: [1.6, 0.85], crackle: false },
+};
 
 export class AudioEngine {
   constructor(settings) {
     this.settings = settings; this.ctx = null; this.ready = false;
     this.voices = 0; this.last = {}; this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
+    this.stats = { voices: 0, rejectedLow: 0, rejectedFull: 0 };
+    this.loopState = { servo: 0, core: null, coreActive: 0, crackle: 0 };
   }
   // contexto só após gesto do usuário (política dos navegadores)
   unlock() {
@@ -46,14 +59,16 @@ export class AudioEngine {
     return { g, pan: Math.max(-1, Math.min(1, right)) };
   }
   _gate(key, minGap) { const now = this.ctx.currentTime; if (this.last[key] && now - this.last[key] < minGap) return false; this.last[key] = now; return true; }
-  _voice(bus, pos, gain = 1, maxD, verb = 0.3) {
-    if (!this.ready || this.voices >= MAX_VOICES) return null;
+  _voice(bus, pos, gain = 1, maxD, verb = 0.3, prio = 1) {
+    if (!this.ready) return null;
+    if (this.voices >= MAX_VOICES) { this.stats.rejectedFull++; return null; }
+    if (prio <= 0 && this.voices >= LOW_PRIO_CAP) { this.stats.rejectedLow++; return null; }
     const sp = this._spatial(pos, maxD); if (sp.g < 0.01) return null;
     const c = this.ctx, g = c.createGain(); g.gain.value = gain * sp.g;
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
     if (p) { p.pan.value = sp.pan; g.connect(p); p.connect(this.bus[bus]); } else g.connect(this.bus[bus]);
     if (verb > 0) { const v = c.createGain(); v.gain.value = verb; g.connect(v); v.connect(this.verb); }
-    this.voices++;
+    this.voices++; if (this.voices > this.stats.voices) this.stats.voices = this.voices;
     return { g, end: (t) => setTimeout(() => { this.voices--; try { g.disconnect(); } catch { /* já desconectado */ } }, (t - c.currentTime) * 1000 + 60) };
   }
   _noise(out, t0, dur, type, f, q, env) {
@@ -74,7 +89,7 @@ export class AudioEngine {
   // ---------- sons de máquina ----------
   step(pos, mat = 'stone', strength = 1, mass = 1850, isBoss = false) {
     if (!this.ready || !this._gate('step' + (isBoss ? 'b' : '') + (pos ? Math.round(pos.x * 3) : ''), 0.05)) return;
-    const v = this._voice('machine', pos, Math.min(1.4, 0.35 + strength * 0.35) * (isBoss ? 2.2 : 1), isBoss ? 140 : 50); if (!v) return;
+    const v = this._voice('machine', pos, Math.min(1.4, 0.35 + strength * 0.35) * (isBoss ? 2.2 : 1), isBoss ? 140 : 50, 0.3, isBoss || strength > 1.2 ? 1 : 0); if (!v) return;
     const t = this.ctx.currentTime, P = AudioEngine.perc;
     const low = isBoss ? 34 : 70 + 1850 / mass * 20;
     this._osc(v.g, t, 0.25, 'sine', low * 1.6, low, P(0.004, 0.9, isBoss ? 0.5 : 0.18));
@@ -87,7 +102,7 @@ export class AudioEngine {
   }
   servo(pos, strength = 0.5) {
     if (!this.ready || !this._gate('servo', 0.11)) return;
-    const v = this._voice('machine', pos, 0.12 + strength * 0.12, 25, 0.1); if (!v) return;
+    const v = this._voice('machine', pos, 0.12 + strength * 0.12, 25, 0.1, 0); if (!v) return;
     const t = this.ctx.currentTime, f = 420 + Math.random() * 260;
     const fl = this._noise(v.g, t, 0.2, 'bandpass', f * 2, 8, (p, tt) => { p.setValueAtTime(0.0001, tt); p.exponentialRampToValueAtTime(0.25, tt + 0.03); p.exponentialRampToValueAtTime(0.0001, tt + 0.18); });
     this._osc(v.g, t, 0.18, 'sawtooth', f, f * 1.35, (p, tt) => { p.setValueAtTime(0.0001, tt); p.exponentialRampToValueAtTime(0.06, tt + 0.03); p.exponentialRampToValueAtTime(0.0001, tt + 0.17); });
@@ -233,6 +248,23 @@ export class AudioEngine {
     this.coreO2 = c.createOscillator(); this.coreO2.type = 'triangle'; this.coreO2.frequency.value = 110.6;
     this.coreG = c.createGain(); this.coreG.gain.value = 0;
     this.coreO1.connect(this.coreG); this.coreO2.connect(this.coreG); this.coreG.connect(this.bus.machine); this.coreO1.start(); this.coreO2.start();
+    // servo contínuo: gemido de motor + atrito, nível e afinação pela velocidade angular das articulações
+    this.servoO = c.createOscillator(); this.servoO.type = 'sawtooth'; this.servoO.frequency.value = 180;
+    this.servoO2 = c.createOscillator(); this.servoO2.type = 'square'; this.servoO2.frequency.value = 271;
+    const sf = this.servoF = c.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 700; sf.Q.value = 2.2;
+    const sn = c.createBufferSource(); sn.buffer = this.noise; sn.loop = true; const snf = this.servoNF = c.createBiquadFilter(); snf.type = 'bandpass'; snf.frequency.value = 1800; snf.Q.value = 1.4;
+    const so2 = c.createGain(); so2.gain.value = 0.35;
+    this.servoG = c.createGain(); this.servoG.gain.value = 0;
+    this.servoO.connect(sf); this.servoO2.connect(so2); so2.connect(sf); sf.connect(this.servoG); sn.connect(snf); snf.connect(this.servoG);
+    this.servoG.connect(this.bus.machine); this.servoO.start(); this.servoO2.start(); sn.start(0, 0.7);
+    // camada de timbre do núcleo: textura de ruído + zumbido, com modulação de amplitude (tremolo)
+    this.coreMod = c.createGain(); this.coreMod.gain.value = 1;
+    this.coreTex = c.createBiquadFilter(); this.coreTexG = c.createGain(); this.coreTexG.gain.value = 0;
+    const tn = c.createBufferSource(); tn.buffer = this.noise; tn.loop = true; tn.connect(this.coreTex); this.coreTex.connect(this.coreTexG); this.coreTexG.connect(this.coreMod); tn.start(0, 1.3);
+    this.coreBz = c.createOscillator(); this.coreBzG = c.createGain(); this.coreBzG.gain.value = 0; this.coreBz.connect(this.coreBzG); this.coreBzG.connect(this.coreMod); this.coreBz.start();
+    this.coreLfo = c.createOscillator(); this.coreLfo.frequency.value = 1; this.coreLfoG = c.createGain(); this.coreLfoG.gain.value = 0;
+    this.coreLfo.connect(this.coreLfoG); this.coreLfoG.connect(this.coreMod.gain); this.coreLfo.start();
+    this.coreMod.connect(this.bus.machine);
     this.bossG = c.createGain(); this.bossG.gain.value = 0; this.bossO = c.createOscillator(); this.bossO.type = 'sawtooth'; this.bossO.frequency.value = 38;
     const bf = c.createBiquadFilter(); bf.type = 'lowpass'; bf.frequency.value = 160; this.bossO.connect(bf); bf.connect(this.bossG); this.bossG.connect(this.bus.machine); this.bossO.start();
   }
@@ -240,9 +272,29 @@ export class AudioEngine {
     if (!this.ready) return; const t = this.ctx.currentTime;
     this.fanG.gain.setTargetAtTime(0.02 + (st.fan || 0) * 0.16, t, 0.3);
     this.fanF.frequency.setTargetAtTime(500 + (st.fan || 0) * 2200, t, 0.3);
-    this.coreG.gain.setTargetAtTime((st.power ?? 1) * (0.035 + (st.boost || 0) * 0.05), t, 0.2);
-    this.coreO1.frequency.setTargetAtTime(55 * (1 + (st.boost || 0) * 0.5), t, 0.3);
-    this.coreO2.frequency.setTargetAtTime(110.6 * (1 + (st.boost || 0) * 0.5) + (st.heat || 0) * 20, t, 0.3);
+    const P = CORE_TIMBRE[st.core] || CORE_TIMBRE.ignis, boost = st.boost || 0, pw = st.power ?? 1, act = st.coreActive || 0;
+    this.coreG.gain.setTargetAtTime(pw * (0.035 + boost * 0.05), t, 0.2);
+    this.coreO1.frequency.setTargetAtTime(P.base * (1 + boost * 0.5), t, 0.3);
+    this.coreO2.frequency.setTargetAtTime(P.base * 2.011 * (1 + boost * 0.5) + (st.heat || 0) * 20, t, 0.3);
+    if (st.core !== this.loopState.core) {   // troca de núcleo: reconfigura filtro, zumbido e modulação
+      if (P.tex) { this.coreTex.type = P.tex[0]; this.coreTex.frequency.value = P.tex[1]; this.coreTex.Q.value = P.tex[2]; }
+      this.coreBz.type = P.buzz[1]; this.coreBz.frequency.value = P.buzz[0];
+      this.coreLfo.frequency.value = P.lfo[0] || 0.01; this.coreLfo.type = st.core === 'voltrix' ? 'square' : 'sine';
+    }
+    const lvl = pw * (1 + act * 1.6 + boost * 0.8);
+    let crack = 1;
+    if (P.crackle) { crack = Math.random() < 0.18 + act * 0.3 ? 1.6 + Math.random() * 2 : 0.25 + Math.random() * 0.4; }
+    this.coreTexG.gain.setTargetAtTime(P.tex ? P.tex[3] * lvl * crack : 0, t, P.crackle ? 0.012 : 0.2);
+    this.coreBzG.gain.setTargetAtTime(P.buzz[2] * lvl, t, 0.2);
+    const depth = P.lfo[1] * (0.6 + act * 0.4);
+    this.coreMod.gain.setTargetAtTime(1 - depth * 0.5, t, 0.2); this.coreLfoG.gain.setTargetAtTime(depth * 0.5, t, 0.2);
+    // servo contínuo
+    const sv = Math.min(1, Math.max(0, st.servo || 0)), load = st.load || 0;
+    this.servoG.gain.setTargetAtTime(sv * (0.045 + load * 0.02), t, 0.06);
+    this.servoO.frequency.setTargetAtTime(150 + sv * 260 - load * 30, t, 0.08);
+    this.servoO2.frequency.setTargetAtTime((150 + sv * 260 - load * 30) * 1.507, t, 0.08);
+    this.servoF.frequency.setTargetAtTime(500 + sv * 1400, t, 0.08);
+    const L = this.loopState; L.servo = sv; L.core = st.core; L.coreActive = act; L.crackle = P.crackle ? crack : 0; L.lfoHz = P.lfo[0]; L.tex = P.tex ? P.tex[0] + ':' + P.tex[1] : 'none'; L.buzz = P.buzz[1] + ':' + P.buzz[0];
     this.bossG.gain.setTargetAtTime(st.bossNear ? 0.06 * st.bossNear : 0, t, 0.5);
   }
 }

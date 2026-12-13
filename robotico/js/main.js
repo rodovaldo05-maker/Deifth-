@@ -25,7 +25,7 @@ import { V3, clamp, damp } from './core/math.js';
 const STEP = 1 / 60;
 const Q = new URLSearchParams(location.search);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
-const _v = Array.from({ length: 8 }, () => new V3());
+const _v = Array.from({ length: 10 }, () => new V3());
 const BAND_MSG = { desgaste: 'desgaste', reduzida: 'eficiência reduzida', falhas: 'falhas', desativada: 'DESATIVADA' };
 
 // dicas da tela de carregamento (Folha 20)
@@ -259,7 +259,7 @@ class Game {
     for (const b of this.world.bodies) if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); }
     this.vfx.update(dt, this.R.camera);
     this.audio.setListener(this.R.camera.position, this.cam.yaw);
-    this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), bossNear: this.boss && this.boss.alive ? clamp(1 - this.boss.center.distanceTo(a.S.pos) / 40, 0, 1) : 0 });
+    this._audioLoops(a, dt);
     if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: this.boss, interactables: this.arena.interactables, camYaw: this.cam.yaw });
     if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
     this.R.adaptFrame(dt);
@@ -383,6 +383,37 @@ class Game {
       }
       if (!this._field) { this._field = V.sprite(f.center, 0x22f0c8, 2.5, f.dur + 0.4, 'glow'); }
     } else this._field = null;
+    this._hazeFx(a, cc);
+  }
+  _audioLoops(a, dt) {
+    this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), core: a.coreCtl.id, coreActive: a.coreCtl.active > 0 ? 1 : 0, servo: this._servoLevel(a, dt), load: a.S.grounded ? clamp(a.S.vel.length() / 8, 0, 1) : 0.3, bossNear: this.boss && this.boss.alive ? clamp(1 - this.boss.center.distanceTo(a.S.pos) / 40, 0, 1) : 0 });
+  }
+  // servo contínuo: soma da velocidade angular das articulações principais (rad/s), suavizada
+  _servoLevel(a, dt) {
+    const B = a.rig.bones, sv = this._sv || (this._sv = { names: ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'upperArm_L', 'foreArm_L', 'upperArm_R', 'foreArm_R', 'spine2', 'chest'].filter((n) => B[n]), prev: null, lvl: 0, rate: 0 });
+    if (!sv.prev || sv.rig !== a.rig) { sv.rig = a.rig; sv.prev = sv.names.map((n) => B[n].quaternion.clone()); return sv.lvl; }
+    if (!(dt > 0)) return sv.lvl;
+    let sum = 0;
+    for (let i = 0; i < sv.names.length; i++) { const q = B[sv.names[i]].quaternion, p = sv.prev[i]; const d = Math.min(1, Math.abs(q.dot(p))); sum += 2 * Math.acos(d); p.copy(q); }
+    sv.rate = sum / Math.min(dt, 0.1);
+    const target = clamp((sv.rate - 0.8) / 40, 0, 1);   // caminhada plena ≈ 40 rad/s somados
+    sv.lvl += (target - sv.lvl) * Math.min(1, dt * (target > sv.lvl ? 14 : 5));
+    return sv.lvl;
+  }
+  // distorção de calor/energia: saídas traseiras quentes, núcleo em uso, carga do canhão, Invokar ventilando e explosões
+  _hazeFx(a, cc) {
+    const H = this._hz || (this._hz = { list: [], pool: Array.from({ length: 6 }, () => ({ pos: new V3(), r: 0, k: 0 })) });
+    const L = H.list; L.length = 0; let pi = 0;
+    const put = (p, r, k) => { if (k <= 0.01 || pi >= H.pool.length) return; const o = H.pool[pi++]; o.pos.copy(p); o.r = r; o.k = k; L.push(o); };
+    const core = _v[2];   // já preenchido com a posição do núcleo
+    const T = a.sys.temperature;
+    if (T > 60) put(_v[7].copy(core).addScaledVector(a.forward(_v[8]), -0.45).add(_v[9].set(0, 0.45, 0)), 0.75, clamp((T - 60) / 40, 0, 1) * 0.85);
+    if (cc.active > 0) put(core, cc.id === 'ignis' ? 1.2 : 0.95, cc.id === 'ignis' ? 0.8 : 0.45);
+    if (a.cannon && a.weapon && a.weapon.muzzle) put(a.weapon.muzzle.getWorldPosition(_v[7]), 0.5 + a.S.charge * 0.5, 0.25 + a.S.charge * 0.6);
+    const b = this.boss;
+    if (b && b.alive && (b.state === 'vent' || b.temp > 80)) put(_v[7].copy(b.center).add(_v[8].set(0, 1.5, 0)), 3.2, b.state === 'vent' ? 0.9 : 0.4);
+    for (const h of this.vfx.hazes) L.push(h);
+    this.R.setHaze(L, this.vfx.time);
   }
 
   // ===================== eventos =====================

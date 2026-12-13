@@ -204,6 +204,7 @@ export class VFX {
     this.projs = new Map();
     this.trails = new Map();
     this.persist = new Set();
+    this.hazes = [];      // fontes temporárias de distorção {pos, r, k, t, dur} (o renderizador usa as 4 mais fortes)
     this.r = rng(5);
   }
   setQuality(k) { this.q = k; }
@@ -339,8 +340,10 @@ export class VFX {
     this.projs.delete(p);
     if (!p.splash) { this.sprite(p.pos, v.col, 0.7, 0.08, 'star'); this.sparksAt(p.pos, p.dir.clone().negate(), hitEntity ? 10 : 6, v.col, 5); }
   }
+  haze(pos, r, k, dur) { if (this.hazes.length > 12) this.hazes.shift(); this.hazes.push({ pos: pos.clone(), r, k0: k, k, t: 0, dur }); }
   explosion(pos, radius, color = 0xff8a30) {
     const k = clamp(radius / 3, 0.4, 3);
+    this.haze(pos, radius * 1.6, 0.9, 0.7);
     this.fireball(pos, color, radius * 0.75, 0.45);
     this.fireball(pos, 0xffffff, radius * 0.35, 0.18);
     this.sprite(pos, color, radius * 2.2, 0.25, 'glow', { grow: 0.6 });
@@ -358,6 +361,7 @@ export class VFX {
     this.time += dt;
     this.add.mat.uniforms.uScale.value = this.alpha.mat.uniforms.uScale.value = (window.innerHeight * (camera ? 1 / Math.tan(camera.fov * Math.PI / 360) : 1)) * 0.5;
     this.add.update(dt); this.alpha.update(dt); this.sparks.update(dt);
+    for (let i = this.hazes.length - 1; i >= 0; i--) { const h = this.hazes[i]; h.t += dt; const u = h.t / h.dur; if (u >= 1) { this.hazes.splice(i, 1); continue; } h.k = h.k0 * (1 - u) * (1 - u); h.pos.y += dt * 0.8; }
     for (const s of this.lights) { s.t += dt; s.l.intensity = s.t < s.dur ? s.I * (1 - s.t / s.dur) : 0; }
     for (let i = this.meshFx.length - 1; i >= 0; i--) {
       const f = this.meshFx[i]; f.t += dt; const k = clamp(f.t / f.dur, 0, 1);
