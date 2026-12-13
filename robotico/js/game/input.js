@@ -4,7 +4,7 @@ const KEYS = {
   KeyW: ['mv', 0, 1], ArrowUp: ['mv', 0, 1], KeyS: ['mv', 0, -1], ArrowDown: ['mv', 0, -1],
   KeyA: ['mv', -1, 0], ArrowLeft: ['mv', -1, 0], KeyD: ['mv', 1, 0], ArrowRight: ['mv', 1, 0],
 };
-const PRESS = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'dash', KeyF: 'interact', KeyE: 'ability', KeyR: 'swap', KeyT: 'lock', Tab: 'lock', KeyJ: 'attack', KeyV: 'camera', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit0: 'w4', Escape: 'pause', KeyP: 'pause' };
+const PRESS = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'dash', KeyF: 'interact', KeyE: 'ability', KeyR: 'swap', KeyT: 'lock', Tab: 'lock', KeyJ: 'attack', KeyV: 'camera', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit0: 'w4', KeyG: 'emote', Escape: 'pause', KeyP: 'pause' };
 const HOLD = { KeyJ: 'attack', KeyK: 'aim', KeyC: 'defend', KeyX: 'walk' };
 
 // Trava do ponteiro tolerante: em iframes isolados (sandbox) o pedido pode ser recusado ou lançar exceção.
@@ -119,7 +119,7 @@ export class Input {
       aim: this.held.aim || this.mouse.r || this.touchHeld.aim || !!(gp && gp.aim),
       defend: this.held.defend || this.touchHeld.defend || !!(gp && gp.defend),
       walk: this.held.walk,
-      jumpPressed: E.has('jump'), dashPressed: E.has('dash'), interactPressed: E.has('interact'), abilityPressed: E.has('ability'),
+      jumpPressed: E.has('jump'), dashPressed: E.has('dash'), interactPressed: E.has('interact'), abilityPressed: E.has('ability'), emotePressed: E.has('emote'),
       swapPressed: E.has('swap'), swapBack: E.has('swapBack'), swapTo, lockPressed: E.has('lock'), cameraPressed: E.has('camera'),
       dashDir: null,
     };

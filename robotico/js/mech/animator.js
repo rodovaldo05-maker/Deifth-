@@ -12,6 +12,7 @@ import { GUARD } from './unarmed.js';
 
 const _v = Array.from({ length: 12 }, () => new V3());
 const _q = Array.from({ length: 8 }, () => new Q());
+const _pf = new V3();
 const UPV = new V3(0, 1, 0);
 const FOOT_B0 = new V3(0, 0, 1), FOOT_P0 = new V3(0, 1, 0);
 const HAND_B0 = new V3(0, -1, 0);
@@ -494,6 +495,7 @@ export class MechAnimator {
     let hy = idle ? L.ty : 0, hp = idle ? L.tp : 0;
     if (S.aimDir && (S.aiming || S.locked || S.action)) { hy = aimYaw * 0.5; hp = -aimPitch * 0.5; }
     if (S.headLook !== undefined) hp += S.headLook;
+    if (S.headYaw) hy += S.headYaw;
     // giro: cabeça e sensores orientam primeiro (antecipam o tronco e o reposicionamento dos pés)
     if (!S.aiming && !S.locked) hy += clamp(this.yawRate * 0.11, -0.45, 0.45);
     // compensa oscilação do corpo (estabilização)
@@ -552,13 +554,15 @@ export class MechAnimator {
         const o = sampleKeys(st.def[key], af, this._ko || (this._ko = [0, 0, 0]));
         const hipW = b['thigh_' + S_].getWorldPosition(_v[7]);
         ankle.set(o[0] * L, o[1] * L, o[2] * L).applyAxisAngle(UPV, yaw).add(hipW);
-        const k0 = smooth(clamp(af / 1.6, 0, 1));
+        if (st.aimF && st.aimF.w > 0) ankle.lerp(st.aimF.pos, st.aimF.w);   // finalização: pé no ponto real do alvo
+        const k0 = smooth(clamp((st.kf != null ? st.kf : af) / 1.6, 0, 1));   // kf: quadros desde o início do chute (contra)
         if (k0 < 1 && f.kickFrom) ankle.lerpVectors(f.kickFrom, _v[8].copy(ankle), k0);
         ankle.y = Math.max(ankle.y, S.pos.y + d.ankle * 0.9);
         const fy = sampleKeys(st.def.fyaw || [[0, 0]], af), fp = sampleKeys(st.def.fpitch || [[0, 0]], af);
         footQ.setFromAxisAngle(UPV, yaw + fy).multiply(_q[2].setFromAxisAngle(AX.left, fp));
         f.pos.copy(ankle).addScaledVector(UPV, -d.ankle); f.air.copy(f.pos); f.yaw = yaw + fy; f.normal.set(0, 1, 0); f.heel = 0; f.pitch = 0;
       } else if (grounded || f.planted || f.swing) {
+        if (S.footTap && S.footTap.side === f.side && f.planted) f.heel = Math.max(f.heel, S.footTap.a);   // toque leve do pé, sem deslizar
         this._ankleTarget(f, ankle);
         const qf = this._footQuat(f, _q[1]);
         // rotação do pé: rolamento (calcanhar) / batida (pitch)
@@ -621,14 +625,20 @@ export class MechAnimator {
     const shL = b.upperArm_L.getWorldPosition(_v[1]);
     const toW = (off, sh, out) => out.set(off[0], off[1], off[2]).multiplyScalar(armLen).applyQuaternion(bodyQ).add(sh);
 
-    if (act && act.kind === 'reload' && W && act.R) {
-      // recarga: arma conduzida pelos quadros da recarga; mão esquerda entre o corpo (compartimento) e pontos
-      // da própria arma (trava, célula, empunhadura), sempre a partir da pose real da arma neste tick
-      const R = act.R, fr = act.frame;
+    if (W && ((act && act.kind === 'reload' && act.R) || (act && act.kind === 'counter' && act.K))) {
+      // recarga / contra armado: arma conduzida pelos quadros; mão esquerda entre o corpo (compartimento) e
+      // pontos da própria arma (trava, célula, empunhadura), sempre a partir da pose real da arma neste tick.
+      // No contra, `aim` mistura a direção dos quadros com a direção do alvo reservado.
+      const R = act.R || act.K, fr = act.frame;
       const rh = sampleKeys(R.rh, fr), bd = sampleKeys(R.bd, fr), bu = sampleKeys(R.bu, fr);
       const wpos = toW(rh, shR, _v[2]);
       const dirW = _v[3].set(bd[0], bd[1], bd[2]).normalize().applyQuaternion(bodyQ);
       const upW = _v[4].set(bu[0], bu[1], bu[2]).normalize().applyQuaternion(bodyQ);
+      if (R.aim && S.aimDir) {
+        const ak = smooth(clamp(sampleKeys(R.aim, fr), 0, 1));
+        if (ak > 0) { dirW.lerp(S.aimDir, ak).normalize(); upW.addScaledVector(dirW, -upW.dot(dirW)).normalize(); }
+        const rc = this.recoil.x; wpos.addScaledVector(dirW, -rc * 0.08); dirW.y += rc * 0.12; dirW.normalize();
+      }
       const wq = basisQuat(AX.fwd, AX.up, dirW, upW, _q[1]);
       rightIK = this._handFromWeapon(W, wpos, wq, 'R');
       const k = clamp(sampleKeys(R.lhW, fr), 0, 1);
@@ -649,6 +659,8 @@ export class MechAnimator {
       const rh = sampleKeys(ABILITY.rh, fr), lh = sampleKeys(ABILITY.lh, fr);
       rightIK = { pos: toW(rh, shR, new V3()), q: null, open: true };
       leftIK = { pos: toW(lh, shL, new V3()), q: null, open: true };
+    } else if (act && act.kind === 'finisher' && act.handTarget) {
+      rightIK = { pos: act.handTarget.clone(), q: null };   // finalização armada: arma ao encaixe e de volta
     } else if (act && act.kind === 'swap' && act.handTarget) {
       rightIK = { pos: act.handTarget.clone(), q: null };
       if (W && W.def.kind !== 'melee' && act.frame > act.grabFrame) leftIK = this._leftGrip(W);
@@ -703,6 +715,20 @@ export class MechAnimator {
         leftIK = 'grip';
       }
     }
+    // emote / idle longo: mãos pelos quadros; armado, a arma fica na mão D e só a mão livre gesticula
+    if (act && (act.kind === 'emote' || act.kind === 'idle') && act.E) {
+      const E = act.E, fr = act.frame, twoHand = W && W.def.kind !== 'melee';
+      if (!W) rightIK = { pos: toW(sampleKeys(E.rh, fr), shR, new V3()), q: null, ck: E.curlR, fr, cc: E.cascade };
+      if (!twoHand || act.kind === 'emote') leftIK = { pos: toW(sampleKeys(E.lh, fr), shL, new V3()), q: null, ck: E.curlL, fr, cc: E.cascade };
+    }
+    // finalização: mãos pelos quadros e, nos contatos, presas por IK a pontos reais do alvo; dedos em cascata
+    if (act && act.kind === 'finisher' && act.fin && !W) {
+      const F = act.fin, fr = act.frame;
+      if (rightIK && !act.handTarget) { if (F.rh.w > 0) rightIK.pos.lerp(F.rh.pos, F.rh.w); rightIK.ck = F.ckR; rightIK.fr = fr; rightIK.cc = 0; }
+      if (leftIK && leftIK !== 'grip') { if (F.lh.w > 0) leftIK.pos.lerp(F.lh.pos, F.lh.w); leftIK.ck = F.ckL; leftIK.fr = fr; leftIK.cc = F.cc; leftIK.fist = false; }
+    }
+    // contra com membro livre (arma segura na mão D): o punho E segue os quadros da Reversão espelhada
+    if (W && S.strike && S.strike.armed) leftIK = { pos: toW(sampleKeys(S.strike.def.lh, S.strike.af), shL, new V3()), q: null, fist: true };
     // defesa: antebraços cobrem regiões vulneráveis
     if (defW > 0.02) {
       // guarda à frente do tronco (não dentro dele): antebraços cruzam a ~10 cm da blindagem do peito
@@ -714,6 +740,16 @@ export class MechAnimator {
       else rightIK = { pos: gR, q: null };
       if (leftIK && leftIK !== 'grip') leftIK.pos.lerp(gL, defW); else if (leftIK !== 'grip' || defW > 0.5) leftIK = { pos: gL, q: null };
     }
+    // defesa perfeita: D1–D2 o antebraço avança e intercepta, D3 contato e compressão localizada, D4 estabiliza
+    if (this.parryT != null) {
+      const t = (this.parryT += dt * 60), hv = this.parryHeavy ? 1.5 : 1;
+      const off = t < 2 ? 0.05 * (t / 2) : t < 3 ? 0.05 - 0.11 * (t - 2) : t < 4 ? -0.06 + 0.02 * (t - 3) : -0.04 * Math.max(0, 1 - (t - 4) / 8);
+      const fw = _pf.set(Math.sin(yaw), 0, Math.cos(yaw));
+      const tremor = t >= 2 && t < 6 ? Math.sin(t * 9) * 0.006 * hv : 0;
+      if (leftIK && leftIK !== 'grip') { leftIK.pos.addScaledVector(fw, off * hv); leftIK.pos.y += tremor; }
+      if (rightIK) rightIK.pos.addScaledVector(fw, off * 0.6 * hv);
+      if (t > 12) this.parryT = null;
+    }
     // aplica braço direito
     this._clavicle('R', rightIK ? rightIK.pos : null, dt);
     if (rightIK) this._armIK('R', rightIK, dt);
@@ -723,7 +759,7 @@ export class MechAnimator {
     if (leftIK === 'grip' && W) leftIK = this._leftGrip(W);
     if (leftIK) this._armIK('L', leftIK, dt);
     else this._armFK('L', dt, S);
-    this._holding = { R: !!W, L: leftIK && leftIK.grip, openR: rightIK && (rightIK.open || rightIK.point), openL: leftIK && leftIK.open, pointR: rightIK && rightIK.point, fistR: rightIK && rightIK.fist, fistL: leftIK && leftIK.fist };
+    this._holding = { R: !!W, L: leftIK && leftIK.grip, openR: rightIK && (rightIK.open || rightIK.point), openL: leftIK && leftIK.open, pointR: rightIK && rightIK.point, fistR: rightIK && rightIK.fist, fistL: leftIK && leftIK.fist, ckR: rightIK && rightIK.ck ? rightIK : null, ckL: leftIK && leftIK.ck ? leftIK : null };
   }
   _handFromWeapon(W, wpos, wq, side) {
     // mão = arma * inverso do encaixe; punho = ponto de empunhadura - offset do soquete
@@ -801,10 +837,12 @@ export class MechAnimator {
       const s = side === 'L' ? 1 : -1;
       const target = H['open' + side] ? 0.05 : H['fist' + side] ? 1.3 : H[side] || (side === 'L' && H.L) ? 1.15 : S.defending ? 0.9 : 0.35;
       const c = this.fingerCurl[side].step(dt, target);
-      const fb = this.rig.fingerBones[side];
+      const fb = this.rig.fingerBones[side], ck = H['ck' + side];
       for (let i = 0; i < fb.length; i++) {
         const thumb = i === FINGERS;
         let k = c;
+        // quadros com dedos articulados: cada dedo segue a curva com atraso (cascata); o polegar acompanha o 1º
+        if (ck) { k = clamp(sampleKeys(ck.ck, ck.fr - (ck.cc || 0) * (thumb ? 0 : i)), 0, 1.4); if (i === 0) this.fingerCurl[side].x = k; }
         if (side === 'R' && H.pointR && i === 0) k = 0.05;
         const a0 = (thumb ? 0.5 : 1.0) * k, a1 = (thumb ? 0.6 : 1.2) * k;
         // dobra em direção à palma (palma da mão esquerda aponta para -X, da direita para +X)
@@ -815,6 +853,7 @@ export class MechAnimator {
   }
 
   // ===== impacto: reação localizada por molas =====
+  parry(heavy) { this.parryT = 0; this.parryHeavy = !!heavy; }
   hit(dirWorld, strength, yaw) {
     const c = Math.cos(yaw), sn = Math.sin(yaw);
     const fz = dirWorld.x * sn + dirWorld.z * c, fx = dirWorld.x * c - dirWorld.z * sn;

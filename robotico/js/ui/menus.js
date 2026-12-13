@@ -5,7 +5,9 @@ import { CHASSIS, ATTR_LABELS, derive, attrSum } from '../data/chassis.js';
 import { CORES, CORE_BY_ID, WEAPONS, WEAPON_BY_ID, MODULES, MODULE_BY_ID, MODULE_BUDGET, validateModules } from '../data/equipment.js';
 import { REGISTRY } from '../core/registry.js';
 import { PART_GROUPS, PART_LABELS } from '../game/systems.js';
-import { UI, PORTRAIT } from './kit.js';
+import { UI, ICO, PORTRAIT } from './kit.js';
+// ícones da telemetria do resultado (Folha 19) por rótulo
+const STAT_ICO = { 'Tempo': 'mapa/radar_scanner', 'Defesas perfeitas': 'combate/defesa', 'Contra-ataques': 'combate/ataque', 'Finalizações': 'combate/interagir', 'Dano causado': 'atrib/forca_impacto', 'Dano recebido': 'estado/alerta_dano_critico', 'Drones abatidos': 'mapa/radar_inimigo', 'Alvos derrubados': 'mapa/mapa_objetivo', 'Integridade do Titã': 'mapa/radar_chefe_tita', 'Fase alcançada': 'mapa/mapa_zona_combate', 'Acertos em pontos fracos': 'combate/mira', 'Desestabilizações': 'atrib/estabilidade', 'Superaquecimentos': 'estado/alerta_superaquecimento' };
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -22,7 +24,7 @@ const SETTINGS_TABS = [
   ]],
   ['CONTROLES', [
     ['sensitivity', 'Sensibilidade da câmera', 'range', [0.3, 2.5, 0.05], (v) => v.toFixed(2)],
-    ['invertY', 'Inverter eixo vertical', 'tog'], ['aimAssist', 'Assistência de mira', 'tog'],
+    ['invertY', 'Inverter eixo vertical', 'tog'], ['aimAssist', 'Assistência de mira', 'tog'], ['parryAssist', 'Janela ampliada da defesa perfeita (solo)', 'tog'],
     ['dashGesture', 'Dash por gesto no joystick', 'tog'], ['dashButton', 'Botão de dash', 'tog'], ['haptics', 'Vibração ao tocar', 'tog'],
     ['buttonScale', 'Tamanho dos botões', 'range', [0.7, 1.4, 0.05], (v) => Math.round(v * 100) + '%'],
     ['buttonOpacity', 'Opacidade dos botões', 'range', [0.35, 1, 0.05], (v) => Math.round(v * 100) + '%'],
@@ -34,6 +36,7 @@ const SETTINGS_TABS = [
     ['fov', 'Campo de visão', 'range', [50, 80, 1], (v) => v + '°'],
     ['shake', 'Tremor de câmera', 'range', [0, 1, 0.05], (v) => Math.round(v * 100) + '%'],
     ['camFollow', 'Câmera acompanha o movimento', 'tog'],
+    ['cineCam', 'Câmera cinematográfica nas finalizações (aproximação)', 'tog'],
   ]],
   ['ÁUDIO', [
     ['master', 'Volume geral', 'range', [0, 1, 0.05], (v) => Math.round(v * 100) + '%'],
@@ -177,10 +180,10 @@ export class Menus {
   pause() {
     const g = this.g;
     const el = h(`<div><div class="title" style="padding-top:calc(14vh + var(--st))"><h1 style="font-size:clamp(34px,6vw,64px)">PAUSA</h1><p class="sub">${g.mode === 'boss' ? 'BATALHA · TITÃ INVOKAR' : 'TREINAMENTO'}</p>
-      <button class="mbtn pri" data-a="resume">CONTINUAR</button>
-      <button class="mbtn" data-a="settings">CONFIGURAÇÕES</button>
-      <button class="mbtn" data-a="restart">REINICIAR</button>
-      <button class="mbtn" data-a="quit">MENU PRINCIPAL</button></div></div>`);
+      <div class="pausebox"><button class="mbtn pri" data-a="resume">${ICON.play || '▶'} CONTINUAR</button>
+      <button class="mbtn" data-a="restart"><img src="${ICO('combate/troca_arma')}" alt=""> REINICIAR</button>
+      <button class="mbtn" data-a="settings"><img src="${ICO('nav/ajustes')}" alt=""> AJUSTES</button>
+      <button class="mbtn danger" data-a="quit"><img src="${ICO('nav/voltar')}" alt=""> SAIR</button><p class="note">SISTEMA DE PAUSA // MECHA-SYS-16</p></div></div></div>`);
     el.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; this._sfx();
       if (a === 'resume') g.resume(); else if (a === 'settings') this.settings(() => this.pause()); else if (a === 'restart') g.startMode(g.mode); else if (a === 'quit') g.quitToTitle();
@@ -232,9 +235,10 @@ export class Menus {
   // ===== resultados =====
   results(r) {
     const g = this.g;
-    const el = h(`<div><div class="title" style="padding-top:calc(12vh + var(--st))"><h1 style="font-size:clamp(34px,6vw,64px);${r.win ? '' : 'text-shadow:0 0 22px rgba(80,120,255,.7)'}">${r.win ? 'VITÓRIA' : 'ROBÔ DESATIVADO'}</h1>
-      <p class="sub">${esc(r.title || '')}</p><div class="stats" style="max-width:340px;margin-bottom:16px;font-size:14px">${(r.stats || []).map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>
-      <button class="mbtn pri" data-a="again">JOGAR NOVAMENTE</button><button class="mbtn" data-a="hangar">HANGAR</button><button class="mbtn" data-a="quit">MENU PRINCIPAL</button></div></div>`);
+    const el = h(`<div><div class="results ${r.win ? 'win' : 'lose'}"><div class="rbanner"><h1>${r.win ? 'VITÓRIA' : 'ROBÔ DESATIVADO'}</h1>${r.grade ? `<div class="grade"><small>DESEMPENHO</small><b>${esc(r.grade)}</b></div>` : ''}<p class="sub">${esc(r.title || '')}</p></div>
+      <div class="rpanel"><h3>RESUMO DA TELEMETRIA</h3><small>SISTEMA DE COMBATE // REGISTRO DE DADOS</small>
+      <div class="tele">${(r.stats || []).map(([k, v]) => `<div class="trow">${STAT_ICO[k] ? `<img src="${ICO(STAT_ICO[k])}" alt="">` : '<i></i>'}<span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      <div class="rbtns"><button class="mbtn" data-a="again">REVANCHE</button><button class="mbtn pri" data-a="hangar">HANGAR</button><button class="mbtn" data-a="quit">MENU PRINCIPAL</button></div></div></div></div>`);
     el.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; this._sfx(); if (a === 'again') g.startMode(g.mode); else if (a === 'hangar') { g.quitToTitle(true); this.hangar(); } else g.quitToTitle(); });
     this._open(el, { full: true });
   }

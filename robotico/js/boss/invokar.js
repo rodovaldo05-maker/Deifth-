@@ -175,6 +175,14 @@ export class Invokar {
     if (this.hp <= 0 && this.phase === 3) this._die();
     return { damage: applied, blocked: false, weak: mul };
   }
+  // defesa perfeita do jogador (cap. 19): só o golpe de garras tem recuperação real perto do alvo (quadros 35–55);
+  // investida e pisão podem ser aparados (mitigados), mas não abrem contra-ataque
+  counterWindow(hit) {
+    const a = this.atk; if (!a || a.id !== 'claw' || hit.atkRef !== a) return null;
+    return { t: (55 - Math.max(a.f, 35)) / 60 / this.rate, ref: a };
+  }
+  counterOpen(tok) { return this.alive && ((this.atk === tok.ref && this.atk.f < 55) || this.state === 'stagger'); }
+  onParried(by, hit) { if (hit.parry === 'melee') this.stabilityDamage(30, 'aparo'); }
   stabilityDamage(amount, src) {
     if (!this.alive || this.state === 'stagger' || this.state === 'intro' || this.state === 'transition') return;
     this.poise -= amount; this.poiseT = 0;
@@ -402,7 +410,7 @@ export class Invokar {
     for (const e of C.entities) {
       if (!e.alive || e.team === this.team || !e.feet) continue;
       const d = Math.hypot(e.feet.x - p.x, e.feet.z - p.z);
-      if (d < 1.9 && e.feet.y < p.y + 1.2) C.deliver(e, { ...this._hit(70, 60, 'impacto', newHitId('pisao'), _v[4].set(e.feet.x - p.x, 0.4, e.feet.z - p.z)), point: e.center.clone() });
+      if (d < 1.9 && e.feet.y < p.y + 1.2) C.deliver(e, { ...this._hit(70, 60, 'impacto', newHitId('pisao'), _v[4].set(e.feet.x - p.x, 0.4, e.feet.z - p.z), { parry: 'heavy' }), point: e.center.clone() });
     }
   }
   _lookAt(dt) {
@@ -641,7 +649,7 @@ export class Invokar {
       T.h = -0.25; T.neckPitch = 0.5; T.headPitch = -0.2; T.claws = 0.4; this.tailLift = 0.35; T.jaw = 0.3;
       if (a.v > 5) {
         const C = this.ctx.combat;
-        C.hitCapsule(this._l2w(0, 1.5, 3.2, _v[1]), this._l2w(0, 1.8, 7.6, _v[2]), 2.4, this._hit(200, 120, 'impacto', a.hitId, _v[3].copy(a.dir).setY(0.3)));
+        C.hitCapsule(this._l2w(0, 1.5, 3.2, _v[1]), this._l2w(0, 1.8, 7.6, _v[2]), 2.4, this._hit(200, 120, 'impacto', a.hitId, _v[3].copy(a.dir).setY(0.3), { parry: 'heavy' }));
         const front = this._l2w(0, 1.2, 5.5, _v[4]);
         for (const b of this.world.bodies) if (b.alive && b.pos.distanceTo(front) < 4.2) this.world.damageBody(b, 600, a.hitId, _v[5].copy(a.dir).multiplyScalar(a.v * 60).setY(250), b.pos.clone());
       }
@@ -684,7 +692,7 @@ export class Invokar {
     if (f >= 21 && f < 35) {
       const C = this.ctx.combat, tip = this.B.bones['paw_' + k.slice(1)].localToWorld(_v[13].copy(TIP[k])), wr = this.B.bones['paw_' + k.slice(1)].getWorldPosition(_v[14]);
       const dir = _v[15].set(-s * Math.cos(this.yaw), 0.2, s * Math.sin(this.yaw)).addScaledVector(this._fwd(_v[16]), 0.5);
-      const hit = this._hit(130, 60, 'garra', a.hitId, dir);
+      const hit = this._hit(130, 60, 'garra', a.hitId, dir, { parry: 'melee', atkRef: a });
       if (a.prev) C.hitCapsule(a.prev, tip, 1.35, hit);
       C.hitCapsule(wr, tip, 1.2, hit);
       a.prev = (a.prev || new V3()).copy(tip);

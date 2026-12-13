@@ -13,6 +13,9 @@ import { RELOAD, phaseAt } from '../mech/reload.js';
 import { derive } from '../data/chassis.js';
 import { WEAPON_BY_ID, UNARMED, moduleEffects } from '../data/equipment.js';
 import { comboFor, authFrame, CONTACT, UNARMED_TIMING, COMBO_RESET, BUFFER_TICKS } from '../mech/unarmed.js';
+import { EMOTES, IDLES, IDLE_START, IDLE_REPEAT } from '../mech/emotes.js';
+import { FINISHERS } from '../mech/finisher.js';
+import { PERFECT, parryable, COUNTER_RANGE, REVERSAO, REVERSAO_ESP, BLADE_COUNTER, RIFLE_COUNTER, CANNON_COUNTER } from '../mech/counter.js';
 import { InternalSystems, PART_GROUPS, conditionBand } from './systems.js';
 import { CoreController } from './cores.js';
 import { newHitId } from './combat.js';
@@ -90,6 +93,10 @@ export class MechActor {
     this.groundMat = 'stone'; this.groundCol = null; this.groundN = new V3(0, 1, 0);
     this.act = null; this.comboQueued = false; this.comboIndex = 0;
     this.cutIdx = 0; this.cutLastT = -9; this.comboIdx = 0; this.comboLastT = -9; this.atkBuf = null; this.strikeTail = null; this.strikeHit = { a: new V3(), b: new V3(), pa: new V3(), pb: new V3(), valid: false, hitId: null }; this.attackHeldT = 0; this.heavyArmed = false;
+    // defesa perfeita (cap. 19): tick da última pressão válida, antispam e token de oportunidade
+    this.tk = 0; this.parryArm = null; this.lastPressTk = -999; this.lastParryOk = false; this._defHeld = false; this.counterTok = null;
+    // emote manual e idle longo (cap. 20)
+    this.emoteCd = 0; this.idleT = 0; this.idleNext = IDLE_START[0] + Math.random() * (IDLE_START[1] - IDLE_START[0]);
     this.dash = null; this.dashCd = 0; this.airDashUsed = false;
     this.jump = null; this.landT = 1; this.airT = 0; this.peakVy = 0;
     this.raise = 0; this.raiseHold = 0; this.cannon = null;
@@ -101,7 +108,7 @@ export class MechActor {
     this.events = [];
     this.time = 0; this.combatT = 0;
     this.dead = false; this.boot = { t: 0, dur: 3.0 }; this.shutdown = null;
-    this.interactTarget = null;
+    this.interactTarget = null; this.finishTarget = null;
     this.blade = { a: new V3(), b: new V3(), pa: new V3(), pb: new V3(), valid: false, hitId: null };
     this.hurt = HURT.map(([a, b, r, part]) => ({ a, b, r: r * this.rig.scale, part, c: new V3() }));
     this.feet = this.S.pos; this.center = new V3(); this.lockPoint = new V3();
@@ -130,7 +137,7 @@ export class MechActor {
 
   // ================= tick fixo =================
   tick(dt, inp, ctx) {
-    this.time += dt; this.extraHeat = 0;
+    this.time += dt; this.tk++; this.extraHeat = 0;
     const S = this.S;
     this.armorT = Math.max(0, this.armorT - dt); this.combatT = Math.max(0, this.combatT - dt);
     for (const w of this.weapons) { w.cooldown = Math.max(-1 / 60, w.cooldown - dt); w.fired = false; }
@@ -209,6 +216,10 @@ export class MechActor {
     if (inp.defend && this.act && this.act.kind === 'reload' && !this.dash) this._endAction(true);   // defesa interrompe a recarga (fase preservada)
     const wantDef = !!inp.defend && canDefend && !this.dash;
     if (wantDef && !S.defending) this.events.push({ type: 'defend', on: true });
+    // nova pressão abre a janela perfeita; manter não repete; pressão que falhou bloqueia por `spam` ticks
+    const dHeld = !!inp.defend;
+    if (dHeld && !this._defHeld && wantDef) { const ok = this.tk - this.lastPressTk >= PERFECT.spam || this.lastParryOk; this.parryArm = ok ? this.tk : null; this.lastPressTk = this.tk; this.lastParryOk = false; }
+    this._defHeld = dHeld;
     S.defending = wantDef;
     // ---- ações ----
     this._actions(dt, inp, ctx, aimDir, wish, mag);
@@ -222,7 +233,7 @@ export class MechActor {
     if (S.defending) speed *= 0.38;
     if (this.cannon) speed *= 0.35;
     let moveScale = 1;
-    if (act) moveScale = act.kind === 'blade' ? (act.name === 'heavy' ? 0 : BLADE[act.name].chain ? 0.85 : 0.18) : act.kind === 'reload' ? (act.R.brace ? 0.7 : 0.92) : act.kind === 'strike' ? (act.def.kind === 'kick' ? 0.45 : 0.9) : act.kind === 'swap' ? 0.7 : act.kind === 'ability' ? 0.3 : act.kind === 'interact' ? 0 : 1;
+    if (act) moveScale = act.kind === 'blade' ? (act.name === 'heavy' ? 0 : BLADE[act.name].chain ? 0.85 : 0.18) : act.kind === 'reload' ? (act.R.brace ? 0.7 : 0.92) : act.kind === 'strike' ? (act.def.kind === 'kick' ? 0.45 : 0.9) : act.kind === 'swap' ? 0.7 : act.kind === 'ability' ? 0.3 : act.kind === 'interact' || act.kind === 'emote' || act.kind === 'idle' || act.kind === 'finisher' ? 0 : act.kind === 'counter' ? (act.v === 'rifle' ? 0.3 : 0) : 1;
     if (this.jump && this.jump.phase === 'prep') moveScale *= 0.6;
     if (this.landT < 0.25) moveScale *= this.landT < 0.09 ? 0.35 : 0.7;
     if (this.stagger > 0.3) moveScale *= 0.3;
@@ -231,14 +242,17 @@ export class MechActor {
     let faceYaw = S.yaw;
     if (act && act.kind === 'blade') { if (S.locked && act.frame < 12) faceYaw = yawFromDir(aimDir); else if (mag > 0 && act.frame < 6) faceYaw = yawFromDir(wish); }
     else if (act && act.kind === 'strike') { if (S.locked) faceYaw = yawFromDir(aimDir); else if (mag > 0) faceYaw = yawFromDir(wish); }
+    if (act && act.kind === 'finisher') faceYaw = act.committed ? S.yaw : yawFromDir(_v[9].subVectors(act.target.base || act.target.center, S.pos).setY(0));   // finalização: alvo reservado
+    else if (act && (act.kind === 'counter' || act.counter) && act.target.alive) faceYaw = yawFromDir(_v[9].subVectors(act.target.lockPoint || act.target.center, S.pos).setY(0));   // contra: alvo reservado
     else if (strafe) faceYaw = yawFromDir(aimDir);
     else if (mag > 0) faceYaw = yawFromDir(wish);
-    const turnRate = g.turnRate * DEG * (S.grounded ? 1 : 0.45) * (act && act.kind === 'blade' ? 0.6 : 1);
+    const turnRate = g.turnRate * DEG * (S.grounded ? 1 : 0.45) * (act && (act.kind === 'counter' || act.counter || act.kind === 'finisher') ? 1.8 : act && act.kind === 'blade' ? 0.6 : 1);
     S.yaw = moveTowardsAngle(S.yaw, faceYaw, turnRate * dt);
     // velocidade alvo: virar antes de acelerar em direção oposta (sem rotação instantânea do modelo)
     const align = strafe ? 1 : 0.3 + 0.7 * Math.max(0, Math.cos(angleDiff(S.yaw, faceYaw)));
     const curve = mag > 0 ? Math.pow(mag, 1.15) : 0;
     const target = _v[3].copy(wish).multiplyScalar(speed * curve * align * moveScale);
+    if (act && act.kind === 'finisher') this._finisherVel(act, target);   // passos reais de aproximação / recuo
     (this.driveVel || (this.driveVel = new V3())).copy(target); // intenção de movimento (para empurrar props)
     const hv = _v[4].set(S.vel.x, 0, S.vel.z);
     const mu = this.world && this.groundCol ? this.groundCol.material.friction : 0.9;
@@ -268,6 +282,10 @@ export class MechActor {
       if (S.locked && this.lock) { const dist = this.lock.center ? Math.hypot(this.lock.center.x - S.pos.x, this.lock.center.z - S.pos.z) - (this.lock.radius || 0.5) : 99; if (dist > 1.4 && dist < 4) ds *= 1 + (dist - 1.4) * 0.6; }
       this.forward(rootDelta).multiplyScalar(ds);
     }
+    if (act && act.kind === 'counter' && act.warp > 0) { // passo de aproximação limitado (sem teleporte), F1–7
+      const W = act.def.warp[2], k0 = smooth(clamp(act.prevFrame / W, 0, 1)), k1 = smooth(clamp(act.frame / W, 0, 1));
+      this.forward(rootDelta).multiplyScalar(act.warp * (k1 - k0));
+    }
     this._move(dt, rootDelta, ctx);
     S.moveMag = mag * moveScale;
     S.moveDir.copy(mag > 0 ? wish : this.forward(_v[6]));
@@ -275,9 +293,11 @@ export class MechActor {
     if (!S.aiming && !S.locked && !S.action) { if (mag > 0) S.aimDir.copy(wish).setY(0).normalize(); else this.forward(S.aimDir); }
     else S.aimDir.copy(aimDir);
     if (S.aiming || S.locked) S.aimDir.copy(aimDir);
-    S.braceFeet = !!this.cannon || (act && act.kind === 'blade' && act.name === 'heavy' && act.frame > 10 && act.frame < 40) || !!(act && act.kind === 'reload' && act.R.brace && act.frame > 8 && act.frame < act.frames - 10);
-    S.unarmed = !!this.weapon.unarmed && !(act && act.kind === 'swap');
-    S.guard = S.unarmed && (this.combatT > 0 || S.locked || !!(act && act.kind === 'strike'));
+    if (act && act.kind === 'finisher') S.aimDir.subVectors(act.target.center, this.rig.bones.chest.getWorldPosition(_v[9])).normalize();
+    else if (act && (act.kind === 'counter' || act.counter) && act.target.alive) S.aimDir.subVectors(act.target.lockPoint || act.target.center, this.rig.bones.chest.getWorldPosition(_v[9])).normalize();
+    S.braceFeet = !!this.cannon || (act && act.kind === 'blade' && act.name === 'heavy' && act.frame > 10 && act.frame < 40) || !!(act && act.kind === 'reload' && act.R.brace && act.frame > 8 && act.frame < act.frames - 10) || !!(act && act.kind === 'counter' && act.K && act.K.brace && act.frame > 4 && act.frame < act.frames - 4);
+    S.unarmed = (!!this.weapon.unarmed && !(act && act.kind === 'swap')) || !!(act && act.kind === 'finisher' && !this.weapon.inHand);
+    S.guard = S.unarmed && (this.combatT > 0 || S.locked || !!(act && (act.kind === 'strike' || act.kind === 'finisher')));
     this.raiseHold = Math.max(0, this.raiseHold - dt);
     this.raise = damp(this.raise, S.aiming || S.locked ? 1 : 0, 10, dt);
     // água
@@ -294,6 +314,7 @@ export class MechActor {
       }
       this.interactTarget = best;
     }
+    this.finishTarget = this._finishCandidate(ctx);
   }
 
   // ---------- estado das ações ----------
@@ -338,6 +359,7 @@ export class MechActor {
       }
     }
     // interação
+    if (inp.interactPressed && this.finishTarget && this._startFinisher(this.finishTarget, ctx)) { this.atkBuf = null; return; }
     if (inp.interactPressed && this.interactTarget && !this.act && !this.dash && S.grounded) {
       const it = this.interactTarget;
       this.yawTo = yawFromDir(_v[8].subVectors(it.pos, S.pos));
@@ -346,21 +368,28 @@ export class MechActor {
     if (this.act && this.act.kind === 'interact' && this.yawTo != null) S.yaw = moveTowardsAngle(S.yaw, this.yawTo, 6 * dt);
     // ataque (único botão; usa a arma equipada)
     if (inp.attack) this.attackHeldT += dt; else this.attackHeldT = 0;
+    this._emoteIdle(dt, inp);
+    // oportunidade de contra-ataque: ATAQUE tem prioridade sobre o ataque normal e a recarga
+    if (this.counterTok) this._counterUpkeep();
+    if (this.counterTok && inp.attackPressed && this._tryCounter(ctx)) { this.atkBuf = null; this.combatT = 6; return; }
     if (def.kind === 'unarmed') this._unarmedInput(inp, sys);
     else if (def.kind === 'melee') this._meleeInput(inp, sys);
     else this._rangedInput(dt, inp, sys, aimDir);
     if (inp.attackPressed || inp.attack) this.combatT = 6;
   }
-  _cancelable() { const a = this.act; if (!a) return true; if (a.kind === 'blade') return a.frame >= BLADE[a.name].cancel; if (a.kind === 'strike') return a.frame >= a.atk; if (a.kind === 'reload') return true; if (a.kind === 'interact') return false; if (a.kind === 'swap') return false; return a.frame > (a.frames * 0.7); }
+  _cancelable() { const a = this.act; if (!a) return true; if (a.kind === 'blade') return a.frame >= BLADE[a.name].cancel; if (a.kind === 'strike') return a.frame >= a.atk; if (a.kind === 'reload') return true; if (a.kind === 'counter') return a.frame >= a.frames - 3; if (a.kind === 'interact' || a.kind === 'finisher') return false; if (a.kind === 'swap') return false; return a.frame > (a.frames * 0.7); }
   _startAction(a) {
     a.frame = 0; a.prevFrame = 0; this.act = a; const S = this.S;
-    S.action = { kind: a.kind, name: a.name, frame: 0, frames: a.frames, handTarget: null, grabFrame: a.grabFrame, point: a.point || null, R: a.R || null };
+    S.action = { kind: a.kind, name: a.name, frame: 0, frames: a.frames, handTarget: null, grabFrame: a.grabFrame, point: a.point || null, R: a.R || null, K: a.K || null, v: a.v || null, E: a.E || null };
     if (a.kind === 'blade') { this.blade.hitId = newHitId('lam'); this.blade.valid = false; this.blade.hits = 0; }
   }
   _endAction(interrupted = false) {
     const a = this.act; this.act = null; const S = this.S;
     S.action = null; S.actionSpine = null; S.actionPelvis = 0; S.actionPelvisYaw = 0; S.actionShift = 0; S.actionSway = 0; S.strike = null;
     if (a && a.kind === 'reload') { S.headLook = 0; if (interrupted && a.w.cellAt === 'hand') this._cellTo(a.w, 'hip'); if (interrupted) this.events.push({ type: 'reload', phase: 'pausa', weapon: a.w.def.id }); }
+    if (a && a.kind === 'counter') { S.charge = 0; this.strikeHit.valid = false; }
+    if (a && a.kind === 'finisher') this._finisherEnd(a, interrupted);
+    if (a && (a.kind === 'emote' || a.kind === 'idle')) { S.headYaw = 0; S.headLook = 0; S.footTap = null; if (a.kind === 'idle') { this.idleT = 0; this.idleNext = IDLE_REPEAT + Math.random() * 4; } }
     if (a && a.kind === 'strike') { this.comboLastT = this.time; if (interrupted) { this.strikeTail = null; this.atkBuf = null; } }
     if (a && a.kind === 'swap' && interrupted) { // garante estado consistente: arma nova na mão
       this.weapons.forEach((w, i) => (i === a.to ? (w.inHand || this._toHand(w)) : (w.inHand && this._toStow(w))));
@@ -375,7 +404,7 @@ export class MechActor {
     if (a.kind === 'blade') {
       const k = BLADE[a.name];
       // commit: a carga é consumida quando o contato da lâmina começa (não ao apertar)
-      if (k.chain && !a.committed && f >= k.hit[0]) { a.committed = true; const w = this.weapon; w.ammo = Math.max(0, w.ammo - 1); this.sys.spend(w.def.energy, 'lamina'); this.sys.addHeat(w.def.heat, 'arma'); }
+      if ((k.chain || k.counter) && !a.committed && f >= k.hit[0]) { a.committed = true; const w = this.weapon; w.ammo = Math.max(0, w.ammo - 1); this.sys.spend(w.def.energy, 'lamina'); this.sys.addHeat(w.def.heat, 'arma'); }
       S.actionSpine = sampleKeys(k.spine, f, S.actionSpine || []);
       const pv = sampleKeys(k.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
       // combo: próximo golpe a partir da janela de cancelamento
@@ -407,6 +436,17 @@ export class MechActor {
         if (!a.ev1 && af >= 0.3) { a.ev1 = true; this.events.push({ type: 'hydraulic', strength: 0.9 }); }
         if (!a.ev2 && af >= 5) { a.ev2 = true; this.events.push({ type: 'valve', pos: this.rig.bones.foreArm_L.getWorldPosition(new V3()) }); }
       }
+    } else if (a.kind === 'counter') {
+      this._counterStep(a, f);
+    } else if (a.kind === 'finisher') {
+      this._finisherStep(a, f, ctx);
+    } else if (a.kind === 'emote' || a.kind === 'idle') {
+      const E = a.E;
+      S.actionSpine = sampleKeys(E.spine, f, S.actionSpine || []);
+      S.actionPelvis = sampleKeys(E.pelvis, f)[0];
+      const hd = sampleKeys(E.head, f); S.headYaw = hd[0]; S.headLook = hd[1];
+      S.footTap = E.footTap ? { side: 'R', a: Math.max(0, sampleKeys(E.footTap, f)) } : null;
+      for (const [t, ev] of E.events) if (f >= t && !a.done.has(t)) { a.done.add(t); this._emoteEvent(a, ev); }
     } else if (a.kind === 'ability') {
       S.actionSpine = sampleKeys(ABILITY.spine, f, S.actionSpine || []);
       S.actionPelvis = sampleKeys(ABILITY.pelvis, f)[0];
@@ -464,6 +504,248 @@ export class MechActor {
     if (this._startBlade(BLADE_CHAIN[this.cutIdx % BLADE_CHAIN.length])) { this.cutIdx++; this.cutLastT = this.time; }
     this.atkBuf = null;
   }
+  // ---------- emote manual e idle longo (cap. 20; ficha E/F) ----------
+  // Qualquer comando cancela no mesmo tick (o controle nunca espera a animação terminar).
+  _emoteIdle(dt, inp) {
+    const S = this.S, a = this.act;
+    this.emoteCd = Math.max(0, this.emoteCd - dt);
+    const mv = inp.move ? Math.hypot(inp.move.x, inp.move.y) > 0.12 : false;
+    const cmd = mv || inp.attack || inp.attackPressed || inp.defend || inp.aim || inp.jumpPressed || inp.dashPressed || inp.interactPressed || inp.abilityPressed || inp.lockPressed || inp.swapPressed || inp.swapTo != null;
+    if (a && (a.kind === 'emote' || a.kind === 'idle') && (cmd || (a.kind === 'idle' && inp.emotePressed))) this._endAction(true);
+    const safe = S.mode === 'ground' && S.grounded && !this.dash && !this.jump && !this.cannon && !S.aiming && !S.defending && !S.locked && !this.counterTok && this.stagger < 0.1;
+    if (inp.emotePressed && !cmd) {
+      const E = EMOTES[this.ch.id] || EMOTES.vanguard;
+      if (!this.act && safe && this.emoteCd <= 0) { this._startAction({ kind: 'emote', name: E.id, frames: E.frames, E, done: new Set() }); this.emoteCd = E.cooldown; this.idleT = 0; this.events.push({ type: 'emote', name: E.id }); }
+      else if (this.emoteCd > 0) this.events.push({ type: 'denied', what: 'recarga' });
+    }
+    // idle longo: só em situação segura, sem comando, fora de combate e sem ações
+    if (cmd || this.act || !safe || this.combatT > 0 || this.weapons.some((w) => w.reloadF != null)) { if (cmd || this.combatT > 0) this.idleT = 0; return; }
+    this.idleT += dt;
+    if (this.idleT >= this.idleNext) { const E = IDLES[this.ch.id] || IDLES.vanguard; this._startAction({ kind: 'idle', name: E.id, frames: E.frames, E, done: new Set() }); this.events.push({ type: 'idleLong', name: E.id }); }
+  }
+  _emoteEvent(a, ev) {
+    const hp = () => this.rig.bones.hand_L.getWorldPosition(new V3());
+    if (ev === 'servo') this.events.push({ type: 'servo', strength: 0.5 });
+    else if (ev === 'hydraulic') this.events.push({ type: 'hydraulic', strength: 0.5 });
+    else if (ev === 'clank') this.events.push({ type: 'clank', pos: hp() });          // som metálico, sem volume de dano
+    else if (ev === 'ameaca') this.events.push({ type: 'taunt', pos: this.center.clone() });
+    else if (ev === 'pulse') this.events.push({ type: 'corePulse', limb: 'nucleo' });
+    else if (ev === 'tap') this.events.push({ type: 'step', pos: this.anim.feet.R.pos.clone(), mat: this.groundMat || 'metal', strength: 0.25, side: 'R' });
+  }
+  // ---------- defesa perfeita e contra-ataque (cap. 19, 19.2; ficha D) ----------
+  _perfectDefense(hit) {
+    const S = this.S, sys = this.sys, ow = hit.owner;
+    // direção da ameaça: posição do atacante > ponto do impacto > direção do golpe
+    const fwd = this.forward(_v[1]), to = _v[2];
+    const src = ow && (ow.center || ow.pos);
+    if (src) to.subVectors(src, this.center); else if (hit.point) to.subVectors(hit.point, this.center); else if (hit.dir) to.copy(hit.dir).negate(); else to.copy(fwd);
+    to.y = 0; if (to.lengthSq() < 1e-6) to.copy(fwd); to.normalize();
+    if (to.dot(fwd) < 0.2) return null;                                              // pelas costas: não apara
+    if (sys.energy < PERFECT.cost) return null;
+    if (Math.max(sys.partEff('braco_L'), sys.partEff('braco_R')) < 0.25) return null;   // membros sem condição
+    this.parryArm = null; this.lastParryOk = true;
+    const heavy = hit.parry === 'heavy';
+    const dmg = hit.damage * (heavy ? 0.3 : 0.04);
+    sys.spend(PERFECT.cost, 'defesa'); sys.usePressure(1.5); sys.addHeat(0.5, 'corpo');
+    sys.hp = Math.max(0, sys.hp - dmg);
+    this.balance += (hit.stab || 0) * (heavy ? 0.25 : 0.04); this.balanceT = 0;
+    this.combatT = 8;
+    this.anim.parry(heavy);
+    const point = hit.point ? hit.point.clone() : this.center.clone().addScaledVector(to, 0.5);
+    this.events.push({ type: 'parry', point, heavy, kind: hit.kind, dmg });
+    // oportunidade presa à recuperação real do atacante; atacante sem recuperação definida não abre contra
+    const cw = ow && ow.counterWindow ? ow.counterWindow(hit) : null;
+    if (cw && cw.t > 0) { this.counterTok = { target: ow, until: this.time + cw.t, ref: cw.ref, t0: this.time }; this.events.push({ type: 'counterReady', t: cw.t }); }
+    if (ow && ow.onParried) ow.onParried(this, hit);
+    return { damage: dmg, blocked: true, parried: true, weak: 1 };
+  }
+  _targetDist(tg) {
+    let d = Infinity;
+    if (tg.hurt && tg.hurt.length) for (const h of tg.hurt) d = Math.min(d, h.c.distanceTo(this.center) - h.r);
+    else d = (tg.center || tg.pos).distanceTo(this.center) - (tg.radius || 0.5);
+    return d;
+  }
+  _counterVariant() {
+    const w = this.weapon, k = w.def.kind;
+    let v = 'unarmed';
+    if (k === 'melee') v = w.ammo > 0 && w.inHand ? 'blade' : 'free';
+    else if (k === 'rifle') v = w.ammo > 0 && w.inHand ? 'rifle' : 'free';
+    else if (k === 'cannon') v = w.ammo > 0 && w.inHand && w.cooldown <= 0 && !this.cannon ? 'cannon' : 'free';   // em cadência: desarmado
+    const cost = v === 'unarmed' || v === 'free' ? REVERSAO.cost : w.def.energy;
+    return { v, range: COUNTER_RANGE[v], cost };
+  }
+  _counterUpkeep() {
+    const T = this.counterTok, tg = T.target, S = this.S;
+    let lost = null;
+    if (!tg.alive) lost = 'alvo';
+    else if (this.time > T.until) lost = 'tempo';
+    else if (tg.counterOpen && !tg.counterOpen(T)) lost = 'recuperou';
+    else if (S.mode !== 'ground') lost = 'queda';
+    else if (this._targetDist(tg) > this._counterVariant().range + 0.6) lost = 'alcance';
+    if (lost) { this.counterTok = null; this.events.push({ type: 'counterLost', why: lost }); }
+  }
+  counterState() {
+    const T = this.counterTok; if (!T) return null;
+    const V = this._counterVariant(), S = this.S;
+    const ok = !this.dash && !this.jump && S.grounded && (!this.act || this._cancelable()) && this._targetDist(T.target) <= V.range && this.sys.energy >= V.cost && this.sys.actionsAllowed;
+    return { ok, v: V.v, left: Math.max(0, T.until - this.time) };
+  }
+  _tryCounter(ctx) {
+    const T = this.counterTok, S = this.S, sys = this.sys;
+    if (this.dash || this.jump || !S.grounded) return false;
+    if (this.act && !this._cancelable()) return false;
+    const V = this._counterVariant(), tg = T.target;
+    if (this._targetDist(tg) > V.range) return false;
+    // energia/calor insuficientes: sem custo invisível; o botão fica indisponível e ATAQUE faz o golpe normal
+    if (sys.energy < V.cost || !sys.actionsAllowed) { this.events.push({ type: 'denied', what: sys.actionsAllowed ? 'energia' : 'calor' }); return false; }
+    if (this.act) this._endAction(true);
+    this.strikeTail = null; this.cannon = null; S.charge = 0; this.counterTok = null;
+    const w = this.weapon;
+    if (V.v === 'blade') {
+      this._startAction({ kind: 'blade', name: 'counter', frames: BLADE_COUNTER.frames, counter: true, target: tg });
+    } else if (V.v === 'rifle' || V.v === 'cannon') {
+      const K = V.v === 'rifle' ? RIFLE_COUNTER : CANNON_COUNTER;
+      this._startAction({ kind: 'counter', name: 'contra_' + w.def.id, frames: K.frames, K, v: V.v, target: tg });
+    } else {
+      const d = V.v === 'free' ? REVERSAO_ESP : REVERSAO;   // arma segura na mão D: braço e perna E executam
+      this._startAction({ kind: 'counter', name: d.id, frames: d.frames, def: d, v: V.v, target: tg, ci: -1, warp: clamp(this._targetDist(tg) - d.warp[0], 0, d.warp[1]) });
+    }
+    this.events.push({ type: 'counter', v: V.v, target: tg.uid });
+    return true;
+  }
+  _counterStep(a, f) {
+    const S = this.S, sys = this.sys;
+    if (a.def) { // Reversão Mecânica (desarmada ou com membro livre)
+      const d = a.def;
+      S.actionSpine = sampleKeys(d.spine, f, S.actionSpine || []);
+      const pv = sampleKeys(d.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
+      S.actionSway = sampleKeys(d.sway, f);
+      let ci = 0; d.contacts.forEach((c, i) => { if (f >= c.from - 1.5) ci = i; });
+      if (ci !== a.ci) { a.ci = ci; const H = this.strikeHit; H.hitId = newHitId('ct'); H.valid = false; }   // um acerto por fase, sem varrer da mão ao pé
+      a.contact = d.contacts[ci]; a.af = f;
+      const kickOn = f >= d.kick[0] && f < d.kick[1], kc = d.contacts.find((c) => c.kind === 'kick');
+      S.strike = { def: d, af: f, limb: kickOn ? kc.limb : a.contact.kind === 'punch' ? a.contact.limb : d.contacts[0].limb, kind: kickOn ? 'kick' : 'punch', kf: kickOn ? f - d.kick[0] : 0, counter: true, armed: a.v === 'free' };
+      if (!a.committed && f >= d.contacts[0].from) { a.committed = true; sys.spend(d.cost, 'contra'); sys.addHeat(UNARMED.heat * 3, 'corpo'); sys.usePressure(3); }
+      for (const [pf, limb] of d.pulses) if (f >= pf && !a['p' + pf]) { a['p' + pf] = true; this.events.push({ type: 'hydraulic', strength: 0.8 }); this.events.push({ type: 'corePulse', limb }); }
+    } else { // contras do fuzil e do canhão: pose da arma por quadros; uma emissão no quadro definido
+      const K = a.K, w = this.weapon;
+      S.actionSpine = sampleKeys(K.spine, f, S.actionSpine || []);
+      const pv = sampleKeys(K.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
+      if (K.charge) S.charge = clamp(sampleKeys(K.charge, f), 0, 1);
+      if (!a.fired && f >= K.fire) {
+        a.fired = true;
+        if (sys.spend(w.def.energy, 'contra')) {
+          sys.addHeat(w.def.heat * (a.v === 'cannon' ? 0.4 : 1), 'arma');
+          this.fireQueued = { w, cannon: a.v === 'cannon', counter: K, target: a.target };
+          w.cooldown = Math.max(w.cooldown, w.def.interval / this.coreCtl.atkSpeedMul());
+        }
+      }
+    }
+  }
+  // ---------- finalização cinematográfica (cap. 21; ficha G) ----------
+  _finishDef() { return FINISHERS[this.ch.id] || FINISHERS.vanguard; }
+  _finishCandidate(ctx) {
+    const S = this.S, F = this._finishDef();
+    if (!ctx || !ctx.combat || S.mode !== 'ground' || !S.grounded || this.dash || this.jump || this.dead) return null;
+    if (this.act && this.act.kind === 'finisher') return null;
+    let best = null, bd = Infinity;
+    for (const e of ctx.combat.enemiesOf(this.team)) {
+      if (!e.finishable || !e.finishable(this, F.hpFrac)) continue;
+      const d = this._targetDist(e); if (d > F.range || d >= bd) continue;
+      // trajetória livre entre os corpos (sem parede/obstáculo no caminho)
+      const to = _v[12].subVectors(e.center, this.center); const L = to.length();
+      if (L > 0.3 && this.world.raycast(this.center, to.divideScalar(L), Math.max(0, L - 0.7), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' || c.tag === 'boss' })) continue;
+      best = e; bd = d;
+    }
+    return best;
+  }
+  _startFinisher(tg, ctx) {
+    const S = this.S;
+    if (this.dash || this.jump || !S.grounded || S.mode !== 'ground') return false;
+    if (this.act && !this._cancelable()) return false;
+    if (!tg.finisherReserve(this)) return false;   // reservado por outro jogador
+    const F = this._finishDef();
+    if (this.act) this._endAction(true);
+    this.strikeTail = null; this.cannon = null; S.charge = 0; this.counterTok = null;
+    const w = this.weapon;
+    this._startAction({ kind: 'finisher', name: F.id, frames: F.frames, F, def: F, target: tg, ci: -1, done: new Set(), w: w.unarmed ? null : w, stowed: !!w.unarmed || !w.inHand, hp0: tg.hp });
+    this.finishTarget = null;
+    this.events.push({ type: 'finisher', name: F.id, target: tg.uid, pos: tg.center.clone() });
+    return true;
+  }
+  // aproximação por passadas até a distância ideal (sem teleporte) e passo curto de recuo no fim
+  _finisherVel(a, out) {
+    const F = a.F, S = this.S, tg = a.target, f = a.frame;
+    if (f < F.approach) {
+      const b = tg.base || tg.feet || tg.center;
+      const dir = _v[13].set(b.x - S.pos.x, 0, b.z - S.pos.z); const d = dir.length(); if (d < 1e-4) return;
+      dir.divideScalar(d);
+      const sp = clamp((d - F.ideal) * 5.5, -1.6, 3.4) * smooth(clamp(f / 4, 0, 1));
+      out.copy(dir).multiplyScalar(Math.abs(d - F.ideal) < 0.03 ? 0 : sp);
+    } else if (f >= F.back[0] && f < F.back[1]) this.forward(out).multiplyScalar(-F.back[2] * Math.sin(Math.PI * (f - F.back[0]) / (F.back[1] - F.back[0])));
+    else out.set(0, 0, 0);
+  }
+  _finisherStep(a, f, ctx) {
+    const S = this.S, F = a.F, tg = a.target, dm = this.rig.dims;
+    if (S.mode !== 'ground' || (!a.committed && (!tg.alive || tg.finisherBy !== this))) { this._endAction(true); return; }   // queda ou alvo perdido: aborta
+    S.actionSpine = sampleKeys(F.spine, f, S.actionSpine || []);
+    const pv = sampleKeys(F.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
+    S.actionSway = sampleKeys(F.sway, f);
+    const hd = sampleKeys(F.head, f); S.headYaw = hd[0]; S.headLook = hd[1];
+    // armado: a arma vai ao encaixe (mão D) antes dos golpes e volta no fim
+    const w = a.w;
+    S.action.handTarget = null;
+    if (w && !a.stowed) {
+      const tgW = this._socketWorld(w, _v[8]);
+      S.action.handTarget = f < F.stow[1] * 0.5 ? this._swapWaypoint(tgW, new V3()) : tgW.clone();
+      if (f >= F.stow[1]) { a.stowed = true; this._toStow(w); this.events.push({ type: 'swapLock', phase: 'encaixe', weapon: w.def.id }); }
+    } else if (w && a.stowed && !a.drawn && f >= F.draw[0]) {
+      S.action.handTarget = this._socketWorld(w, _v[8]).clone();
+      if (f >= F.draw[1]) { a.drawn = true; this._toHand(w); this.events.push({ type: 'swapLock', phase: 'trava', weapon: w.def.id }); }
+    }
+    // fase de contato atual (um acerto por fase)
+    let ci = -1; F.contacts.forEach((c, i) => { if (f >= c.from - 1.5) ci = i; });
+    if (ci !== a.ci) { a.ci = ci; const H = this.strikeHit; H.hitId = newHitId('fin'); H.valid = false; }
+    a.contact = ci >= 0 && f <= F.contacts[ci].to ? F.contacts[ci] : null; a.af = f;
+    const kickOn = f >= F.kick[0] && f < F.kick[1];
+    S.strike = { def: F, af: f, limb: kickOn ? 'rf' : 'rh', kind: kickOn ? 'kick' : 'punch', kf: kickOn ? f - F.kick[0] : 0, counter: true, armed: false };
+    // IK das mãos/pé em pontos reais do alvo (placas, borda, região exposta)
+    const fin = S.action.fin || (S.action.fin = { lh: { pos: new V3(), w: 0 }, rh: { pos: new V3(), w: 0 }, ckL: F.curlL, ckR: F.curlR, cc: F.cascade });
+    const live = !!tg.finisherSocket && (tg.alive || a.committed);
+    const toT = _v[10].subVectors(tg.center, this.center).setY(0).normalize();
+    fin.lh.w = live ? clamp(sampleKeys(F.aimL, f), 0, 1) : 0; fin.rh.w = live ? clamp(sampleKeys(F.aimR, f), 0, 1) : 0;
+    if (fin.lh.w > 0) { const sk = F.sockL(f); tg.finisherSocket(sk, fin.lh.pos).addScaledVector(toT, -dm.hand * (sk === 'plate' ? 0.35 : 0.75)); }
+    if (fin.rh.w > 0) { const sk = F.sockR(f); tg.finisherSocket(sk, fin.rh.pos).addScaledVector(toT, -dm.hand * (sk === 'core' ? 0.45 : 0.75)); }
+    const kw = live ? clamp(sampleKeys(F.aimF, f), 0, 1) : 0;
+    if (kickOn && kw > 0) { const p = tg.finisherSocket('kick', new V3()).addScaledVector(toT, -dm.foot * 0.5); p.y -= dm.ankle * 0.3; S.strike.aimF = { pos: p, w: kw }; }
+    // eventos da coreografia (uma vez cada)
+    for (const [t, ev] of F.events) if (f >= t && !a.done.has(t)) { a.done.add(t); this._finisherEvent(a, ev); }
+    // sem contato real até o fim da janela do commit: a destruição não acontece (aborta; o alvo mantém o HP real)
+    const cc = F.contacts[F.contacts.length - 1];
+    if (!a.committed && f > cc.to + 0.5) this._endAction(true);
+  }
+  _finisherEvent(a, ev) {
+    const tg = a.target;
+    if (ev === 'grip' || ev === 'tear' || ev === 'detach' || ev === 'release') { if (tg.finisherEvent) tg.finisherEvent(ev, this); if (ev === 'grip') this.events.push({ type: 'servo', strength: 0.8 }); return; }
+    if (ev === 'charge') { this.sys.usePressure(4); this.events.push({ type: 'heavyCharge' }); return; }
+    if (ev === 'pulse') { this.events.push({ type: 'corePulse', limb: 'braco' }); this.events.push({ type: 'hydraulic', strength: 0.7 }); return; }
+    this._emoteEvent(a, ev);
+  }
+  _finisherCommit(a, point) {
+    if (a.committed) return;
+    a.committed = true;
+    this.sys.addHeat(UNARMED.heat * 4, 'corpo'); this.sys.usePressure(6);
+    this.events.push({ type: 'finisherCommit', point: point.clone(), target: a.target.uid, name: a.F.id });
+    if (a.target.finisherRelease) a.target.finisherRelease(this, false);   // destruição única: reserva liberada
+  }
+  _finisherEnd(a, interrupted) {
+    const S = this.S, tg = a.target;
+    S.headYaw = 0; S.headLook = 0; this.strikeHit.valid = false;
+    if (!a.committed) { if (tg.finisherRelease) tg.finisherRelease(this, true); this.events.push({ type: 'finisherAbort', why: interrupted ? 'interrompida' : 'fim', f: a.frame }); }
+    else if (tg.plateFree && tg.plateFree.held && tg.finisherEvent) tg.finisherEvent('release', this);
+    if (a.w && !a.w.inHand && this.weapon === a.w) this._toHand(a.w);   // estado consistente: a arma volta à mão
+  }
+
   // ---------- recarga estilizada (cap. 18.1–18.4) ----------
   _startReload() {
     const w = this.weapon, R = RELOAD[w.def.id];
@@ -535,7 +817,7 @@ export class MechActor {
   // ---------- armas de projétil ----------
   _rangedInput(dt, inp, sys, aimDir) {
     const w = this.weapon, def = w.def;
-    if (this.act && this.act.kind !== 'ranged') { this.cannon = null; this.S.charge = 0; return; }
+    if (this.act && this.act.kind !== 'ranged') { this.cannon = null; if (this.act.kind !== 'counter') this.S.charge = 0; return; }
     if (!inp.attack && !this.cannon && w.cooldown < 0) w.cooldown = 0;
     // sem cargas: ATAQUE vira RECARREGAR (a recarga não impede andar)
     if (w.ammo <= 0 && !this.cannon) { if (inp.attackPressed && !this.dash) this._startReload(); return; }
@@ -573,6 +855,11 @@ export class MechActor {
     const q = this.fireQueued; this.fireQueued = null;
     const w = q.w, def = w.def, sys = this.sys, S = this.S;
     if (!w.inHand || w.ammo <= 0) return;
+    if (q.target) { // contra armado: não dispara atravessando parede até o alvo reservado
+      const m0 = w.muzzle.getWorldPosition(_v[0]), tp = q.target.lockPoint || q.target.center;
+      const td = _v[1].subVectors(tp, m0), L = td.length(); td.divideScalar(Math.max(L, 1e-3));
+      if (this.world.raycast(m0, td, Math.max(0, L - 0.6), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || c.tag === 'dummy' })) { this.events.push({ type: 'denied', what: 'linha' }); return; }
+    }
     w.ammo -= 1;   // commit: emissão do projétil
     const muzzle = w.muzzle.getWorldPosition(_v[0]);
     const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
@@ -582,15 +869,16 @@ export class MechActor {
     if (block) muzzle.copy(block.point).addScaledVector(toM, -0.05);
     let target = this.aimPoint;
     if (this.lock && this.lockAcq >= 1 && this.settings.aimAssist !== false) target = this.lock.lockPoint;
+    if (q.target) target = q.target.lockPoint || q.target.center;
     const dir = _v[3].subVectors(target, muzzle).normalize();
     // dispersão: precisão do chassis, movimento, mira, sensores
     const moving = Math.hypot(S.vel.x, S.vel.z) > 1 ? 1.6 : 1;
-    const spread = (def.spread || 0.5) * DEG * this.stats.dispersion * moving * (S.aiming ? 0.55 : 1) / this.sys.aimMul;
+    const spread = (def.spread || 0.5) * DEG * this.stats.dispersion * moving * (S.aiming ? 0.55 : 1) * (q.counter ? 0.25 : 1) / this.sys.aimMul;
     const r1 = (Math.random() - 0.5) * 2 * spread, r2 = (Math.random() - 0.5) * 2 * spread;
     const side = _v[4].crossVectors(dir, UPV).normalize(); const up2 = _v[5].crossVectors(side, dir);
     dir.addScaledVector(side, r1).addScaledVector(up2, r2).normalize();
-    const dmg = def.damage * this.coreCtl.dmgMul(sys.temperature) * sys.powerMul * (q.cannon && sys.temperature >= 100 ? 0.75 : 1);
-    ctx.combat.fire({ pos: muzzle.clone(), dir: dir.clone(), speed: def.speed, range: def.range, damage: dmg, stab: def.stability, team: this.team, owner: this, kind: def.id, splash: def.splash || 0, radius: q.cannon ? 0.18 : 0.06, color: def.color });
+    const dmg = def.damage * this.coreCtl.dmgMul(sys.temperature) * sys.powerMul * (q.cannon && sys.temperature >= 100 ? 0.75 : 1) * (q.counter ? q.counter.dmg : 1);
+    ctx.combat.fire({ pos: muzzle.clone(), dir: dir.clone(), speed: def.speed, range: def.range, damage: dmg, stab: def.stability * (q.counter ? q.counter.stab : 1), team: this.team, owner: this, kind: def.id, splash: def.splash || 0, radius: q.cannon ? 0.18 : 0.06, color: def.color });
     w.fired = true;
     if (q.cannon) {
       S.recoil = 2.4; sys.addHeat(def.heat * 0.6, 'arma'); sys.usePressure(6);
@@ -793,48 +1081,52 @@ export class MechActor {
         const k = BLADE[a.name];
         const hitW = a.name === 'heavy' ? [27, 35] : k.hit;
         const active = a.frame >= hitW[0] && a.frame <= hitW[1] + 1;
-        if (active && B.valid && ctx && (!k.chain || a.committed)) {
+        if (active && B.valid && ctx && (!(k.chain || k.counter) || a.committed)) {
           const def = w.def, heavy = a.name === 'heavy';
-          const dmg = def.damage * (heavy ? def.heavy.damageMul : 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
-          const stab = def.stability * (heavy ? def.heavy.stabMul : 1) * this.sys.forceMul;
+          const dmg = def.damage * (heavy ? def.heavy.damageMul : k.dmg || 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
+          const stab = def.stability * (heavy ? def.heavy.stabMul : k.stab || 1) * this.sys.forceMul;
           const dir = _v[1].subVectors(B.b, B.pb); dir.y = 0; if (dir.lengthSq() < 1e-6) this.forward(dir); dir.normalize();
           dir.lerp(this.forward(_v[2]), 0.5).normalize();
-          const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: B.pa, b0: B.pb, a1: B.a, b1: B.b, radius: 0.1, hitId: B.hitId, damage: dmg, stab, dir: dir.clone(), kind: heavy ? 'lamina_pesada' : 'lamina' });
+          const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: B.pa, b0: B.pb, a1: B.a, b1: B.b, radius: 0.1, hitId: B.hitId, damage: dmg, stab, dir: dir.clone(), kind: heavy ? 'lamina_pesada' : 'lamina', only: a.target || null });
           if (hits.length) {
             // micro-pausa de contato: braço sente a resistência
             this.anim.hit(_v[3].copy(dir).negate(), 0.12, S.yaw);
-            this.events.push({ type: 'bladeHit', point: hits[0].point.clone(), heavy });
+            this.events.push({ type: 'bladeHit', point: hits[0].point.clone(), heavy: heavy || !!k.counter });
           }
         }
         B.valid = true;
       } else B.valid = false;
     }
-    if (a && a.kind === 'strike') this._strikeSweep(a, ctx);
+    if (a && (a.kind === 'strike' || (a.kind === 'counter' && a.def) || (a.kind === 'finisher' && a.contact))) this._strikeSweep(a, ctx);
     else this.strikeHit.valid = false;
     if (this.fireQueued && ctx) this._fire(ctx);
   }
   // varredura real do punho/pé entre o tick anterior e o atual; dano só por contato (A3–A5), uma vez por alvo
   _strikeSweep(a, ctx) {
     const H = this.strikeHit, d = a.def, b = this.rig.bones, dm = this.rig.dims;
+    // contra-ataque: fase de contato atual (membro, janela e fração do dano); golpe normal: janela A3–A5
+    const c = a.contact || { limb: d.limb, kind: d.kind, from: CONTACT[0], to: CONTACT[1] + 0.5, dmg: d.dmg, stab: d.stab };
+    const ctr = a.kind === 'counter' || a.kind === 'finisher';
     H.pa.copy(H.a); H.pb.copy(H.b);
-    if (d.kind === 'punch') {
-      const hb = b[d.limb === 'lh' ? 'hand_L' : 'hand_R'];
+    if (c.kind === 'punch') {
+      const hb = b[c.limb === 'lh' ? 'hand_L' : 'hand_R'];
       hb.localToWorld(H.a.set(0, -dm.hand * 0.2, 0)); hb.localToWorld(H.b.set(0, -dm.hand * 0.9, 0));
     } else {
-      const fb = b[d.limb === 'lf' ? 'foot_L' : 'foot_R'];
+      const fb = b[c.limb === 'lf' ? 'foot_L' : 'foot_R'];
       fb.localToWorld(H.a.set(0, -dm.ankle * 0.6, -dm.foot * 0.3)); fb.localToWorld(H.b.set(0, -dm.ankle * 0.6, dm.foot * 0.55));
     }
     const af = a.af;
-    if (H.valid && ctx && af >= CONTACT[0] && af <= CONTACT[1] + 0.5) {
+    if (H.valid && ctx && af >= c.from && af <= c.to) {
       const S = this.S;
-      const dmg = UNARMED.damage * d.dmg * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
-      const stab = UNARMED.stability * d.stab * this.sys.forceMul;
+      const dmg = UNARMED.damage * c.dmg * (ctr ? d.dmgTotal : 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
+      const stab = UNARMED.stability * c.stab * (ctr ? d.stabTotal : 1) * this.sys.forceMul;
       const dir = _v[1].subVectors(H.b, H.pb); dir.y = 0; if (dir.lengthSq() < 1e-6) this.forward(dir); dir.normalize();
       dir.lerp(this.forward(_v[2]), 0.6).normalize();
-      const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: H.pa, b0: H.pb, a1: H.a, b1: H.b, radius: d.kind === 'kick' ? 0.13 : 0.11, hitId: H.hitId, damage: dmg, stab, dir: dir.clone(), kind: d.kind === 'kick' ? 'chute' : 'soco' });
+      const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: H.pa, b0: H.pb, a1: H.a, b1: H.b, radius: c.kind === 'kick' ? 0.13 : c.commit ? 0.15 : 0.11, hitId: H.hitId, damage: dmg, stab, dir: dir.clone(), kind: c.kind === 'kick' ? 'chute' : 'soco', only: a.target || null, finisher: a.kind === 'finisher' ? { react: c.react, commit: !!c.commit } : undefined });
+      if (hits.length && a.kind === 'finisher') { a.hit = a.hit || {}; a.hit[c.react] = this.tk; if (c.commit) this._finisherCommit(a, hits[0].point); }
       if (hits.length) {
-        this.anim.hit(_v[3].copy(dir).negate(), d.hydraulic ? 0.2 : 0.08, S.yaw);
-        this.events.push({ type: 'strikeHit', point: hits[0].point.clone(), name: d.id, heavy: !!d.hydraulic });
+        this.anim.hit(_v[3].copy(dir).negate(), d.hydraulic || ctr ? 0.2 : 0.08, S.yaw);
+        this.events.push({ type: 'strikeHit', point: hits[0].point.clone(), name: d.id, heavy: !!d.hydraulic || ctr, counter: ctr });
       }
     }
     H.valid = true;
@@ -875,6 +1167,12 @@ export class MechActor {
     const S = this.S, sys = this.sys;
     // esquiva: janela de impulso/deslocamento do dash
     if (this.dash && this.dash.frame >= 4 && this.dash.frame <= 14) return { evaded: true, damage: 0 };
+    // defesa perfeita: pressão nova até `window` ticks antes deste impacto (ticks de simulação, não de render)
+    const win = this.settings.parryAssist ? PERFECT.assist : PERFECT.window;
+    if (this.parryArm != null && this.tk - this.parryArm >= 0 && this.tk - this.parryArm <= win && S.mode === 'ground' && parryable(hit)) {
+      const r = this._perfectDefense(hit); if (r) return r;
+    }
+    if (this.act && (this.act.kind === 'emote' || this.act.kind === 'idle')) this._endAction(true);   // sem guarda automática: o dano cancela
     let dmg = hit.damage;
     const dir = hit.dir ? _v[0].copy(hit.dir) : _v[0].set(0, 0, 0);
     // defesa: cobre a frente; impacto altera pose e pressão
@@ -1043,12 +1341,12 @@ export class MechActor {
     const sys = this.sys, cc = this.coreCtl;
     return {
       ...sys.snapshot(),
-      weapons: this.weapons.map((w) => ({ id: w.def.id, name: w.def.name, kind: w.def.kind, cd: w.cooldown > 0 && w.def.interval ? Math.min(1, w.cooldown / w.def.interval) : 0, ammo: w.ammo, max: w.def.ammo ?? null, reloadPhase: w.reloadPhase || null })),
+      counter: this.counterState(), weapons: this.weapons.map((w) => ({ id: w.def.id, name: w.def.name, kind: w.def.kind, cd: w.cooldown > 0 && w.def.interval ? Math.min(1, w.cooldown / w.def.interval) : 0, ammo: w.ammo, max: w.def.ammo ?? null, reloadPhase: w.reloadPhase || null })),
       reload: this.act && this.act.kind === 'reload' ? this.act.frame / this.act.frames : null,
       wi: this.wi, swapping: !!(this.act && this.act.kind === 'swap'),
       ability: { name: cc.ab.name, core: cc.id, cd: cc.cdFrac, active: cc.active, window: cc.window, charges: cc.charges, ready: cc.canActivate(sys), field: !!cc.field, cost: cc.ab.cost },
       barrier: cc.barrier, barrierMax: cc.barrierMax,
-      dashReady: this.dashCd <= 0 && !sys.pressureLocked, interact: this.interactTarget ? this.interactTarget.label : null,
+      dashReady: this.dashCd <= 0 && !sys.pressureLocked, interact: this.finishTarget ? 'FINALIZAR' : this.interactTarget ? this.interactTarget.label : null, finish: !!this.finishTarget,
       lock: this.lock ? { acq: this.lockAcq, target: this.lock } : null,
       charge: this.S.charge, mode: this.S.mode, booting: !!this.boot, dead: this.dead, defending: this.S.defending, balance: this.balance,
     };

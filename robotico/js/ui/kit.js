@@ -3,6 +3,8 @@
 // URLs absolutas: valores em variáveis CSS (--img) seriam resolvidos em relação ao arquivo .css
 const abs = (p) => (typeof document !== 'undefined' ? new URL(p, document.baseURI).href : p);
 export const UI = (n) => abs(`assets/ui/${n}.webp`);
+// Sprites separados (ROBOTICO Parte 2): ícones em assets/icones/<categoria>/<nome>.webp — registro ref_sprites_v2
+export const ICO = (n) => abs(`assets/icones/${n}.webp`);
 export const PORTRAIT = (id) => abs(`assets/retratos/${id}.webp`);
 export const PORTRAIT_IDS = ['vanguard', 'razor', 'bastion', 'ravager', 'specter', 'glacier', 'aerion', 'atlas', 'vindicator'];
 // estados das barras (rótulos do kit): limiares aplicados pelo HUD

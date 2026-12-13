@@ -40,6 +40,23 @@ export class ThirdPersonCamera {
       const tp = clamp(Math.atan2(lp.y - (S.pos.y + 2.2), dh) * 0.6 - 0.12, -0.6, 0.4);
       this.pitch = damp(this.pitch, tp, 2.5, dt);
     }
+    // finalização (cap. 21): diagonal, aproximação curta no último contato e recuo para mostrar os dois corpos.
+    // Sem `cineCam` só enquadra os dois, sem aproximar. Colisão e tremor continuam valendo.
+    const fa = actor.act && actor.act.kind === 'finisher' && actor.act.target ? actor.act : null;
+    this.finK = damp(this.finK || 0, fa ? 1 : 0, fa ? 2.6 : 1.8, dt);
+    if (fa) {
+      const tc = fa.target.center, f = fa.frame;
+      const ty = Math.atan2(tc.x - S.pos.x, tc.z - S.pos.z);
+      this.finYaw = ty;
+      this.yaw += angleDiff(this.yaw, ty + 1.1 * this.side) * Math.min(1, dt * 2.2);
+      this.pitch = damp(this.pitch, -0.2, 2, dt);
+      const cine = s.cineCam !== false;
+      const z = !cine ? 1.05 : f > 172 && f < 200 ? 0.7 : f >= 200 ? 1.2 : 0.92;
+      this.finZ = damp(this.finZ || 1, z, f > 172 && f < 200 ? 4 : 1.6, dt);
+      if (!this.finMid) this.finMid = new V3();
+      this.finMid.copy(tc).add(S.pos).multiplyScalar(0.5);
+      this.idleT = 0;
+    } else this.finZ = damp(this.finZ || 1, 1, 1.6, dt);
     // acompanhamento automático suave: sem entrada de câmera, alinha atrás do movimento (não gira ao correr de frente)
     this.idleT = (this.idleT || 0) + dt;
     if (!lock && s.camFollow !== false && this.idleT > 0.9 && !S.aiming && (S.mode === 'ground' || S.mode === 'air')) {
@@ -52,14 +69,15 @@ export class ThirdPersonCamera {
     if (boss) { const d = boss.center.distanceTo(S.pos); bk = clamp(1 - (d - 8) / 34, 0, 1); }
     this.bossK = damp(this.bossK, bk, 1.5, dt);
     const camDist = (s.camDistance || 1) * (this.mode ? 0.75 : 1);
-    const want = lerp(lerp(4.6, 2.7, this.aimK), 7.6, this.bossK * (1 - this.aimK * 0.7)) * camDist;
+    const want = lerp(lerp(4.6, 2.7, this.aimK), 7.6, this.bossK * (1 - this.aimK * 0.7)) * camDist * this.finZ;
     const height = lerp(lerp(2.05, 2.0, this.aimK), 2.6, this.bossK * 0.6);
-    const sh = lerp(this.shoulder, 0.78, this.aimK) * this.side;
+    const sh = lerp(this.shoulder, 0.78, this.aimK) * this.side * (1 - this.finK * 0.7);
     // pivô amortecido (segue o robô sem tremer com os passos)
     const yawC = Math.cos(this.yaw), yawS = Math.sin(this.yaw);
     const right = _v[0].set(-yawC, 0, yawS);
     const target = _v[1].set(S.pos.x, S.pos.y + height, S.pos.z);
     if (S.mode === 'ragdoll' || S.mode === 'recover') target.copy(actor.center).add(_v[2].set(0, 0.6, 0));
+    if (this.finK > 0.01 && this.finMid) { target.x = lerp(target.x, this.finMid.x, this.finK * 0.5); target.z = lerp(target.z, this.finMid.z, this.finK * 0.5); target.y -= this.finK * 0.25; }
     if (!this.initialized) { this.pivot.copy(target); this.initialized = true; }
     this.pivot.x = damp(this.pivot.x, target.x, 14, dt); this.pivot.z = damp(this.pivot.z, target.z, 14, dt);
     this.pivot.y = damp(this.pivot.y, target.y, 7, dt);

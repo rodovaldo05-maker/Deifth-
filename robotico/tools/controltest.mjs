@@ -348,6 +348,119 @@ if (want('unarmed')) {
   check('desarmado: volta para a lâmina (tecla 1)', back.wi === 0 && back.def === 'lamina' && back.inHand, back);
 }
 
+// ---------- 4b2) defesa perfeita, contra-ataque e emote (Bíblia cap. 19, 20) ----------
+if (want('parry')) {
+  log('cenário: defesa perfeita e contra-ataque');
+  await ready(0, 5.6, Math.PI);
+  await page.keyboard.press('Digit4'); await T(() => T.step(40));
+  await T(() => { const g = window.__game, a = g.player; window.__pe = []; const o = a.events.push.bind(a.events); a.events.push = (...e) => { for (const x of e) if (/parry|counter|strikeHit|hurt/.test(x.type)) window.__pe.push([a.tk, x.type, x.v || x.kind || x.name || '', a.parryArm, a.lastPressTk, a.S.defending]); return o(...e); }; window.__dm = g.enemies.find((e) => e.isDummy && Math.abs(e.base.z - 4) < 0.1 && Math.abs(e.base.x) < 0.1); window.__dm.ramCd = 0; window.__dmHp0 = window.__dm.hp; });
+  // guarda perto do alvo: ele ataca com o aríete (aviso de 36 ticks)
+  await page.keyboard.down('KeyC');
+  const tele = await T(() => { let n = 0; while (!window.__dm.swing && n < 240) { T.step(1); n++; } return { n, f: window.__dm.swing ? window.__dm.swing.f : null }; });
+  await page.keyboard.up('KeyC'); await T(() => T.step(1));
+  // nova pressão ~3 ticks antes do contato real (o aríete estende do F36 e toca o robô por volta do F40)
+  await T(() => { const w = window.__dm.swing; let n = 0; while (w && w.f < 37 && n < 60) { T.step(1); n++; } });
+  const pre = await T(() => ({ f: window.__dm.swing && window.__dm.swing.f, tk: window.__game.player.tk }));
+  await page.keyboard.down('KeyC'); await T(() => T.step(8)); await page.keyboard.up('KeyC'); await T(() => T.step(1));
+  const par = await T(() => { const a = window.__game.player; return { pre: 0, ev: window.__pe.slice(), tok: !!a.counterTok, hud: a.hud().counter, hp: +a.sys.hp.toFixed(1) }; });
+  await page.keyboard.press('KeyJ'); await T(() => T.step(30));
+  const ctr = await T(() => ({ ev: window.__pe.slice(), dmg: +(window.__dmHp0 - window.__dm.hp).toFixed(1), act: window.__game.player.act && window.__game.player.act.kind }));
+  // emote: G inicia "Venha enfrentar"; mover cancela no mesmo tick
+  await T(() => T.step(60));
+  await page.keyboard.press('KeyG'); await T(() => T.step(20));
+  const emo = await T(() => { const a = window.__game.player; return { act: a.act && a.act.kind, name: a.act && a.act.name }; });
+  await page.keyboard.down('KeyW'); await T(() => T.step(2)); await page.keyboard.up('KeyW');
+  const emoEnd = await T(() => { const a = window.__game.player; return { act: a.act && a.act.kind, cd: +a.emoteCd.toFixed(1) }; });
+  await T(() => T.step(30));
+  Rz.scenarios.parry = { tele, par, ctr, emo, emoEnd };
+  check('alvo de treino ataca quem fica em guarda perto (aviso)', tele.f != null, tele);
+  check('defesa perfeita: aparo registrado e oportunidade aberta', par.ev.some((e) => e[1] === 'parry') && par.tok && par.hud && par.hud.ok, { ...par, pre });
+  check('contra-ataque: Reversão Mecânica acerta o alvo (soco + chute)', ctr.ev.some((e) => e[1] === 'counter' && e[2] === 'unarmed') && ctr.ev.filter((e) => e[1] === 'strikeHit').length >= 2 && ctr.dmg > 0, ctr);
+  check('emote: G inicia "Venha enfrentar"', emo.act === 'emote' && emo.name === 'venha_enfrentar', emo);
+  check('emote: movimento cancela no mesmo tick, recarga de 15 s', emoEnd.act !== 'emote' && emoEnd.cd > 13, emoEnd);
+  await page.keyboard.press('Digit1'); await T(() => T.step(60));
+}
+
+// ---------- 4b2) finalização: Protocolo de Desativação (Bíblia cap. 21; ficha G) ----------
+if (want('finisher')) {
+  log('cenário: finalização');
+  const setup = async (x, z, hp, wkey) => {
+    await ready(x, z, Math.PI);
+    await page.keyboard.press(wkey); await T(() => T.step(70));
+    await T(([hp]) => { const g = window.__game, a = g.player; window.__fe = []; if (!a.__finHook) { a.__finHook = true; const o = a.events.push.bind(a.events); a.events.push = (...e) => { for (const x of e) if (/finisher|strikeHit|swapLock/.test(x.type)) window.__fe.push([a.tk, x.type, x.name || x.phase || x.why || '', a.act ? Math.round(a.act.frame) : -1]); return o(...e); }; }
+      const dm = window.__dm = g.enemies.filter((e) => e.isDummy).sort((p, q) => p.base.distanceTo(a.S.pos) - q.base.distanceTo(a.S.pos))[0];
+      dm.swing = null; dm.ramCd = 99; dm.replyT = -1; dm.hp = hp; }, [hp]);
+    await T(() => T.step(2));
+  };
+  // alvo saudável: sem FINALIZAR
+  await setup(0, 5.4, 600, 'Digit4');
+  const healthy = await T(() => { const a = window.__game.player; return { fin: !!a.finishTarget, int: a.hud().interact }; });
+  // HP crítico (10%): INTERAGIR vira FINALIZAR; executa desarmado
+  await T(() => { window.__dm.hp = 60; T.step(2); });
+  const cand = await T(() => { const a = window.__game.player; return { fin: !!a.finishTarget, int: a.hud().interact, dist: +a._targetDist(window.__dm).toFixed(2) }; });
+  await page.keyboard.press('KeyF');
+  const run = await T(() => {
+    const a = window.__game.player, dm = window.__dm, b = a.rig.bones, out = { maxJump: 0, frames: {}, plate: {}, steps: 0 };
+    const sock = (n) => dm.finisherSocket(n, new (a.S.pos.constructor)());
+    let prev = a.S.pos.clone(), n = 0;
+    while (n < 260) {
+      T.step(1); n++;
+      const p = a.S.pos; out.maxJump = Math.max(out.maxJump, Math.hypot(p.x - prev.x, p.z - prev.z)); prev.copy(p);
+      const f = a.act && a.act.kind === 'finisher' ? Math.round(a.act.frame) : null;
+      if (f === 44) out.frames.punchL = +b.hand_L.getWorldPosition(new (p.constructor)()).distanceTo(sock('front_l')).toFixed(2);
+      if (f === 59) out.frames.punchR = +b.hand_R.getWorldPosition(new (p.constructor)()).distanceTo(sock('front_r')).toFixed(2);
+      if (f === 99) out.frames.kick = +b.foot_R.getWorldPosition(new (p.constructor)()).distanceTo(sock('kick')).toFixed(2);
+      if (f === 157) out.plate.pull = +dm.pull.toFixed(2);
+      if (f === 150) { out.frames.grab = +b.hand_L.getWorldPosition(new (p.constructor)()).distanceTo(sock('plate')).toFixed(2); }
+      if (f === 170) out.plate.held = !!(dm.plateFree && dm.plateFree.held);
+      if (f === 32) out.frames.dist32 = +Math.hypot(dm.base.x - p.x, dm.base.z - p.z).toFixed(2);
+      if (f === 110) out.frames.sag = +dm.sag.toFixed(3);
+      if (f === 215) out.plate.dropped = !!(dm.plateFree && !dm.plateFree.held);
+    }
+    out.ev = window.__fe.slice(); out.alive = dm.alive; out.hp = dm.hp; out.shut = dm.shutT; out.act = a.act && a.act.kind; out.res = !!dm.finisherBy;
+    out.plateRest = !!(dm.plateFree && dm.plateFree.rest); out.unarmed = a.S.unarmed;
+    return out;
+  });
+  // armado (fuzil): a arma vai ao encaixe e volta; abortar antes do commit libera o alvo com o HP real
+  await T(() => T.step(400));   // o alvo se reergue
+  await setup(0, 5.4, 60, 'Digit2');
+  await page.keyboard.press('KeyF');
+  const armed = await T(() => { const a = window.__game.player; let n = 0, mid = null; while (n < 260) { T.step(1); n++; if (a.act && Math.round(a.act.frame) === 80) mid = { inHand: a.weapon.inHand, unarmed: a.S.unarmed }; } return { mid, inHand: a.weapon.inHand, ev: window.__fe.slice(), alive: window.__dm.alive }; });
+  await T(() => T.step(400));
+  await setup(0, 5.4, 60, 'Digit4');
+  await page.keyboard.press('KeyF');
+  const abort = await T(() => {
+    const g = window.__game, a = g.player, dm = window.__dm; let n = 0;
+    while (n < 70) { T.step(1); n++; }
+    const hp0 = dm.hp;
+    g.combat.deliver(a, { damage: 40, stab: 45, dir: a.forward().negate(), point: a.center.clone(), kind: 'impact', team: 'enemy', owner: null, hitId: 'teste_abort' });
+    T.step(2);
+    return { ev: window.__fe.slice(), act: a.act && a.act.kind, alive: dm.alive, hp: dm.hp, hp0, res: !!dm.finisherBy, mode: a.S.mode };
+  });
+  await T(() => T.step(120));
+  if (process.env.FIN_SHOTS) {   // quadros-chave renderizados (validação visual; câmera do jogo)
+    await T(() => T.step(300));
+    await setup(0, 5.4, 60, 'Digit4');
+    await page.keyboard.press('KeyF'); await T(() => T.step(1));
+    for (const fr of process.env.FIN_SHOTS.split(',').map(Number)) {
+      await T(([fr]) => { const g = window.__game, a = g.player; let n = 0; while (a.act && a.act.kind === 'finisher' && a.act.frame < fr && n < 300) { T.step(1); n++; } }, [fr]);
+      await shot(`fin_${String(fr).padStart(3, '0')}.png`);
+    }
+  }
+  Rz.scenarios.finisher = { healthy, cand, run, armed, abort };
+  const hits = run.ev.filter((e) => e[1] === 'strikeHit').length;
+  check('finalização: alvo saudável não oferece FINALIZAR', !healthy.fin && healthy.int !== 'FINALIZAR', healthy);
+  check('finalização: HP <= 12% a até 2 m mostra FINALIZAR', cand.fin && cand.int === 'FINALIZAR', cand);
+  check('finalização: aproximação por passos (sem teleporte) e distância ideal', run.maxJump < 0.08 && Math.abs(run.frames.dist32 - 0.95) < 0.2, { maxJump: run.maxJump, dist32: run.frames.dist32 });
+  check('finalização: socos, chute e golpe hidráulico por contato real; commit destrói uma vez', hits >= 4 && run.ev.filter((e) => e[1] === 'finisherCommit').length === 1 && !run.alive && run.shut >= 0, { hits, ev: run.ev });
+  check('finalização: mãos/pé alcançam os pontos do alvo (IK)', run.frames.punchL < 0.2 && run.frames.punchR < 0.2 && run.frames.kick < 0.3 && run.frames.grab < 0.16, run.frames);
+  check('finalização: placa tracionada, arrancada, segura e solta', run.plate.pull > 0.3 && run.plate.held && run.plate.dropped, run.plate);
+  check('finalização: termina em guarda e libera a reserva', run.act == null && !run.res, { act: run.act, res: run.res });
+  check('finalização armada: arma ao encaixe e de volta à mão', armed.mid && !armed.mid.inHand && armed.mid.unarmed && armed.inHand && !armed.alive && armed.ev.filter((e) => e[1] === 'swapLock').length >= 2, armed);
+  check('finalização: impacto forte antes do commit aborta, alvo vivo com HP real e reserva liberada', abort.ev.some((e) => e[1] === 'finisherAbort') && abort.alive && abort.hp >= 1 && abort.hp <= abort.hp0 && !abort.res, abort);
+  await page.keyboard.press('Digit1'); await T(() => T.step(60));
+}
+
 // ---------- 4c) armas: cargas, cadência e recarga (Bíblia cap. 18) ----------
 if (want('reload')) {
   log('cenário: cargas e recarga');

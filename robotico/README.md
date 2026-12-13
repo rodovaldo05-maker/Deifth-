@@ -32,8 +32,12 @@ Páginas:
 | `tools/rigview.html` | Esqueleto e articulações |
 
 Controles no PC: WASD move, mouse gira a câmera, botão esquerdo ataca, direito mira, Espaço pula,
-Shift/Q dash (ou toque duplo numa direção), C defende, E habilidade do núcleo, R troca de arma (1–3 direto),
-T trava alvo, F interage, V câmera, Esc pausa. Gamepad também funciona.
+Shift/Q dash (ou toque duplo numa direção), C defende (pressionar de novo logo antes do impacto = defesa
+perfeita; ATAQUE em seguida = contra-ataque), E habilidade do núcleo, R troca de arma (1–3 direto, 4/0
+desarmado), T trava alvo, F interage, G provocação, V câmera, Esc pausa. Gamepad também funciona.
+No treinamento, ficar em guarda perto de um alvo faz ele atacar com o aríete (treino da defesa perfeita).
+Alvo com integridade crítica (12% ou menos) a até 2 m: INTERAGIR (F) vira FINALIZAR e executa o
+"Protocolo de Desativação"; um impacto forte antes do commit interrompe a finalização.
 
 No celular (tela deitada): joystick à esquerda (arrastar rápido até a borda = dash na direção), arrastar em
 qualquer área livre gira a câmera, ATAQUE (segurar = carga), INTERAGIR (só acende com alvo), PULO, DASH,
@@ -123,8 +127,9 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 ## O que falta (próximas etapas)
 
 Seguir a ordem da Bíblia de animações (`docs/BIBLIA_ANIMACOES_v1.txt`, cap. 26), um chassi por vez: Vanguard
-(locomoção em validação → queda/recuperação → combo desarmado → armas/recarga → defesa perfeita/contra → idle longo
-→ emote → finalizações). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
+(locomoção, combo desarmado, armas/recarga, defesa perfeita/contra, idle longo, emote e a finalização
+"Protocolo de Desativação" estão em validação; faltam a finalização "Protocolo Colossal" contra o Invokar e as
+variantes de queda restantes). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
 tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes

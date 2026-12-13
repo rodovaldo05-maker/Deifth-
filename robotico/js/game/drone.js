@@ -1,6 +1,9 @@
 // Inimigos do treinamento, montados com peças rígidas independentes (sem malha única):
 //  - AlvoDeTreino: poste hidráulico com tronco articulado, placas e sensor (ponto fraco). Balança com o
-//    impacto, tomba ao zerar e se reergue pela coluna hidráulica.
+//    impacto, tomba ao zerar e se reergue pela coluna hidráulica. Aríete de revide para treinar a defesa
+//    perfeita: depois de apanhar (ou com o jogador em guarda bem perto) o tronco gira, o sensor fica âmbar
+//    (aviso de 36 ticks), o aríete estende (contato 36–44) e recolhe (recuperação real 44–74, quando cabe
+//    o contra-ataque).
 //  - DroneSentinela: casco, quatro braços com rotores, sensor e canhão inferior. Orbita o jogador mantendo
 //    linha de visão, sinaliza o disparo (sensor acende e carrega) e atira projéteis lentos e esquiváveis.
 //    Abatido: perde sustentação, gira, colide com o chão e se desmonta em peças.
@@ -35,6 +38,7 @@ const sensorMat = (c) => new THREE.MeshStandardMaterial({ color: 0x1a0505, emiss
 const mesh = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; return o; };
 
 // ======================= ALVO DE TREINO =======================
+const RAM = { tele: 36, hit: [36, 44], end: 74, reach: 0.95, range: 2.5, dmg: 14, stab: 16, cd: 3.2, reply: 0.8, guardT: 1.4 };
 export class TrainingDummy {
   constructor(scene, world, pos, yaw = 0) {
     this.uid = uid('alvo'); this.team = 'enemy'; this.alive = true; this.light = false; this.isDummy = true;
@@ -45,6 +49,9 @@ export class TrainingDummy {
     this.events = [];
     this.tilt = new V3(); this.tiltV = new V3();     // balanço do tronco (x: frente/trás, z: lado)
     this.fall = 0; this.downT = 0; this.flash = 0; this.slowT = 0;
+    this.swivel = 0; this.swing = null; this.ramCd = 1.5; this.replyT = -1; this.guardNear = 0; this.ramExt = 0; this.ramPad = new V3(); this.ramPrev = new V3(); this.spar = true;
+    // finalização (cap. 21): reserva por ID, coluna que cede, placa arrancável e apagamento dos circuitos
+    this.finisherBy = null; this.sag = 0; this.sagV = 0; this.sagT = 0; this.pull = 0; this.pullT = 0; this.plateFree = null; this.shutT = -1; this.fdmg = 0;
     this.hurt = [{ c: new V3(), r: 0.5, part: 'torso', mul: 1 }, { c: new V3(), r: 0.22, part: 'sensor', mul: 1.6 }];
     this._build();
     // coluna sólida para o jogador não atravessar
@@ -75,8 +82,23 @@ export class TrainingDummy {
     // sensor (ponto fraco)
     this.sensor = mesh(xf(disc(0.12, 0.08, 0.01, 18, 'z'), [0, 0, 0]), sensorMat(0xff3020)); this.sensor.position.set(0, 0.86, 0.21); torso.add(this.sensor);
     torso.add(mesh(xf(disc(0.15, 0.04, 0.008, 18, 'z'), [0, 0.86, 0.19]), M.dark));
-    // braços de impacto laterais
-    for (const s of [-1, 1]) torso.add(mesh(xf(cbox(0.14, 0.5, 0.2, 0.015), [s * 0.46, 0.5, 0], [0, 0, s * 0.12]), M.dark));
+    // braço de impacto esquerdo fixo; à direita, aríete hidráulico (carcaça, haste cromada e sapata)
+    torso.add(mesh(xf(cbox(0.14, 0.5, 0.2, 0.015), [0.46, 0.5, 0], [0, 0, 0.12]), M.dark));
+    const ram = this.ram = new THREE.Group(); ram.position.set(-0.42, 0.56, 0.02); torso.add(ram);
+    ram.add(mesh(xf(cbox(0.18, 0.18, 0.42, 0.015), [0, 0, 0.02]), M.dark));
+    ram.add(mesh(xf(cbox(0.2, 0.05, 0.3, 0.01), [0, 0.11, 0.0]), M.hazard));
+    const rod = this.ramRod = new THREE.Group(); ram.add(rod);
+    rod.add(mesh(xf(lathe([[0, 0], [0.045, 0], [0.045, 0.5], [0, 0.5]], 10, 'z'), [0, 0, -0.1]), M.chrome));
+    rod.add(mesh(xf(cbox(0.22, 0.22, 0.08, 0.02), [0, 0, 0.42]), M.hazard));
+    this.ramTip = new THREE.Object3D(); this.ramTip.position.set(0, 0, 0.46); rod.add(this.ramTip);
+    // circuitos (filetes emissivos), da frente para as costas: apagam em sequência quando o alvo é desativado
+    this.circuits = [];
+    for (const [x, y, z, w, h, d] of [[0, 0.74, 0.215, 0.44, 0.025, 0.012], [-0.33, 0.46, 0.12, 0.014, 0.4, 0.02], [0.33, 0.46, 0.12, 0.014, 0.4, 0.02],
+      [-0.36, 0.3, -0.05, 0.014, 0.3, 0.02], [0.36, 0.3, -0.05, 0.014, 0.3, 0.02], [0, 0.6, -0.175, 0.36, 0.025, 0.012], [0, 0.32, -0.175, 0.24, 0.025, 0.012]]) {
+      const m = new THREE.MeshStandardMaterial({ color: 0x220804, emissive: 0xff5a20, emissiveIntensity: 1.6, roughness: 0.3, metalness: 0.2 });
+      const c = mesh(cbox(w, h, d, 0.004), m, false); c.position.set(x, y, z); torso.add(c); this.circuits.push(c);
+    }
+    this.plateHome = this.plates.map((p) => ({ pos: p.m.position.clone(), rot: p.m.rotation.clone() }));
     this.scene.add(root);
   }
   _pose() {
@@ -90,7 +112,10 @@ export class TrainingDummy {
     if (!this.alive) return null;
     const weak = hit.part === 'sensor' ? 1.6 : 1;
     const dmg = hit.damage * weak;
-    this.hp = Math.max(0, this.hp - dmg); this.flash = 1;
+    const fin = hit.finisher && this.finisherBy === hit.owner ? hit.finisher : null;
+    // durante a finalização reservada, os contatos causam dano real mas só o commit destrói (HP mínimo 1)
+    this.hp = fin && !fin.commit ? Math.max(Math.min(this.hp, 1), this.hp - dmg) : fin && fin.commit ? 0 : Math.max(0, this.hp - dmg); this.flash = 1;
+    if (fin) this._finReact(fin.react, hit);
     // balanço: direção do golpe no espaço do alvo
     const d = _v[0].copy(hit.dir || _v[1].set(0, 0, -1)); d.y = 0; d.normalize();
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
@@ -98,11 +123,120 @@ export class TrainingDummy {
     const k = clamp(0.4 + (hit.stab || 10) * 0.03, 0.4, 3.5);
     this.tiltV.x += lz * k * 2.4; this.tiltV.z -= lx * k * 2.4;
     for (const p of this.plates) p.v += (Math.random() * 0.6 + 0.4) * k * 3;
-    if (this.hp <= 0) { this.alive = false; this.downT = 0; this.fallDir = Math.atan2(lx, lz); this.events.push({ type: 'dummyDown', pos: this.center.clone() }); }
+    if (hit.owner && hit.owner.isPlayer && !this.swing && this.replyT < 0 && this.ramCd <= 0) this.replyT = RAM.reply;   // revida
+    if ((hit.stab || 0) >= 30 && this.swing && this.swing.f < RAM.hit[0]) this.swing = null;   // golpe forte cancela o aviso
+    if (this.hp <= 0) { this.swing = null; this.replyT = -1; this.alive = false; this.downT = 0; this.fallDir = Math.atan2(lx, lz); this.events.push({ type: 'dummyDown', pos: this.center.clone(), finisher: !!fin }); if (fin) this.shutT = 0; }
     return { damage: dmg, weak, blocked: false };
   }
   applySlow(k, t) { this.slowT = t; }
-  tick(dt) {
+  // contra-ataque: tempo real de recuperação restante do aríete (cap. 19: a oportunidade usa a recuperação REAL)
+  counterWindow() { const w = this.swing; if (!w || w.f >= RAM.end) return null; return { t: (RAM.end - Math.max(w.f, RAM.hit[1])) / 60, ref: w }; }
+  counterOpen(tok) { return this.alive && this.swing === tok.ref; }
+  onParried() { if (this.swing) { this.swing.parried = true; this.swing.f = Math.max(this.swing.f, RAM.hit[1]); } this.events.push({ type: 'hydraulic', pos: this.center.clone() }); }
+  // ---------- finalização (cap. 21) ----------
+  // candidato: vivo, de pé, HP <= fração do atacante e sem reserva de outro jogador. O alvo de treino não tem
+  // barra de estabilidade própria: a coluna em repouso (sem balanço forte) conta como apoio válido.
+  finishable(by, frac = 0.12) { return this.alive && this.fall === 0 && (!this.finisherBy || this.finisherBy === by) && this.hp <= this.maxHp * frac + 1e-6; }
+  finisherReserve(by) { if (this.finisherBy && this.finisherBy !== by) return false; this.finisherBy = by; this.swing = null; this.replyT = -1; this.guardNear = 0; this.fdmg = 0; return true; }
+  finisherRelease(by, aborted) {
+    if (this.finisherBy !== by) return;
+    this.finisherBy = null; this.ramCd = Math.max(this.ramCd, 2);
+    if (aborted && this.plateFree && this.plateFree.held) this._dropPlate(new V3(0, 0, 0));   // contatos liberados: a peça cai
+    this.pullT = 0; this.sagT = 0;
+  }
+  // pontos reais para o IK do atacante (espaço do mundo)
+  finisherSocket(name, out) {
+    this.root.updateMatrixWorld(true);
+    const p0 = this.plates[0].m;
+    if (name === 'plate') return p0.localToWorld(out.set(-0.13, 0, 0.03));
+    const L = { front_l: [-0.17, 0.52, 0.24], front_r: [0.17, 0.5, 0.24], kick: [0, 0.2, 0.24], core: [-0.15, 0.52, 0.16] }[name] || [0, 0.45, 0.24];
+    return this.torso.localToWorld(out.set(L[0], L[1], L[2]));
+  }
+  // eventos sem dano da coreografia: prender a borda, tracionar, arrancar e soltar a placa
+  finisherEvent(ev, by) {
+    if (this.finisherBy !== by && ev !== 'release') return;
+    const p = this.plates[0];
+    if (ev === 'grip') { this.pullT = 0.35; this.tiltV.x -= 0.6; }
+    else if (ev === 'tear') { this.pullT = 0.8; this.events.push({ type: 'plateTear', pos: p.m.getWorldPosition(new V3()) }); }
+    else if (ev === 'detach' && !this.plateFree) {
+      const hand = by.rig && by.rig.bones.hand_L;
+      if (!hand) return;
+      hand.attach(p.m); this.plateFree = { m: p.m, held: true, vel: new V3(), spin: new V3(), rest: false };
+      this.pullT = 0; this.pull = 0;
+      this.events.push({ type: 'plateTear', pos: p.m.getWorldPosition(new V3()), off: true });
+    } else if (ev === 'release' && this.plateFree && this.plateFree.held) {
+      const f = by.forward ? by.forward(new V3()) : new V3();
+      this._dropPlate(f.multiplyScalar(-0.6).add(new V3(0, 0.6, 0)));
+    }
+  }
+  _dropPlate(v) {
+    const P = this.plateFree; this.scene.attach(P.m); P.held = false; P.vel.copy(v); P.spin.set(2.4, 0.6, 1.2);
+  }
+  _restorePlate() {
+    const P = this.plateFree; if (!P) return;
+    this.torso.attach(P.m); P.m.position.copy(this.plateHome[0].pos); P.m.rotation.copy(this.plateHome[0].rot);
+    this.plateFree = null; this.plates[0].ry = 0; this.plates[0].v = 0;
+  }
+  _finReact(r, hit) {
+    this.fdmg += hit.damage;
+    if (r === 'socoE' || r === 'socoD') { const p = this.plates[r === 'socoE' ? 0 : 1]; p.v += 6; this.tiltV.x += 1.2; }   // placa abre folga
+    else if (r === 'chute') { this.tiltV.x += 3.2; this.sagT = 0.13; this.events.push({ type: 'hydraulic', pos: this.base.clone() }); }  // perde base: coluna cede
+    else if (r === 'commit') { this.tiltV.x += 2.4; }
+  }
+  _sparTick(dt, ctx) {
+    const P = ctx && ctx.player;
+    this.ramCd = Math.max(0, this.ramCd - dt);
+    const live = P && P.alive && !P.dead;
+    const dx = live ? P.S.pos.x - this.base.x : 0, dz = live ? P.S.pos.z - this.base.z : 0, dist = Math.hypot(dx, dz);
+    // jogador em guarda bem perto, de frente: o alvo ataca para treinar a defesa perfeita
+    if (live && P.S.defending && dist < RAM.range - 0.3) this.guardNear += dt; else this.guardNear = 0;
+    if (!this.swing && this.ramCd <= 0 && this.guardNear > RAM.guardT) this.replyT = 0;
+    if (this.replyT >= 0) { this.replyT -= dt; if (this.replyT < 0) { if (live && dist < RAM.range) { this.swing = { f: 0, hitId: newHitId('ariete') }; this.events.push({ type: 'dummyTele', pos: this.center.clone() }); } this.guardNear = 0; } }
+    const w = this.swing;
+    // tronco gira para o jogador durante o aviso; trava na extensão
+    const want = live ? angleDiff(this.yaw, Math.atan2(dx, dz)) : 0;
+    if (!w || w.f < RAM.hit[0] - 6) this.swivel = damp(this.swivel, clamp(want, -1.4, 1.4), w ? 7 : 2, dt);
+    else if (!w) this.swivel = damp(this.swivel, 0, 2, dt);
+    if (!w) { this.ramExt = damp(this.ramExt, 0, 10, dt); return; }
+    w.f += dt * 60;
+    const f = w.f;
+    this.ramExt = f < RAM.tele ? -0.12 * Math.min(1, f / 14) : f < RAM.hit[1] ? lerp(-0.12, RAM.reach, Math.min(1, (f - RAM.tele) / 4)) : lerp(RAM.reach, 0, Math.min(1, (f - RAM.hit[1]) / (RAM.end - RAM.hit[1])));
+    if (w.parried) this.ramExt = Math.min(this.ramExt, 0.5);
+    this.root.updateMatrixWorld(true); this._poseRam();
+    this.ramTip.getWorldPosition(this.ramPad);
+    if (f >= RAM.hit[0] && f <= RAM.hit[1] && !w.parried && ctx.combat) {
+      const fwd = _v[3].set(Math.sin(this.yaw + this.swivel), 0, Math.cos(this.yaw + this.swivel));
+      ctx.combat.hitCapsule(w.prev || this.ramPad, this.ramPad, 0.24, { damage: RAM.dmg, stab: RAM.stab, kind: 'alvo', parry: 'melee', hitId: w.hitId, dir: fwd.clone(), team: this.team, owner: this });
+    }
+    w.prev = (w.prev || new V3()).copy(this.ramPad);
+    if (f >= RAM.end) { this.swing = null; this.ramCd = RAM.cd; }
+  }
+  _poseRam() { this.ramRod.position.z = this.ramExt; this.pivot.rotation.y = this.swivel; this.ram.updateMatrixWorld(true); }
+  tick(dt, ctx) {
+    if (this.alive && this.spar && !this.finisherBy) this._sparTick(dt, ctx);
+    else if (this.finisherBy) {   // reservado: o tronco acompanha o atacante e o aríete recolhe
+      const P = this.finisherBy; const want = angleDiff(this.yaw, Math.atan2(P.S.pos.x - this.base.x, P.S.pos.z - this.base.z));
+      if (this.alive) this.swivel = damp(this.swivel, clamp(want, -1.4, 1.4), 4, dt);
+      this.ramExt = damp(this.ramExt, 0, 10, dt);
+    }
+    // coluna hidráulica cede (mola amortecida) e tração da placa
+    this.sagV += (-90 * (this.sag - this.sagT) - 12 * this.sagV) * dt; this.sag = clamp(this.sag + this.sagV * dt, -0.02, 0.18);
+    this.pull = damp(this.pull, this.pullT, 6, dt);
+    const PF = this.plateFree;
+    if (PF && !PF.held && !PF.rest) {   // peça solta: queda balística simples até o piso
+      PF.vel.y -= GRAVITY * dt; PF.m.position.addScaledVector(PF.vel, dt);
+      PF.m.rotation.x += PF.spin.x * dt; PF.m.rotation.y += PF.spin.y * dt; PF.m.rotation.z += PF.spin.z * dt;
+      const gy = this.base.y + 0.03;
+      if (PF.m.position.y <= gy) {
+        PF.m.position.y = gy;
+        if (Math.abs(PF.vel.y) > 1.2) { PF.vel.y *= -0.25; PF.vel.x *= 0.5; PF.vel.z *= 0.5; PF.spin.multiplyScalar(0.4); this.events.push({ type: 'clank', pos: PF.m.position.clone() }); }
+        else { PF.rest = true; PF.m.rotation.set(-Math.PI / 2, PF.m.rotation.y, 0); }
+      }
+    }
+    if (this.shutT >= 0) {   // apagamento progressivo: frente -> costas
+      const n0 = Math.floor(this.shutT / 0.12); this.shutT += dt; const n1 = Math.floor(this.shutT / 0.12);
+      if (n1 > n0 && n1 <= this.circuits.length) this.events.push({ type: 'circuitOff', pos: this.circuits[n1 - 1].getWorldPosition(new V3()) });
+    }
     // mola do balanço (crítico-amortecida, mecânica)
     const kS = 60, kD = 7;
     this.tiltV.x += (-kS * this.tilt.x - kD * this.tiltV.x) * dt; this.tiltV.z += (-kS * this.tilt.z - kD * this.tiltV.z) * dt;
@@ -114,23 +248,32 @@ export class TrainingDummy {
       if (this.downT < 0.6) this.fall = Math.min(1, this.fall + dt * 3.2);
       else if (this.downT > 4.2) {
         this.fall = Math.max(0, this.fall - dt * 0.9);
-        if (this.fall <= 0) { this.alive = true; this.hp = this.maxHp; this.events.push({ type: 'dummyReset', pos: this.center.clone() }); }
+        if (this.fall <= 0) { this.alive = true; this.hp = this.maxHp; this.shutT = -1; this.sagT = 0; this.finisherBy = null; this._restorePlate(); this.events.push({ type: 'dummyReset', pos: this.center.clone() }); }
       }
       if (this.downT > 4.2 && this.downT - dt <= 4.2) this.events.push({ type: 'hydraulic', pos: this.base.clone() });
     }
   }
   render() {
     const f = this.fall; const fe = f * f * (3 - 2 * f);
-    this.rod.position.y = 0.7 - fe * 0.32;
-    this.pivot.position.y = 1.18 - fe * 0.32;
+    this.rod.position.y = 0.7 - fe * 0.32 - this.sag;
+    this.pivot.position.y = 1.18 - fe * 0.32 - this.sag;
     const fd = this.fallDir || 0;
-    this.pivot.rotation.set(this.tilt.x - Math.cos(fd) * fe * 1.25, 0, this.tilt.z + Math.sin(fd) * fe * 1.25, 'YXZ');
-    for (const p of this.plates) p.m.rotation.x = p.ry * 0.25;
-    this.sensor.material.emissiveIntensity = this.alive ? 3 + this.flash * 6 + (this.slowT > 0 ? 1.5 : 0) : 0.2;
-    this.sensor.material.emissive.setHex(this.slowT > 0 ? 0x40c8ff : 0xff3020);
+    this.pivot.rotation.set(this.tilt.x - Math.cos(fd) * fe * 1.25, this.swivel, this.tilt.z + Math.sin(fd) * fe * 1.25, 'YXZ');
+    this.ramRod.position.z = this.ramExt;
+    for (const p of this.plates) if (!(this.plateFree && p === this.plates[0])) p.m.rotation.x = p.ry * 0.25;
+    if (!this.plateFree) { const p0 = this.plates[0].m, h = this.plateHome[0].pos; p0.rotation.y = this.pull * 0.55; p0.position.set(h.x - this.pull * 0.03, h.y, h.z + this.pull * 0.07); }   // tração: dobradiça na borda interna
+    for (let i = 0; i < this.circuits.length; i++) {
+      const c = this.circuits[i].material, off = this.shutT >= 0 && this.shutT > (i + 1) * 0.12;
+      const flick = this.shutT >= 0 && !off && this.shutT > i * 0.12 ? (Math.sin(this.shutT * 90 + i) > 0 ? 1 : 0.15) : 1;
+      c.emissiveIntensity = off ? 0 : (this.alive || this.shutT >= 0 ? 1.6 : 0.3) * flick;
+    }
+    const tele = this.swing && this.swing.f < RAM.hit[0];
+    const shut = this.shutT >= 0 ? clamp(1 - this.shutT / 0.75, 0, 1) * (Math.sin(this.shutT * 70) > -0.3 ? 1 : 0.2) : 0;
+    this.sensor.material.emissiveIntensity = this.alive ? 3 + this.flash * 6 + (this.slowT > 0 ? 1.5 : 0) + (tele ? 2 + Math.sin(this.swing.f * 0.9) * 1.5 : 0) : this.shutT >= 0 ? 0.2 + shut * 3 : 0.2;
+    this.sensor.material.emissive.setHex(tele ? 0xffb020 : this.slowT > 0 ? 0x40c8ff : 0xff3020);
     this._pose();
   }
-  dispose() { this.scene.remove(this.root); this.world.colliders.splice(this.world.colliders.indexOf(this.col), 1); }
+  dispose() { if (this.plateFree) this.scene.remove(this.plateFree.m); this.scene.remove(this.root); this.world.colliders.splice(this.world.colliders.indexOf(this.col), 1); }
 }
 
 // ======================= DRONE SENTINELA =======================

@@ -10,10 +10,10 @@ export const DEFAULT_SETTINGS = {
   resScale: 1.0,
   fps: 60,                  // 60 | 30
   shadows: true, bloom: true, aa: true, grass: true, particles: 1.0,
-  sensitivity: 1.0, invertY: false, aimAssist: true,
+  sensitivity: 1.0, invertY: false, aimAssist: true, parryAssist: false,
   dashButton: true, dashGesture: true,
   buttonScale: 1.0, buttonOpacity: 0.95, hudScale: 1.0,
-  camDistance: 1.0, shake: 0.7, fov: 62,
+  camDistance: 1.0, shake: 0.7, fov: 62, cineCam: true,
   master: 0.8, sfx: 0.9, machine: 0.8, ui: 0.7,
   reduceFlash: false, showFps: false, haptics: true, camFollow: true, hitboxes: false,
   layout: null,             // posições customizadas dos botões { id: {x,y} } em fração da tela

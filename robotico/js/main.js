@@ -28,6 +28,16 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const _v = Array.from({ length: 8 }, () => new V3());
 const BAND_MSG = { desgaste: 'desgaste', reduzida: 'eficiência reduzida', falhas: 'falhas', desativada: 'DESATIVADA' };
 
+// dicas da tela de carregamento (Folha 20)
+const TIPS = [
+  'Defesas perfeitas no momento do impacto quase anulam o dano e abrem a janela imediata para o contra-ataque.',
+  'Pressionar DEFESA de novo, logo antes do golpe, é o que conta: manter o botão apertado só faz a guarda normal.',
+  'Arma sem cargas: o botão ATAQUE vira RECARREGAR. A recarga não impede andar, e trocar de arma guarda a fase.',
+  'No treinamento, fique em guarda perto de um alvo: ele revida com o aríete para você treinar o tempo da defesa.',
+  'O canhão em cadência ou sem carga usa o contra desarmado; o fuzil realinha o sensor e dispara uma vez.',
+  'Radiadores abertos e choque térmico desestabilizam o Titã Invokar: aproveite a janela.',
+  'Inimigo com integridade crítica (12% ou menos) a até 2 m: INTERAGIR vira FINALIZAR. Um golpe forte antes do commit interrompe a finalização.',
+];
 class Game {
   constructor() {
     this.save = loadSave();
@@ -48,6 +58,8 @@ class Game {
     const L = document.getElementById('loading'); if (!L) return;
     L.querySelector('.ld-bar i').style.width = Math.round(k * 100) + '%';
     if (txt) L.querySelector('.ld-txt').textContent = txt;
+    const tip = L.querySelector('.ld-tip span');
+    if (tip && !tip.textContent) tip.textContent = TIPS[(Math.random() * TIPS.length) | 0];
   }
   async boot() {
     this._loading(0.05, 'Inicializando renderizador…'); await nextFrame();
@@ -295,15 +307,18 @@ class Game {
     if (this.mode === 'boss') {
       const b = this.boss;
       if (win) { pr.wins = (pr.wins || 0) + 1; if (!pr.bestTime || S.t < pr.bestTime) pr.bestTime = S.t; } else pr.losses = (pr.losses || 0) + 1;
-      stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     } else {
       pr.trainingKills += S.drones;
-      stats = [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     }
     this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
     if (document.pointerLockElement) document.exitPointerLock();
-    this.menus.results({ win, title: this.mode === 'training' ? 'TREINAMENTO' : 'BATALHA · TITÃ INVOKAR', stats });
+    // nota de desempenho: vitória com pouco dano recebido e uso de defesa perfeita / contra-ataque
+    const hpMax = this.player ? this.player.sys.maxHp : 1000, tk = S.taken / hpMax, skill = (S.parries || 0) + (S.counters || 0);
+    const grade = this.mode !== 'boss' ? null : !win ? 'C' : tk < 0.25 && skill >= 3 ? 'S' : tk < 0.5 ? 'A' : 'B';
+    this.menus.results({ win, grade, title: this.mode === 'training' ? 'TREINAMENTO' : 'BATALHA · TITÃ INVOKAR', stats });
   }
   // ===================== câmera de menu =====================
   _menuCamera(dt) {
@@ -388,6 +403,16 @@ class Game {
           break;
         }
         case 'reload': if (e.phase === 'READY') A.ui('confirm'); break;
+        // defesa perfeita: faísca de contato e compressão do antebraço; oportunidade de contra-ataque
+        case 'parry': if (S) S.parries = (S.parries || 0) + 1; A.impact(e.point, 'metal', e.heavy ? 1.5 : 1.1); A.swapLock(a.center, 'trava'); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 26 : 18, 0xbfe6ff, 9); V.light(e.point, 0x9fd8ff, e.heavy ? 9 : 6, 0.1); cam.addTrauma((e.heavy ? 0.22 : 0.12) * this.settings.shake); this.hitStop = 0.06; H.warn('parry', 'DEFESA PERFEITA', 'ok', 0.9); break;
+        case 'counterReady': A.ui('lock'); H.warn('ctr', this.isTouch ? 'CONTRA-ATAQUE · ATAQUE' : 'CONTRA-ATAQUE · ATAQUE (J / CLIQUE)', 'ok', Math.max(0.35, e.t)); break;
+        case 'counter': if (S) S.counters = (S.counters || 0) + 1; A.hydraulic(a.S.pos, 1.1); A.servo(a.center, 0.9); break;
+        case 'finisher': A.ui('lock'); A.servo(a.center, 0.9); H.warn('fin', 'PROTOCOLO DE DESATIVAÇÃO', 'ok', 1.4); break;
+        case 'finisherCommit': if (S) S.finishers = (S.finishers || 0) + 1; A.impact(e.point, 'metal', 1.9); A.hydraulic(a.S.pos, 1.4); V.sparksAt(e.point, _v[0].set(0, 1, 0), 34, 0xffc070, 12); V.light(e.point, 0xffa040, 14, 0.18); cam.addTrauma(0.32 * this.settings.shake); this.hitStop = 0.09; H.warn('fin', 'ALVO DESATIVADO', 'ok', 1.6); break;
+        case 'finisherAbort': if (e.why !== 'fim') H.warn('fin', 'FINALIZAÇÃO INTERROMPIDA', '', 1.2); break;
+        case 'corePulse': A.charge(a.center, 0.35, 40); break;
+        case 'clank': A.impact(e.pos, 'metal', 0.9); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 4, 0xffc070, 3); break;
+        case 'taunt': for (const en of this.enemies) if (en.isDrone && en.alive) en.state = 'engage'; H.warn('taunt', 'PROVOCAÇÃO · INIMIGOS ALERTADOS', 'info', 1.6); break;
         case 'valve': A.hydraulic(e.pos, 0.6); V.dust(e.pos, 'metal', 4, 0.25, 0.35); break;
         case 'bladeHit': A.bladeHit(e.point, e.heavy); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 22 : 12, 0xffc070, 8); V.light(e.point, 0xffb060, e.heavy ? 10 : 5, 0.08); cam.addTrauma(e.heavy ? 0.28 * this.settings.shake : 0.12 * this.settings.shake); this.hitStop = e.heavy ? 0.075 : 0.04; break;
         case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;
@@ -432,10 +457,14 @@ class Game {
           case 'droneTelegraph': A.charge(e.pos, e.dur, 160); V.light(e.pos, 0xff3020, 5, e.dur, 8); break;
           case 'droneFire': A.rifle(e.pos); break;
           case 'droneAlert': A.click(e.pos, 2600, 0.5); break;
+          case 'dummyTele': A.click(e.pos, 1800, 0.45); A.hydraulic(e.pos, 0.6); break;
           case 'droneDown': A.explosion(e.pos, 0.5); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 24, 0xffc070, 9); V.light(e.pos, 0xff8040, 10, 0.15); if (S) S.drones++; this.respawnQ.push({ t: 12, i: (Math.random() * 3) | 0 }); H.warn('kill', 'DRONE SENTINELA ABATIDO', 'ok', 1.6); break;
           case 'droneCrash': V.explosion(e.pos, 1.6, 0xff6a20); A.explosion(e.pos, 0.8); cam.addTrauma(clamp(0.3 - e.pos.distanceTo(a.S.pos) * 0.01, 0, 0.3) * this.settings.shake); break;
           case 'dummyDown': A.hydraulic(e.pos, 1.3); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 18, 0xffc070, 7); if (S) S.dummies++; break;
           case 'dummyReset': case 'hydraulic': A.hydraulic(e.pos, 0.8); break;
+          case 'plateTear': A.impact(e.pos, 'metal', e.off ? 1.2 : 0.6); V.sparksAt(e.pos, _v[0].set(0, 1, 0), e.off ? 14 : 6, 0xffc070, 6); break;
+          case 'circuitOff': A.click(e.pos, 3400, 0.18); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 3, 0xff7a30, 3); break;
+          case 'clank': A.impact(e.pos, 'metal', 0.7); break;
           case 'bossPhase': if (S) S.phase = e.phase; break;
           case 'bossStagger': if (S) S.staggers++; break;
           case 'bossVent': if (S) S.vents++; break;

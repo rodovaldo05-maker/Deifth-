@@ -50,6 +50,7 @@ export class Combat {
     const N = 4;
     for (const e of this.entities) {
       if (!e.alive || e.team === o.team || e === o.owner) continue;
+      if (o.only && e !== o.only) continue;   // contra-ataque: só o alvo reservado
       for (const h of e.hurt) {
         let hitP = null;
         for (let i = 0; i <= N && !hitP; i++) {
@@ -61,7 +62,7 @@ export class Combat {
         if (hitP) {
           // linha de visão: lâmina não atravessa paredes
           _d.copy(o.a1); const dir = _e.subVectors(hitP, _d); const L = dir.length();
-          if (L > 0.05) { dir.divideScalar(L); const w = this.world.raycast(_d, dir, L, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || !!c.body }); if (w) continue; }
+          if (L > 0.05) { dir.divideScalar(L); const w = this.world.raycast(_d, dir, L, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || !!c.body || c === e.col }); if (w) continue; }   // o próprio volume do alvo não bloqueia
           const res = this.deliver(e, { ...o, point: hitP, part: h.part, weakMul: h.mul || 1, normal: _d.subVectors(hitP, h.c).normalize().clone() });
           if (res) hits.push({ e, res, point: hitP });
           break;
