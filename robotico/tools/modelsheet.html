@@ -72,7 +72,7 @@ comp.addPass(new RenderPass(scene, cam));
 comp.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.55, 0.45, 0.82));
 comp.addPass(new OutputPass());
 comp.render();
-const rig0 = rigs[0] || { parts: [] };
+const rig0 = rigs[0] || { parts: [] }; window.__rig = rig0;
 const groups = rig0.partsByGroup ? rig0.partsByGroup() : {};
 window.__info = { parts: rig0.parts ? rig0.parts.length : 0, groups: Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.length])), tris: r.info.render.triangles, calls: r.info.render.calls };
 window.__ready = true;

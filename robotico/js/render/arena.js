@@ -24,9 +24,17 @@ function triplanar(tex, o = {}) {
         float n = texture2D(map, vTP.xz * uTri * 0.17).g;
         float mossK = smoothstep(0.55, 0.95, normalize(vTN).y) * smoothstep(0.35, 0.65, n) * uMossAmt;
         mossK += smoothstep(1.2, 0.0, vTP.y) * 0.25 * uMossAmt * (1.0 - bw.y);
-        diffuseColor.rgb *= mix(tex.rgb, uMoss * (0.7 + tex.g * 0.6), clamp(mossK, 0.0, 1.0));`);
+        diffuseColor.rgb *= mix(tex.rgb, uMoss * (0.7 + tex.g * 0.6), clamp(mossK, 0.0, 1.0));
+        float tpH = dot(tex.rgb, vec3(0.3, 0.59, 0.11));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 dH = vec2(dFdx(tpH), dFdy(tpH)) * uBumpK;
+          vec3 sX = normalize(dFdx(-vViewPosition)), sY = normalize(dFdy(-vViewPosition));
+          vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1) * faceDirection;
+          normal = normalize(abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2)); }`);
+    sh.uniforms.uBumpK = { value: o.bump ?? 1.2 };
+    sh.fragmentShader = sh.fragmentShader.replace('uniform float uMossAmt;', 'uniform float uMossAmt; uniform float uBumpK;');
   };
-  m.customProgramCacheKey = () => 'tri' + (o.scale ?? 0.22) + (o.mossAmt ?? 0.55);
+  m.customProgramCacheKey = () => 'tri' + (o.scale ?? 0.22) + (o.mossAmt ?? 0.55) + '_' + (o.bump ?? 1.2);
   return m;
 }
 function bannerTexture() {
@@ -145,12 +153,15 @@ export function buildArena(renderer, o = {}) {
   const scene = new THREE.Scene();
   const world = o.world;
   const r = rng(7);
+  // famílias de superfície com leitura distinta (ref_mapa_invokar_v1): plataforma metálica, rocha
+  // basáltica, ruína em arenito, grama
   const stoneTex = terrainTexture('stone'), rockTex = terrainTexture('rock'), grassTex = terrainTexture('grass');
+  const blockTex = terrainTexture('block'), metalTex = terrainTexture('metal');
   const M = {
-    stone: triplanar(stoneTex, { scale: 0.22, mossAmt: 0.6 }),
-    block: triplanar(stoneTex, { scale: 0.35, mossAmt: 0.75, color: 0xd8cfc0 }),
-    rock: triplanar(rockTex, { scale: 0.08, mossAmt: 0.5, color: 0xb8b0a4 }),
-    plaza: triplanar(stoneTex, { scale: 0.18, mossAmt: 0.25, color: 0xe6ddd0 }),
+    stone: triplanar(stoneTex, { scale: 0.22, mossAmt: 0.45, bump: 1.4 }),
+    block: triplanar(blockTex, { scale: 0.3, mossAmt: 0.55, bump: 1.6 }),
+    rock: triplanar(rockTex, { scale: 0.06, mossAmt: 0.35, bump: 2.2 }),
+    plaza: triplanar(metalTex, { scale: 0.16, mossAmt: 0.0, roughness: 0.55, metalness: 0.55, bump: 1.8 }),
     grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 }),
     metal: new THREE.MeshStandardMaterial({ color: 0x5c6068, roughness: 0.35, metalness: 0.85 }),
     darkMetal: new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.5, metalness: 0.8 }),
@@ -209,7 +220,18 @@ export function buildArena(renderer, o = {}) {
     M.plaza.polygonOffset = true; M.plaza.polygonOffsetFactor = -2; M.plaza.polygonOffsetUnits = -4;
     const m = new THREE.Mesh(g, M.plaza); m.receiveShadow = true; scene.add(m);
     // bordas de pedra e anéis gravados
-    for (const R of [12, 24, 45.5]) { const t = new THREE.Mesh(new THREE.RingGeometry(R - 0.35, R, 96), new THREE.MeshStandardMaterial({ color: 0x8e8578, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); t.rotation.x = -Math.PI / 2; t.position.set(0, 0.02, -2); t.receiveShadow = true; scene.add(t); }
+    // anéis de borda em aço escuro com linha de energia vermelha no centro e raios (plataforma do mapa)
+    const trim = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.45, metalness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    const line = new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: 0xff2a14, emissiveIntensity: 2.2, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
+    const flat = (geo, mat, y) => { const t = new THREE.Mesh(geo, mat); t.rotation.x = -Math.PI / 2; t.position.set(0, y, -2); t.receiveShadow = true; scene.add(t); return t; };
+    for (const R of [12, 24, 45.5]) { flat(new THREE.RingGeometry(R - 0.6, R + 0.2, 128), trim, 0.021); flat(new THREE.RingGeometry(R - 0.26, R - 0.14, 128), line, 0.023); }
+    const lines = [], trims = [];
+    const spoke = (w, r0, r1, a) => { const g = new THREE.PlaneGeometry(w, r1 - r0); g.translate(0, (r0 + r1) / 2, 0); g.rotateZ(a); return g; };
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + Math.PI / 12, r0 = i % 3 === 0 ? 4 : 12.4;
+      lines.push(spoke(0.12, r0, 23.6, a)); trims.push(spoke(0.5, r0, 23.6, a));
+    }
+    flat(G.merge(lines), line, 0.023); flat(G.merge(trims), trim, 0.021);
     // emblema central luminoso
     const em = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.5, 6), M.red); em.rotation.x = -Math.PI / 2; em.position.set(0, 0.03, -2); scene.add(em);
   }

@@ -42,7 +42,24 @@ Os botões podem ser reposicionados em Configurações → Controles → Editar.
 
 ## O que já existe
 
-- **Vanguard** com corpo detalhado e todas as peças separadas (placas, pistões, engrenagens, dedos articulados), rig próprio.
+- **Vanguard modular** (`js/mech/limbs/`, referência `refs/vanguard_v3/`). Cada membro é um módulo próprio:
+  - `torso.js`, `head.js`, `arm.js` e `leg.js` são montados por `js/mech/models/vanguard.js`;
+  - as peças são retas e facetadas (chanfros, placas em camadas, pistões, cabos, falanges, luzes);
+  - o chassi ficou mais largo;
+  - cores das folhas v3: armação preta em placas hexagonais (material `hex`), placas brancas, vermelho e faixas laranja emissivas;
+  - o esquema de cores é aplicado por regras de nome (`rig.repaint`) e o volume por segmento (`rig.bulk`), para reaproveitar os membros nos próximos chassis.
+- **API de membros** (`js/mech/rig.js`), base para troca de membros, finalizações que arrancam peças e dano visual:
+  - cada peça sabe seu segmento (`pelve`, `abdomen`, `torax`, `cabeca`, `ombro`, `braco`, `antebraco`, `mao`, `coxa`, `canela`, `pe`);
+  - `rig.detachSegment(grupo, segmento)` arranca o segmento e os seguintes da cadeia, devolvendo cópias soltas no mundo;
+  - `rig.setDamage(grupo, 0..1)` aplica 4 níveis: queimado, placas tortas e placas que caem;
+  - `rig.restoreLimbs()` desfaz o dano.
+- **Caminhada** com transferência de peso sobre o pé de apoio:
+  - quadril e braços calculados a partir da posição real dos pés;
+  - contato calcanhar → sola → antepé;
+  - pé que descola antes de avançar, com arco lateral;
+  - arranque com compressão hidráulica e frenagem amortecida;
+  - cabeça que antecipa o giro.
+  Os detalhes e o estado de cada ação estão em `docs/VANGUARD_ANIMACOES.md`.
 - **Autocolisão das peças**: cada segmento do corpo tem cápsulas de colisão ajustadas aos vértices das próprias peças
   (`js/mech/selfcollide.js`). Depois da pose, pares não adjacentes que se interpenetram (braço x tronco, braço x perna,
   perna x perna, arma x corpo, armas guardadas x membros) são corrigidos girando a articulação-raiz; quando a mão ou o pé
@@ -54,6 +71,8 @@ Os botões podem ser reposicionados em Configurações → Controles → Editar.
   ataque pesado, mira e tiro (fuzil/canhão com carga e recuo), defesa, troca de arma com encaixe, interação, habilidade.
 - Sistemas internos: energia, temperatura por zonas com histerese crítica, pressão hidráulica, condição por parte, módulos, núcleos.
 - Combate: varredura contínua da lâmina, projéteis com colisão e linha de visão, explosões, esquiva por dash, defesa.
+- Texturas do cenário refeitas com ruído fractal e relevo, em famílias distintas: plataforma metálica com linhas de
+  energia vermelhas (ref. `refs/mapa_invokar.webp`), rocha basáltica, ruínas em arenito, grama.
 - Arena (ruínas, cachoeira, plataforma, elevador, estação de manutenção, objetos destrutíveis), renderização com pós-processamento,
   câmera de terceira pessoa com colisão, efeitos visuais em pool, áudio procedural.
 - **HUD** conforme `refs/hud_batalha.webp`: HP, ENERGIA e TEMPERATURA (valor + texto de alerta) no canto superior esquerdo,
@@ -96,7 +115,9 @@ Os botões podem ser reposicionados em Configurações → Controles → Editar.
 
 ## O que falta (próximas etapas)
 
-Polimento de animação, arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
+Seguir a ordem da Bíblia de animações (`docs/BIBLIA_ANIMACOES_v1.txt`, cap. 26), um chassi por vez: Vanguard
+(locomoção em validação → queda/recuperação → combo desarmado → armas/recarga → defesa perfeita/contra → idle longo
+→ emote → finalizações). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
 tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes
@@ -117,6 +138,8 @@ node tools/bosstest.mjs /tmp/robotico_boss
 # (frente/lados/trás, encostado no alvo, drone acima), pernas após dash (botão, gesto, travado, no ar, seguidos),
 # ações em movimento, empurrar a pilha de caixas e resolução adaptativa. ONLY=lock,dash,actions,props,quality
 node tools/controltest.mjs /tmp/robotico_controles
+# validação de animações sem efeitos (cenário neutro, câmera side|front|back|q34, roteiros repetíveis):
+#   tools/animview.html?clip=andar|correr|arranque_frenagem|giro_90|giro_180|strafe_mira|recuo_mira|diagonal|salto|dash_4|defesa|idle&cam=side
 # visualizador do modelo do boss (vistas e poses): tools/bossview.html?grid=1  ·  ?pose=open|roar|rear|claw|walk
 ```
 
@@ -127,13 +150,14 @@ js/core      matemática, registro de assets, save
 js/boss      Titã Invokar: modelo, rig/IK quadrúpede, entidade (IA, ataques, fases)
 js/data      chassis, núcleos, armas, módulos
 js/physics   mundo físico e ragdoll
-js/mech      rig, modelo do Vanguard, animador, IK, autocolisão, armas 3D, mecanismos
+js/mech      rig (API de membros), limbs/ (módulos de membro), models/ (montagem), animador, animador, IK, autocolisão, armas 3D, mecanismos
 js/game      ator (robô), sistemas internos, combate, núcleos, câmera, entrada, áudio, alvos e drones
 js/ui        HUD, controles de toque, menus, ícones, kit de interface (kit.js)
 js/main.js   laço principal e roteamento de eventos
 js/render    renderizador, arena, efeitos visuais
 tools        bancadas de teste e scripts de captura/medição
 vendor       Three.js r170 e addons (cópia local)
-refs         folhas de referência aprovadas (inclui os 5 núcleos)
+refs         folhas de referência aprovadas (Vanguard v3 por peça, 5 núcleos, mapa do Invokar)
+docs         guia mestre, bíblia de animações, registro de animações do Vanguard, renders
 assets       kit de interface e retratos enviados pelo usuário (webp)
 ```

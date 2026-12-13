@@ -224,6 +224,28 @@ export class MechRig {
     if (parentPart.userData.twin) { const t = this.part(flipSide(name), null, mat, geo, pos, rot, { ...o, parent: parentPart.userData.twin, group: this._groupOf(parentPart.userData.twin) }); this._inherit(t, parentPart.userData.twin); m.userData.twin = t; t.userData.twin = m; }
     return m;
   }
+  // Repintura por regras de nome (esquema de cores por chassis/versão sem tocar nos módulos de membro):
+  // rules = [[RegExp, de|null, para], ...]; a primeira regra que casar decide. Retorna nº de peças alteradas.
+  repaint(rules) {
+    let n = 0;
+    for (const p of this.parts) {
+      for (const [re, from, to] of rules) {
+        if (!re.test(p.name) || (from && p.mat !== from)) continue;
+        if (this.mats[to] && p.mat !== to) { p.mesh.material = this.mats[to]; p.mat = to; n++; }
+        break;
+      }
+    }
+    return n;
+  }
+  // Volume extra num segmento (coxa mais robusta etc.): escala X/Z das peças presas direto ao osso do segmento
+  bulk(seg, kx, kz = kx) {
+    for (const p of this.parts) {
+      if (p.seg !== seg || p.parentPart) continue;
+      if (/pistao|cabo/.test(p.name)) continue; // mecanismos se reposicionam sozinhos
+      const par = p.mesh.parent; if (par !== this.bones[p.bone] && par !== this._mirrors[p.bone]) continue;
+      p.mesh.position.x *= kx; p.mesh.position.z *= kz; p.mesh.scale.x *= kx; p.mesh.scale.z *= kz;
+    }
+  }
   _entry(mesh) { return this._entryMap?.get(mesh) || this.parts.find((p) => p.mesh === mesh); }
   _groupOf(mesh) { const e = this._entry(mesh); return e ? e.group : 'torso'; }
   _inherit(mesh, parentMesh) { const e = this._entry(mesh), pe = this._entry(parentMesh); if (e && pe) { e.bone = pe.bone; e.seg = pe.seg; e.parentPart = parentMesh; } }

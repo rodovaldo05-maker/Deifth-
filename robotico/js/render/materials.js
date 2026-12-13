@@ -2,7 +2,7 @@
 // O relevo usa derivadas de tela da altura triplanar (funciona em qualquer geometria, sem UV dedicada).
 import * as THREE from 'three';
 
-let _panelTex = null, _grimeTex = null;
+let _panelTex = null, _grimeTex = null, _hexTex = null;
 
 function makeCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
 
@@ -56,10 +56,43 @@ export function panelTexture() {
   return _panelTex;
 }
 
+// Armadura de placas hexagonais (folhas Vanguard v3): R = altura (placa / sulco), G = aspereza por placa,
+// B = sujeira. Grade de hexágonos de topo plano, 8 colunas x 7 linhas, tileável (leve ajuste vertical).
+export function hexTexture() {
+  if (_hexTex) return _hexTex;
+  const n = 512, c = makeCanvas(n), g = c.getContext('2d');
+  const img = g.createImageData(n, n), d = img.data;
+  const cols = 8, rows = 7, dx = n / cols, hy = n / rows, r = dx / 1.5, a = hy / 2;
+  let seed = 19; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const lift = [], rough = [], bolt = [];
+  for (let i = 0; i < cols * rows; i++) { lift.push((rnd() - 0.5) * 0.16); rough.push(0.35 + rnd() * 0.3); bolt.push(rnd() < 0.22); }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let best = 1e9, bi = 0, bx = 0, by = 0;
+    for (let ci = -1; ci <= cols; ci++) for (let rj = -1; rj <= rows; rj++) {
+      const cx = ci * dx, cy = rj * hy + (((ci % 2) + 2) % 2 ? hy / 2 : 0);
+      const ex = x - cx, ey = y - cy, e = ex * ex + ey * ey;
+      if (e < best) { best = e; bi = ((ci + cols) % cols) * rows + ((rj + rows) % rows); bx = ex; by = ey; }
+    }
+    const ax = Math.abs(bx), ay = Math.abs(by);
+    const hd = Math.max(ay, ax * 0.866 + ay * 0.5);  // distância hexagonal (topo plano)
+    const edge = a - hd;                              // px até a borda
+    let h = 0.6 + lift[bi];
+    if (edge < 1.2) h = 0.06; else if (edge < 2.6) h = 0.22; else if (edge < 4.5) h = 0.6 + lift[bi] - 0.08; // chanfro
+    if (bolt[bi] && bx * bx + by * by < 5) h = 0.85;
+    const i = (y * n + x) * 4;
+    d[i] = h * 255; d[i + 1] = rough[bi] * 255; d[i + 2] = (edge < 3 ? 0.35 : rnd() * 0.1) * 255; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  _hexTex = new THREE.CanvasTexture(c);
+  _hexTex.wrapS = _hexTex.wrapT = THREE.RepeatWrapping;
+  _hexTex.colorSpace = THREE.NoColorSpace; _hexTex.anisotropy = 4;
+  return _hexTex;
+}
+
 // Injeta triplanar no MeshStandardMaterial
 export function hardSurface(params, detail = {}) {
   const mat = detail.physical ? new THREE.MeshPhysicalMaterial(params) : new THREE.MeshStandardMaterial(params);
-  const tex = panelTexture();
+  const tex = detail.tex || panelTexture();
   const scale = detail.scale ?? 2.2;     // repetições por metro
   const bump = detail.bump ?? 0.012;
   const grime = detail.grime ?? 0.35;
@@ -96,7 +129,7 @@ roughnessFactor = clamp(roughnessFactor * (1.0 + (hsT.g - 0.5) * uRoughVar * 2.0
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { float hH = mix(0.6, hsT.r, uLines) + hsT.b * 0.15; vec2 dH = vec2(dFdx(hH), dFdy(hH)) * uBump * 60.0; normal = hsPerturb(-vViewPosition, normal, dH, faceDirection); }`);
   };
-  mat.customProgramCacheKey = () => 'hs_' + scale + '_' + bump + '_' + grime + '_' + lines + (detail.physical ? '_ph' : '');
+  mat.customProgramCacheKey = () => (detail.tex ? 'hx_' : 'hs_') + scale + '_' + bump + '_' + grime + '_' + lines + (detail.physical ? '_ph' : '');
   return mat;
 }
 
@@ -135,6 +168,8 @@ function heroMaterials(colors, coreColor) {
     dark: new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.6, metalness: 0.5 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.85, metalness: 0.05 }),
     extra: paint(colors.extra, 0.36, 0.3),
+    // armadura interna preta em placas hexagonais (folhas Vanguard v3)
+    hex: hardSurface({ color: colors.hex ?? 0x2e3036, roughness: 0.34, metalness: 0.58 }, { tex: hexTexture(), scale: 2.7, bump: 0.02, grime: 0.12, roughVar: 0.5, lines: 1 }),
     emis: new THREE.MeshStandardMaterial({ color: 0x220800, emissive: coreColor, emissiveIntensity: 3.4, roughness: 0.4, metalness: 0.1 }),
     visor: new THREE.MeshStandardMaterial({ color: 0x1a0a00, emissive: coreColor, emissiveIntensity: 4.2, roughness: 0.2, metalness: 0.1 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x07080b, roughness: 0.05, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.05 }),
@@ -148,39 +183,116 @@ export function glowMaterial(color, opacity = 1, extra = {}) {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...extra });
 }
 
-// Textura de pedra/grama/terra tileável para cenário
+// ---------- texturas do cenário (procedurais, tileáveis, ruído fractal) ----------
+// Famílias com leitura distinta (ref_mapa_invokar_v1): piso metálico frio com linhas de energia,
+// rocha basáltica escura, blocos de ruína em arenito quente, grama verde saturada.
+// O relevo é derivado da luminância no shader triplanar da arena (sulcos escuros = baixos).
+function vnoise(n, cells, seed) {
+  // ruído de valor periódico (cells x cells) amostrado em n x n, interpolação suave
+  let sd = seed; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const G = new Float32Array(cells * cells); for (let i = 0; i < G.length; i++) G[i] = rnd();
+  const out = new Float32Array(n * n), k = cells / n;
+  for (let y = 0; y < n; y++) {
+    const fy = y * k, y0 = fy | 0, ty = fy - y0, sy = ty * ty * (3 - 2 * ty), y1 = (y0 + 1) % cells;
+    for (let x = 0; x < n; x++) {
+      const fx = x * k, x0 = fx | 0, tx = fx - x0, sx = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % cells;
+      const a = G[y0 * cells + x0], b = G[y0 * cells + x1], c = G[y1 * cells + x0], d = G[y1 * cells + x1];
+      out[y * n + x] = (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+    }
+  }
+  return out;
+}
+function fbm(n, base, oct, seed, gain = 0.5) {
+  const out = new Float32Array(n * n); let amp = 1, tot = 0;
+  for (let o = 0; o < oct; o++) { const v = vnoise(n, base << o, seed + o * 101); for (let i = 0; i < out.length; i++) out[i] += v[i] * amp; tot += amp; amp *= gain; }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const clamp1 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
 export function terrainTexture(kind = 'stone', n = 512) {
   const c = makeCanvas(n), g = c.getContext('2d');
-  let seed = kind === 'stone' ? 11 : kind === 'grass' ? 23 : 37; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  if (kind === 'stone') {
-    g.fillStyle = '#7d776d'; g.fillRect(0, 0, n, n);
-    // lajes
-    const rows = 4;
+  const img = g.createImageData(n, n), d = img.data;
+  let seed = { stone: 11, grass: 23, rock: 37, metal: 53, block: 71 }[kind] || 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const put = (i, col, h) => { d[i * 4] = clamp1(col[0]) * 255; d[i * 4 + 1] = clamp1(col[1]) * 255; d[i * 4 + 2] = clamp1(col[2]) * 255; d[i * 4 + 3] = 255; void h; }; // relevo = luminância no shader (alfa < 1 perderia cor no canvas)
+  if (kind === 'metal') {
+    // placas de aço da plataforma: grade 4x4 com subdivisões, sulcos, rebites, desgaste nas bordas
+    const N = fbm(n, 4, 5, 3), S = fbm(n, 32, 2, 9);
+    const cell = n / 4, plates = [];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const split = rnd() < 0.45;
+      if (split && rnd() < 0.5) { plates.push([i * cell, j * cell, cell / 2, cell], [i * cell + cell / 2, j * cell, cell / 2, cell]); }
+      else if (split) { plates.push([i * cell, j * cell, cell, cell / 2], [i * cell, j * cell + cell / 2, cell, cell / 2]); }
+      else plates.push([i * cell, j * cell, cell, cell]);
+    }
+    const tone = new Float32Array(plates.length).map(() => (rnd() - 0.5) * 0.08);
+    const pid = new Int16Array(n * n);
+    plates.forEach(([x0, y0, w, h], k) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) pid[y * n + x] = k; });
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x, k = pid[i], [x0, y0, w, ph] = plates[k];
+      const ex = Math.min(x - x0, x0 + w - 1 - x), ey = Math.min(y - y0, y0 + ph - 1 - y), e = Math.min(ex, ey);
+      let base = 0.36 + tone[k] + (N[i] - 0.5) * 0.12 + (S[i] - 0.5) * 0.05;
+      let h = 0.62;
+      if (e < 1.5) { base *= 0.25; h = 0.05; } else if (e < 3.5) { base *= 0.7; h = 0.35; } else if (e < 6) { base += 0.08; h = 0.66; } // sulco, chanfro, aresta gasta
+      // rebites nos cantos
+      for (const [cx, cy] of [[x0 + 10, y0 + 10], [x0 + w - 11, y0 + 10], [x0 + 10, y0 + ph - 11], [x0 + w - 11, y0 + ph - 11]]) { const r2 = (x - cx) ** 2 + (y - cy) ** 2; if (r2 < 10) { base = 0.55 - r2 * 0.02; h = 0.85; } }
+      // padrão antiderrapante em algumas placas
+      if (k % 5 === 2 && e > 8 && ((x + y) % 14 < 2 || (x - y + 1024) % 14 < 2)) { base += 0.05; h = 0.72; }
+      const col = [base * 0.92, base * 0.96, base * 1.05];
+      put(i, col, h);
+    }
+  } else if (kind === 'stone' || kind === 'block') {
+    // lajes/blocos de ruína em arenito: juntas, manchas, lascas nas arestas
+    const warm = kind === 'block';
+    const N = fbm(n, 4, 6, warm ? 41 : 7), F = fbm(n, 64, 2, warm ? 5 : 77);
+    const rows = warm ? 5 : 4, h0 = n / rows;
+    const id = new Float32Array(n * n), edge = new Float32Array(n * n);
     for (let r = 0; r < rows; r++) {
-      const h = n / rows; let x = r % 2 ? -n / 8 : 0;
-      while (x < n) {
-        const w = n / 4 * (0.7 + rnd() * 0.6);
-        const v = 100 + rnd() * 40 | 0;
-        g.fillStyle = `rgb(${v + 12},${v + 6},${v - 4})`;
-        g.fillRect(x + 3, r * h + 3, w - 6, h - 6);
-        for (let k = 0; k < 140; k++) { const s = rnd() * 4; g.fillStyle = `rgba(${rnd() < 0.5 ? '40,38,34' : '200,195,185'},${rnd() * 0.18})`; g.fillRect(x + rnd() * w, r * h + rnd() * h, s, s); }
-        // musgo nas bordas
-        g.fillStyle = 'rgba(70,95,40,0.35)'; for (let k = 0; k < 30; k++) g.fillRect(x + rnd() * w, r * h + (rnd() < 0.5 ? 2 : h - 6), 3 + rnd() * 8, 3);
-        x += w;
+      let x = r % 2 ? -n / 8 : 0;
+      const ws = []; while (x < n) { const w = n / (warm ? 3 : 4) * (0.7 + rnd() * 0.6); ws.push([x, w, rnd()]); x += w; }
+      // fecha a última laje no início (tileável)
+      for (const [x0, w, t] of ws) for (let y = r * h0; y < (r + 1) * h0; y++) for (let xx = Math.floor(x0); xx < x0 + w; xx++) {
+        const X = ((xx % n) + n) % n, i = y * n + X;
+        id[i] = t; edge[i] = Math.min(xx - x0, x0 + w - xx, y - r * h0, (r + 1) * h0 - y);
       }
     }
-    // rachaduras
-    g.strokeStyle = 'rgba(30,28,25,0.55)'; g.lineWidth = 1.2;
-    for (let k = 0; k < 14; k++) { g.beginPath(); let x = rnd() * n, y = rnd() * n; g.moveTo(x, y); for (let s = 0; s < 6; s++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
+    const A = warm ? [0.72, 0.6, 0.45] : [0.5, 0.48, 0.45], B = warm ? [0.88, 0.77, 0.6] : [0.66, 0.63, 0.58];
+    for (let i = 0; i < n * n; i++) {
+      const t = clamp1(id[i] * 0.6 + (N[i] - 0.5) * 1.2 + 0.2);
+      let col = mix3(A, B, t);
+      const chip = F[i] > 0.62 ? (F[i] - 0.62) * 1.5 : 0;
+      col = mix3(col, [0.28, 0.26, 0.24], chip * 0.6);
+      let h = 0.55 + (N[i] - 0.5) * 0.3 - chip * 0.25;
+      const e = edge[i] - (F[i] - 0.5) * 4;
+      if (e < 2.5) { col = mix3(col, [0.18, 0.17, 0.15], 0.85); h = 0.08; } else if (e < 5) { col = mix3(col, [0.3, 0.28, 0.25], 0.35); h = 0.35; }
+      put(i, col, h);
+    }
   } else if (kind === 'grass') {
-    g.fillStyle = '#4f6b2c'; g.fillRect(0, 0, n, n);
-    for (let k = 0; k < 9000; k++) { const v = rnd(); g.fillStyle = `rgba(${60 + v * 70 | 0},${90 + v * 70 | 0},${30 + v * 30 | 0},0.5)`; g.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 2, 2 + rnd() * 5); }
-    for (let k = 0; k < 40; k++) { g.fillStyle = 'rgba(110,95,70,0.25)'; g.beginPath(); g.arc(rnd() * n, rnd() * n, 6 + rnd() * 20, 0, 6.3); g.fill(); }
+    const N = fbm(n, 4, 5, 13), F = fbm(n, 64, 3, 29);
+    for (let i = 0; i < n * n; i++) {
+      const t = N[i], f = F[i];
+      let col = mix3([0.20, 0.33, 0.10], [0.38, 0.52, 0.16], clamp1(t * 1.4 - 0.2));
+      col = mix3(col, [0.48, 0.58, 0.22], clamp1((f - 0.6) * 3) * 0.6);  // folhas claras
+      col = mix3(col, [0.33, 0.27, 0.18], clamp1((0.32 - t) * 5) * 0.7); // terra exposta
+      put(i, col, 0.4 + f * 0.4);
+    }
   } else if (kind === 'rock') {
-    g.fillStyle = '#6a665e'; g.fillRect(0, 0, n, n);
-    for (let k = 0; k < 2500; k++) { const v = 60 + rnd() * 90 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.35)`; const s = 2 + rnd() * 14; g.fillRect(rnd() * n, rnd() * n, s * 2, s); }
-    for (let k = 0; k < 120; k++) { g.fillStyle = `rgba(80,110,50,${rnd() * 0.3})`; g.fillRect(rnd() * n, rnd() * n, 4 + rnd() * 20, 2 + rnd() * 6); }
+    // basalto escuro estratificado com fraturas e arestas claras (falésias do mapa)
+    const N = fbm(n, 4, 6, 31), F = fbm(n, 16, 4, 61), V = fbm(n, 2, 3, 91);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const strata = 0.5 + 0.5 * Math.sin((y / n) * Math.PI * 2 * 9 + N[i] * 7);
+      const crack = Math.abs(F[i] - 0.5) < 0.025 ? 1 : 0;
+      let col = mix3([0.20, 0.19, 0.19], [0.40, 0.37, 0.34], clamp1(N[i] * 1.3 - 0.15 + strata * 0.18));
+      col = mix3(col, [0.52, 0.48, 0.43], clamp1((F[i] - 0.66) * 4) * 0.7);
+      col = mix3(col, [0.36, 0.30, 0.26], clamp1(V[i] - 0.45) * 0.6); // veios ferrosos
+      if (crack) col = mix3(col, [0.08, 0.08, 0.08], 0.8);
+      put(i, col, clamp1(0.35 + N[i] * 0.4 + strata * 0.15 - crack * 0.3));
+    }
   }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }

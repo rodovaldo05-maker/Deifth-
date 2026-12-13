@@ -1,0 +1,113 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Validação de animações — Vanguard</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>
+html,body{margin:0;background:#000;overflow:hidden;font:13px system-ui,sans-serif;color:#eee}canvas{display:block}
+#ui{position:fixed;left:8px;top:8px;display:flex;flex-direction:column;gap:6px;max-width:330px}
+#ui .row{display:flex;flex-wrap:wrap;gap:4px}
+#ui button{background:#1b1d22;color:#eee;border:1px solid #c3121f;padding:5px 8px;border-radius:4px;cursor:pointer}
+#ui button.on{background:#c3121f}
+#t{font:11px monospace;white-space:pre;text-shadow:0 0 3px #000}
+</style></head>
+<body><div id="ui"><div class="row" id="clips"></div><div class="row" id="cams"></div><div id="t"></div></div><script type="module">
+// Bancada de VALIDAÇÃO de animações (Bíblia de animações, 01.I): robô sozinho num piso de grade neutro,
+// sem efeitos de combate, câmera presa lateral/frontal/traseira/3/4 e roteiros de entrada repetíveis
+// (mesmos ticks fixos do jogo). Uso: ?clip=andar&cam=side  ·  window.__fixedFrames para captura determinística.
+import * as THREE from 'three';
+import { Renderer } from '../js/render/renderer.js';
+import { PhysicsWorld } from '../js/physics/world.js';
+import { Combat } from '../js/game/combat.js';
+import { MechActor } from '../js/game/actor.js';
+import { ThirdPersonCamera } from '../js/game/camera.js';
+import { CHASSIS_BY_ID } from '../js/data/chassis.js';
+import { CORE_BY_ID } from '../js/data/equipment.js';
+import { DEFAULT_SETTINGS } from '../js/core/save.js';
+const q = new URLSearchParams(location.search);
+window.__test = true;
+const settings = { ...DEFAULT_SETTINGS, quality: q.get('q') || 'alto', pointerLock: false };
+const R = new Renderer(document.body, settings);
+const world = new PhysicsWorld();
+// cena neutra: grade de 1 m (leitura de deslizamento de pés), luz chave + preenchimento + contraluz
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x24262b);
+scene.add(new THREE.HemisphereLight(0xdde6f0, 0x30323a, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(6, 10, 7); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
+scene.add(key); scene.add(key.target);
+const rim = new THREE.DirectionalLight(0xffd8c8, 1.2); rim.position.set(-6, 6, -8); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x55585f, roughness: 0.85 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(3000, 3000, 0x8a8e96, 0x6c7078); grid.position.y = 0.002; scene.add(grid);
+world.addBox(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1500, 1, 1500), { material: 'stone' });
+R.setScene(scene);
+const combat = new Combat(world);
+const loadout = { weapons: (q.get('w') ?? 'lamina,fuzil,canhao').split(',').filter(Boolean), modules: [] };
+const actor = new MechActor({ ch: CHASSIS_BY_ID[q.get('ch') || 'vanguard'], core: CORE_BY_ID[q.get('core') || 'ignis'], loadout, world, scene, settings, spawn: new THREE.Vector3(0, 0.02, 0), yaw: Math.PI });
+actor.boot = null; combat.add(actor);
+const cam = new ThirdPersonCamera(R.camera, world, settings); cam.yaw = Math.PI;
+const ctx = { world, combat, interactables: [], openMaintenance: () => {} };
+
+// roteiros (s = segundos de simulação; move relativo à orientação inicial: y+ frente, x+ direita)
+const W = (t0, t1, mv, o = {}) => ({ t0, t1, move: mv, ...o });
+const CLIPS = {
+  andar:        [W(0.5, 5, [0, 1], { walk: 1 })],
+  correr:       [W(0.5, 4.5, [0, 1])],
+  arranque_frenagem: [W(0.5, 2.6, [0, 1]), W(4, 6.1, [0, 1])],
+  giro_90:      [W(0.5, 0.75, [1, 0], { walk: 1 }), W(2.2, 2.45, [0, -1], { walk: 1 })],
+  giro_180:     [W(0.5, 0.75, [0, -1], { walk: 1 }), W(2.5, 2.75, [0, 1], { walk: 1 })],
+  strafe_mira:  [W(0.5, 3, [1, 0], { aim: 1 }), W(3, 5.5, [-1, 0], { aim: 1 })],
+  recuo_mira:   [W(0.5, 3.5, [0, -1], { aim: 1 }), W(3.5, 5, [0, 0], { aim: 1 })],
+  diagonal:     [W(0.5, 3, [0.7, 0.7]), W(3, 5.5, [-0.7, 0.7])],
+  salto:        [W(0.6, 0.7, [0, 0], { press: 'jumpPressed' }), W(3, 3.1, [0, 1], { press: 'jumpPressed' }), W(3, 4.5, [0, 1])],
+  dash_4:       [W(0.6, 0.65, [0, 1], { press: 'dashPressed' }), W(2.2, 2.25, [0, -1], { press: 'dashPressed' }), W(3.8, 3.85, [1, 0], { press: 'dashPressed' }), W(5.4, 5.45, [-1, 0], { press: 'dashPressed' })],
+  defesa:       [W(0.5, 3, [0, 0], { defend: 1 }), W(3, 5, [0, 1], { defend: 1, walk: 1 })],
+  idle:         [],
+};
+let clip = q.get('clip') || 'andar', camMode = q.get('cam') || 'side', script = null, tick = 0, loopT = 0;
+const CAMS = { side: Math.PI / 2, front: 0, back: Math.PI, q34: Math.PI / 4 };
+function start(name) {
+  clip = name; tick = 0; loopT = 0;
+  script = (CLIPS[name] || []).map((s) => ({ ...s }));
+  for (const b of document.querySelectorAll('#clips button')) b.classList.toggle('on', b.textContent === name);
+}
+const mkBtns = (id, names, fn, cur) => { const el = document.getElementById(id); for (const n of names) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => fn(n); if (n === cur) b.classList.add('on'); el.appendChild(b); } };
+mkBtns('clips', Object.keys(CLIPS), start, clip);
+mkBtns('cams', Object.keys(CAMS), (n) => { camMode = n; for (const b of document.querySelectorAll('#cams button')) b.classList.toggle('on', b.textContent === n); }, camMode);
+function scripted(t) {
+  const o = { move: { x: 0, y: 0 } };
+  for (const s of script) if (t >= s.t0 && t < s.t1) { o.move = { x: s.move[0], y: s.move[1] }; for (const k of ['aim', 'defend', 'walk', 'attack']) if (s[k]) o[k] = true; if (s.press && !s._done) { s._done = true; o[s.press] = true; } }
+  return o;
+}
+const STEP = 1 / 60; let acc = 0, last = performance.now();
+const blank = { move: { x: 0, y: 0 }, camYaw: Math.PI };
+const stepLog = [];
+function fixed(dt) {
+  tick++;
+  const t = tick * dt;
+  const sc = scripted(t);
+  const inp = { ...blank, ...sc, camYaw: Math.PI, aimPoint: actor.S.pos.clone().add(new THREE.Vector3(0, 1.4, -20)) };
+  world.step(dt); actor.tick(dt, inp, ctx); combat.step(dt);
+  for (const e of actor.events) if (e.type === 'step') stepLog.push([+t.toFixed(2), e.side]);
+  actor.events.length = 0; combat.events.length = 0;
+  // repete o roteiro (validação em loop)
+  const end = Math.max(2, ...script.map((s) => s.t1)) + 2.5;
+  if (t > end && q.get('loop') !== '0') start(clip);
+}
+start(clip);
+window.__anim = { actor, start, stepLog, get tick() { return tick; } };
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  acc += window.__fixedFrames ? STEP * window.__fixedFrames : dt; let n = 0;
+  while (acc >= STEP && n < 8) { fixed(STEP); acc -= STEP; n++; }
+  if (n === 8) acc = 0;
+  actor.flushVisual(); actor.render(acc / STEP, dt);
+  const S = actor.S, a = Math.PI + CAMS[camMode], dd = +(q.get('dist') || 5);
+  R.camera.position.set(S.pos.x + Math.sin(a) * dd, 1.3, S.pos.z + Math.cos(a) * dd); R.camera.lookAt(S.pos.x, 1.05, S.pos.z);
+  key.position.set(S.pos.x + 6, 10, S.pos.z + 7); key.target.position.copy(S.pos);
+  R.render();
+  const an = actor.anim;
+  document.getElementById('t').textContent = `${clip} · tick ${tick}\nvel ${Math.hypot(S.vel.x, S.vel.z).toFixed(2)} m/s  modo ${S.mode}\nfase ${an.phase.toFixed(2)} duty ${an.duty.toFixed(2)} freq ${an.freq.toFixed(2)}\npé E ${an.feet.L.planted ? 'apoio' : 'balanço'}  pé D ${an.feet.R.planted ? 'apoio' : 'balanço'}`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__ready = true;
+</script></body></html>

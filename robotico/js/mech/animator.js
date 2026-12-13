@@ -163,6 +163,10 @@ export class MechAnimator {
       const lead = dl < dr ? 'L' : 'R';
       this.phase = lead === 'L' ? duty : (duty + 0.5) % 1;
       this.moving = true;
+      // arranque (guia 04 / Vanguard A): pistões comprimem e o centro de massa desloca antes da 1ª passada,
+      // sem atrasar o comando (o pé sai no mesmo tick)
+      this.land.impulse(-(g.startDip ?? 0.6) * g.crouch * 9);
+      this.events.push({ type: 'hydraulic', strength: 0.4 });
       for (const f of Object.values(feet)) if (f.idleStep) { f.idleStep = false; f.swing = false; f.planted = true; }
     }
     if (this.moving) {
@@ -170,7 +174,11 @@ export class MechAnimator {
       if (!wantMove && !anySwing) {
         // os dois pés plantados: encerra o ciclo; ajuste fino por passos de acomodação
         this.moving = false;
+        // frenagem: pistões amortecem (joelhos cedem, sem travar), proporcional à velocidade de entrada
+        const k = clamp(this.stopV ?? 0, 0, 7) / 7;
+        if (k > 0.15) { this.land.impulse(-k * g.crouch * 14); this.events.push({ type: 'hydraulic', strength: 0.3 + k * 0.6 }); }
       } else this.phase = (this.phase + fr * dt) % 1;
+      if (wantMove) this.stopV = hs; // velocidade de referência para a frenagem
     }
     for (const f of Object.values(feet)) {
       const off = f.s > 0 ? 0 : 0.5;
@@ -449,6 +457,8 @@ export class MechAnimator {
     let hy = idle ? L.ty : 0, hp = idle ? L.tp : 0;
     if (S.aimDir && (S.aiming || S.locked || S.action)) { hy = aimYaw * 0.5; hp = -aimPitch * 0.5; }
     if (S.headLook !== undefined) hp += S.headLook;
+    // giro: cabeça e sensores orientam primeiro (antecipam o tronco e o reposicionamento dos pés)
+    if (!S.aiming && !S.locked) hy += clamp(this.yawRate * 0.11, -0.45, 0.45);
     // compensa oscilação do corpo (estabilização)
     hp -= this.lean.x.x * 0.5;
     const chestQ = b.chest.getWorldQuaternion(_q[2]);
