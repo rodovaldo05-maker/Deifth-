@@ -20,8 +20,8 @@ export const CORES = [
     anim: 'F1–10 válvulas abrem; F11–22 bombas e turbinas aceleram; F23–36 radiadores expandem e o fluxo chega à arma. Saída em 30 quadros; fecha só quando a temperatura permite.',
   },
   {
-    id: 'voltrix', name: 'VOLTRIX', shape: 'diamond', color: 0x9a4dff, color2: 0xe8deff,
-    desc: 'Losangular, quatro condutores.',
+    id: 'voltrix', name: 'VOLTRIX', shape: 'diamond', color: 0xffb30f, color2: 0xfff0b0,
+    desc: 'Losangular amarelo, quatro condutores.',
     ability: { name: 'Impulso de Alta Frequência', cost: 30, cooldown: 22, duration: 6, accel: 0.40, speed: 0.25, charges: 3, dist: 5, heatPerDash: 4, dmg: 60, dashInterval: 0.6, afterDur: 6, afterRegen: 0.7 },
     passive: { name: 'Recuperação Cinética', text: 'Parte da energia gasta em dash volta na frenagem e na aterrissagem, nunca mais do que foi gasto.' },
     abilityText: '+40% de aceleração, +25% de velocidade, 3 impulsos especiais de 5 m e intervalo de dash −40% por 6 s; depois, −30% de recuperação de energia por 6 s. 30 UE, recarga 22 s. Não atravessa paredes.',
@@ -37,7 +37,7 @@ export const CORES = [
   },
   {
     id: 'nexoris', name: 'NEXORIS', shape: 'pyramid', color: 0x22f0c8, color2: 0xd8fff4,
-    desc: 'Piramidal violeta/branco, centro suspenso.',
+    desc: 'Piramidal turquesa/branco, centro suspenso.',
     ability: { name: 'Inversão de Polaridade', cost: 40, cooldown: 35, radius: 8, pull: 2.5, heat: 15, drain: 4 },
     passive: { name: 'Ancoragem Eletromagnética', text: 'Em piso metálico: +20% de estabilidade, −30% de projeção e defesa mais firme.' },
     abilityText: 'Campo de 8 m: atrai objetos ferromagnéticos e drones por 2,5 s e termina com impulso de repulsão. 40 UE + 4 UE/s, +15 °C, recarga 35 s. Boss recebe efeito limitado; madeira e pedra não reagem.',

@@ -65,4 +65,4 @@ Referência visual atual: `refs/vanguard_v3/` (corpo, cabeça, tronco, pernas, b
   - Passivas novas: Recuperação Termoenergética, Eficiência Térmica, Recuperação Cinética, Absorção de Impacto e Ancoragem Eletromagnética.
   - Entrada, sustentação e saída em quadros alimentam os mecanismos do corpo: anéis, válvulas, ventilação, placas, capacitores, bobinas, bocais, emissores, radiadores e base.
   - Ver `js/game/cores.js` e o cenário `cores` de `tools/controltest.mjs`.
-- Cor do Voltrix: o TXT fala em losangular amarelo, mas a referência visual enviada antes (núcleos novos) é violeta. Ficou a cor da referência; a confirmar.
+- Cor do Voltrix: o TXT fala em losangular amarelo e a referência visual enviada antes era violeta. Decisão do usuário: amarelo (modelo 3D, janela de energia, arcos do dash e da habilidade, ícone do hangar). A forma continua a da referência.

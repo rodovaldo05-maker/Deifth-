@@ -17,7 +17,7 @@ const TAU = Math.PI * 2;
 export const CORE_LOOK = {
   ignis: { glow: 0xff4a12, hot: 0xffc860, paint: 0xa3201a },
   cryon: { glow: 0x4cc4ff, hot: 0xe6f8ff, paint: 0xdcefff },
-  voltrix: { glow: 0x9a4dff, hot: 0xe8deff, paint: 0x2a2236 },
+  voltrix: { glow: 0xffb30f, hot: 0xfff0b0, paint: 0x2e2a1e, haloK: 0.42, emisK: 0.5 },
   aegiron: { glow: 0x5cff2a, hot: 0xffe04a, paint: 0x2c3326 },
   nexoris: { glow: 0x22f0c8, hot: 0xd8fff4, paint: 0x22302e },
 };
@@ -51,10 +51,10 @@ const TEX = {
     for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.18})`; g.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 2, 1 + rnd() * 2); }
     g.strokeStyle = 'rgba(220,245,255,.35)'; for (let i = 0; i < 10; i++) { const a = rnd() * TAU; jag(g, n / 2, n / 2, a, n * 0.5, 1, 1); }
   }),
-  veins: (L) => canvasTex('veins', (g, n) => { // janela do Voltrix: campo violeta com veias de descarga
-    const r = g.createRadialGradient(n / 2, n / 2, 6, n / 2, n / 2, n * 0.7); r.addColorStop(0, '#5a3aff'); r.addColorStop(0.5, '#3a1a9a'); r.addColorStop(1, '#12062e');
-    g.fillStyle = r; g.fillRect(0, 0, n, n); g.shadowColor = '#c8a0ff'; g.shadowBlur = 5;
-    g.strokeStyle = 'rgba(210,190,255,.9)'; for (let i = 0; i < 12; i++) jag(g, rnd() * n, rnd() * n, rnd() * TAU, n * 0.5, 1.6, 2);
+  veins: (L) => canvasTex('veins', (g, n) => { // janela do Voltrix: campo amarelo elétrico com veias de descarga
+    const r = g.createRadialGradient(n / 2, n / 2, 6, n / 2, n / 2, n * 0.7); r.addColorStop(0, '#e8b820'); r.addColorStop(0.5, '#7a5206'); r.addColorStop(1, '#1e1202');
+    g.fillStyle = r; g.fillRect(0, 0, n, n); g.shadowColor = '#fff0a0'; g.shadowBlur = 5;
+    g.strokeStyle = 'rgba(255,250,215,.9)'; for (let i = 0; i < 12; i++) jag(g, rnd() * n, rnd() * n, rnd() * TAU, n * 0.5, 1.6, 2);
   }),
   hexgrid: (L) => canvasTex('hexgrid', (g, n) => { // janela do Aegiron: campo de força em colmeia
     const r = g.createRadialGradient(n / 2, n / 2, 6, n / 2, n / 2, n * 0.7); r.addColorStop(0, '#f6ff9a'); r.addColorStop(0.45, '#8ae82a'); r.addColorStop(1, '#1c4a08');
@@ -269,7 +269,7 @@ function voltrix(root, M, look) {
     A.addM('glass', G.cyl(0.13, 0.13, 0.42, 18), base.clone());
     A.addM('tube', G.coil(0.085, 0.34, 6, 0.012), base.clone());
     for (const y of [-0.24, 0.24]) { A.addM('dark2', G.cyl(0.15, 0.15, 0.08, 18), base.clone().multiply(T(0, y, 0))); A.addM('brass', G.cyl(0.155, 0.155, 0.03, 18), base.clone().multiply(T(0, y * 0.78, 0))); }
-    // cabos violetas em laço por fora
+    // cabos amarelos em laço por fora
     const p = (ang, r, z) => [Math.cos(ang) * r, Math.sin(ang) * r, z];
     A.add('tube', hose([p(a - 0.45, 0.95, -0.05), p(a - 0.2, 1.12, 0.0), p(a + 0.2, 1.12, 0.0), p(a + 0.45, 0.95, -0.05)], 0.03, 16));
   }
@@ -305,7 +305,7 @@ function voltrix(root, M, look) {
     lg.attributes.position.needsUpdate = true;
   };
   regen(1);
-  const h = halo(look.glow, 1.3); h.position.z = 0.5; root.add(h);
+  const h = halo(new THREE.Color(look.glow).multiplyScalar(look.haloK || 1), 1.3); h.position.z = 0.5; root.add(h);
   let acc = 0;
   mv.push((t, dt, b) => {
     for (const [g, d] of cond) g.position.copy(d).multiplyScalar(0.11 * b);
@@ -428,7 +428,8 @@ export function buildCoreModel(core) {
     update(dt, power = 1, boost = 0) {
       t += dt;
       const pulse = 0.85 + 0.15 * Math.sin(t * (2 + boost * 6));
-      for (const [m, base] of M.emis) m.emissiveIntensity = base * pulse * power * (1 + boost * 0.8);
+      const ek = look.emisK || 1;   // amarelo é muito mais luminoso que as outras cores: compensa o bloom
+      for (const [m, base] of M.emis) m.emissiveIntensity = base * ek * pulse * power * (1 + boost * 0.8);
       for (const f of movers) f(t, dt, boost);
     },
   };

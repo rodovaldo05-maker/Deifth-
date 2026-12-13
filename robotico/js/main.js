@@ -358,7 +358,7 @@ class Game {
     if (cc.id === 'ignis' && cc.active > 0 && Math.random() < dts * 20) V.embers(_v[2], col, 2, 0.25, 1.6);
     if (cc.id === 'voltrix' && cc.window > 0 && Math.random() < dts * 9) {
       const b = a.rig.bones; const s = Math.random() < 0.5 ? '_L' : '_R';
-      if (b['thigh' + s] && b['foot' + s]) V.lightning(b['thigh' + s].getWorldPosition(_v[3]), b['foot' + s].getWorldPosition(_v[4]), 0xc89cff, 0.07, 7, 0.12);
+      if (b['thigh' + s] && b['foot' + s]) V.lightning(b['thigh' + s].getWorldPosition(_v[3]), b['foot' + s].getWorldPosition(_v[4]), 0xffe680, 0.07, 7, 0.12);
     }
     // barreira do Aegiron: casca hexagonal translúcida (opacidade segue a barreira restante)
     if (cc.id === 'aegiron' && cc.active > 0) {
@@ -418,7 +418,7 @@ class Game {
         case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;
         case 'cannonCharge': A.cannonCharge(a.center, 1.1); break;
         case 'heavyCharge': A.charge(a.center, 0.55, 80); break;
-        case 'dash': A.dash(e.pos, e.voltrix); V.dust(e.pos, a.groundMat, 10, 0.6, 0.4); if (e.voltrix) V.lightning(_v[0].copy(e.pos).add(_v[1].set(0, 1.2, 0)), _v[2].copy(e.pos).addScaledVector(e.dir, 4).add(_v[3].set(0, 1.2, 0)), 0xc89cff, 0.15, 10, 0.3); break;
+        case 'dash': A.dash(e.pos, e.voltrix); V.dust(e.pos, a.groundMat, 10, 0.6, 0.4); if (e.voltrix) V.lightning(_v[0].copy(e.pos).add(_v[1].set(0, 1.2, 0)), _v[2].copy(e.pos).addScaledVector(e.dir, 4).add(_v[3].set(0, 1.2, 0)), 0xffe680, 0.15, 10, 0.3); break;
         case 'jump': A.jump(e.pos); V.dust(e.pos, a.groundMat, 8, 0.5, 0.5); break;
         case 'land': A.step(e.pos, e.mat, 1 + e.strength * 2, mass); V.dust(e.pos, e.mat, Math.round(6 + e.strength * 18), 0.9, 0.5); cam.addTrauma(Math.min(0.4, e.strength * 0.25) * this.settings.shake); if (e.strength > 1) V.ring(e.pos, 0xc8b8a0, 0.3, 2.2 * Math.min(2, e.strength), 0.35); break;
         case 'water': V.splash(e.pos, 22, 1.2); A.impact(e.pos, 'water', 1); break;
