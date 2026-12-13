@@ -1,12 +1,12 @@
 // Renderizador: ACES, sRGB, sombras seletivas, bloom, MSAA/FXAA, escala de resolução e qualidade adaptativa.
 // Reduz efeitos antes de comprometer responsividade (guia 13).
 import * as THREE from 'three';
-import { EffectComposer } from '../../vendor/three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from '../../vendor/three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../../vendor/three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from '../../vendor/three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from '../../vendor/three/addons/postprocessing/ShaderPass.js';
-import { FXAAShader } from '../../vendor/three/addons/shaders/FXAAShader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 export const QUALITY = {
   baixo: { res: 0.6, shadows: true, shadowMap: 1024, bloom: false, msaa: 0, fxaa: false, grass: 0.25, particles: 0.45, maxDpr: 1 },

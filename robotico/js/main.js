@@ -8,7 +8,7 @@ import { PhysicsWorld } from './physics/world.js';
 import { Combat } from './game/combat.js';
 import { MechActor } from './game/actor.js';
 import { ThirdPersonCamera } from './game/camera.js';
-import { Input } from './game/input.js';
+import { Input, lockPointer } from './game/input.js';
 import { AudioEngine } from './game/audio.js';
 import { TrainingDummy, SentinelDrone } from './game/drone.js';
 import { Invokar } from './boss/invokar.js';
@@ -181,7 +181,7 @@ class Game {
     this.input.clear(); this.input.enabled = true;
     this.hud.show(true); this.hud.setTouch(this.isTouch); this.touch.setActive(this.isTouch);
     this.hud.warn('obj', mode === 'training' ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'NEUTRALIZE O TITÃ INVOKAR · NÚCLEO E RADIADORES SÃO PONTOS FRACOS', 'info', 4.5);
-    if (!this.isTouch && this.settings.pointerLock) this.R.r.domElement.requestPointerLock?.();
+    if (!this.isTouch && this.settings.pointerLock) lockPointer(this.R.r.domElement);
     this.save.progress.sessions = this.save.progress.sessions || 0;
     this.audio.ui('confirm');
   }
@@ -205,7 +205,7 @@ class Game {
     this.menus.close(); this.paused = false; this.input.clear(); this.input.enabled = true;
     this.arena.station.userData.working = false;
     this.touch.setActive(this.isTouch); this.hud.show(true);
-    if (!this.isTouch && this.settings.pointerLock) this.R.r.domElement.requestPointerLock?.();
+    if (!this.isTouch && this.settings.pointerLock) lockPointer(this.R.r.domElement);
     this.last = performance.now();
   }
   quitToTitle(silent) {

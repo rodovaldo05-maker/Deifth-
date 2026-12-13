@@ -7,6 +7,9 @@ const KEYS = {
 const PRESS = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'dash', KeyF: 'interact', KeyE: 'ability', KeyR: 'swap', KeyT: 'lock', Tab: 'lock', KeyJ: 'attack', KeyV: 'camera', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Escape: 'pause', KeyP: 'pause' };
 const HOLD = { KeyJ: 'attack', KeyK: 'aim', KeyC: 'defend', KeyX: 'walk' };
 
+// Trava do ponteiro tolerante: em iframes isolados (sandbox) o pedido pode ser recusado ou lançar exceção.
+export function lockPointer(el) { try { const p = el && el.requestPointerLock && el.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* recusado */ } }
+
 export class Input {
   constructor(el, settings) {
     this.el = el; this.settings = settings;
@@ -50,7 +53,7 @@ export class Input {
     window.addEventListener('blur', () => { this.keys.clear(); for (const k in this.held) this.held[k] = false; this.mouse.l = this.mouse.r = false; });
     el.addEventListener('mousedown', (e) => {
       if (!this.enabled || e.pointerType === 'touch') return;
-      if (this.settings.pointerLock !== false && !this.pointerLocked && !this.isTouch) { el.requestPointerLock?.(); return; }
+      if (this.settings.pointerLock !== false && !this.pointerLocked && !this.isTouch) { lockPointer(el); return; }
       if (e.button === 0) { this.mouse.l = true; this.edges.add('attackDown'); }
       if (e.button === 2) this.mouse.r = true;
       if (e.button === 1) { this.edges.add('lock'); e.preventDefault(); }

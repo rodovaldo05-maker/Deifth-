@@ -16,11 +16,16 @@ python3 -m http.server 8000
 # abra http://localhost:8000/index.html
 ```
 
+A Three.js r170 fica em `vendor/three/` e é carregada pelo importmap (`three` e `three/addons/`). Para publicar como
+artefato (página hospedada), a cópia publicada usa o mesmo importmap apontando para
+`https://cdn.jsdelivr.net/npm/three@0.170.0/` (`build/three.module.min.js` e `examples/jsm/`), arquivos idênticos byte a byte
+aos de `vendor/` (conferido com `cmp`); o restante (`index.html`, `css/`, `js/`) vai sem alteração.
+
 Páginas:
 
 | Página | O que mostra |
 |---|---|
-| `index.html` | O jogo: título, hangar, configurações, treinamento, pausa, manutenção. Parâmetros: `touch=1\|0` (força o modo de toque), `q=baixo\|medio\|alto\|ultra`, `hitbox=1` |
+| `index.html` | O jogo: título, hangar, configurações, treinamento, batalha contra o Titã Invokar, pausa, manutenção. Parâmetros: `touch=1\|0` (força o modo de toque), `q=baixo\|medio\|alto\|ultra`, `hitbox=1` |
 | `tools/playtest.html` | Arena + Vanguard controlável (teclado/mouse/gamepad). Parâmetros: `noboot=1`, `hitbox=1` (mostra as caixas de colisão das peças; tecla **H** alterna), `selfcol=0` (desliga a autocolisão, para comparar), `w=lamina,fuzil,canhao`, `core=ignis\|cryon\|voltrix\|aegiron\|nexoris`, `q=baixo\|medio\|alto\|ultra`, `camdist=0.6` |
 | `tools/modelsheet.html` | Folha do modelo Vanguard (`?view=weapons` para as armas) |
 | `tools/rigview.html` | Esqueleto e articulações |
