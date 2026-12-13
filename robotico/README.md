@@ -102,7 +102,8 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 - **Menus**: título, hangar (chassis, atributos e derivados, 5 núcleos, ordem das armas, módulos com orçamento 6 pontos/3 módulos),
   configurações (Gráficos, Controles, Câmera, Áudio, Acessibilidade, Dados), pausa, equipamento, manutenção
   (abrir placas → remover → instalar → soldar → testar → reiniciar), resultados, referências e créditos.
-- **Treinamento**: 3 alvos hidráulicos (balançam, tombam e se reerguem) e drones sentinela feitos de peças separadas
+- **Treinamento**: 3 alvos hidráulicos (balançam, tombam e se reerguem) e drones sentinela opcionais (desligados por padrão; o painel
+  "DRONES SENTINELA" ao lado do ponto de partida liga/desliga e a escolha fica salva), feitos de peças separadas
   (orbitam, mantêm linha de visão, sinalizam o disparo, atiram projéteis esquiváveis, caem e se desmontam em peças).
 - Laço principal com simulação fixa de 60 Hz e renderização interpolada (opção 30 FPS), pausa ao perder foco,
   salvamento validado de equipamento, configurações e progresso.

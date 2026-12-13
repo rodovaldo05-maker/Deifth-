@@ -56,6 +56,8 @@ log('// treinamento');
 // treinamento
 await page.click('[data-a="train"]');
 await frames(240);   // inicialização do robô (3 s)
+report.dronesDefault = await page.evaluate(() => window.__game.enemies.filter((e) => e.isDrone).length);   // desligados por padrão
+await page.evaluate(() => window.__game.setTrainingDrones(true)); await frames(10);   // liga pelo mesmo caminho do painel (cobre o modelo do drone)
 report.training = await page.evaluate(() => { const g = window.__game; return { mode: g.mode, enemies: g.enemies.length, hudVisible: !g.hud.root.classList.contains('hidden'), booting: !!g.player.boot, pos: g.player.S.pos.toArray().map((v) => +v.toFixed(2)) }; });
 if (!touch) {
   await page.keyboard.down('KeyW'); await frames(90); await page.keyboard.up('KeyW');

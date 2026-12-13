@@ -167,16 +167,30 @@ class Game {
     }
     if (mode === 'training') {
       for (const p of A.dummySpots) { const d = new TrainingDummy(A.scene, this.world, p, Math.atan2(A.spawn.x - p.x, A.spawn.z - p.z)); this.enemies.push(d); this.combat.add(d); }
-      for (let i = 0; i < 2; i++) this._spawnDrone(i);
+      if (this.settings.trainingDrones) for (let i = 0; i < 2; i++) this._spawnDrone(i);
     }
+    A.setDronePanel(mode === 'training', mode === 'training' && !!this.settings.trainingDrones);
     this.mode = mode;
     this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0, weak: 0, staggers: 0, vents: 0, phase: 1, winT: 0 };
     this.input.clear(); this.input.enabled = true;
     this.hud.show(true); this.hud.setTouch(this.isTouch); this.touch.setActive(this.isTouch);
-    this.hud.warn('obj', mode === 'training' ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'NEUTRALIZE O TITÃ INVOKAR · NÚCLEO E RADIADORES SÃO PONTOS FRACOS', 'info', 4.5);
+    this.hud.warn('obj', mode === 'training' ? (this.settings.trainingDrones ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'TREINAMENTO · DERRUBE OS ALVOS · DRONES: PAINEL AO LADO') : 'NEUTRALIZE O TITÃ INVOKAR · NÚCLEO E RADIADORES SÃO PONTOS FRACOS', 'info', 4.5);
     if (!this.isTouch && this.settings.pointerLock) lockPointer(this.R.r.domElement);
     this.save.progress.sessions = this.save.progress.sessions || 0;
     this.audio.ui('confirm');
+  }
+  // drones do treinamento são opcionais (painel na área de treino); a escolha fica salva
+  setTrainingDrones(on) {
+    on = !!on; this.settings.trainingDrones = on; this._persist();
+    if (this.mode !== 'training') return;
+    const alive = this.enemies.filter((e) => e.isDrone && e.alive);
+    if (on) { for (let i = alive.length; i < 2; i++) this._spawnDrone(i); }
+    else {
+      for (let i = this.enemies.length - 1; i >= 0; i--) { const e = this.enemies[i]; if (e.isDrone) { this.combat.remove(e); e.dispose(); this.enemies.splice(i, 1); if (this.player.lock === e) { this.player.lock = null; this.player.lockAcq = 0; } } }
+      this.respawnQ.length = 0;
+    }
+    this.arena.setDronePanel(true, on);
+    if (this.hud) this.hud.warn('drones', on ? 'DRONES SENTINELA ATIVADOS' : 'DRONES SENTINELA DESATIVADOS', on ? '' : 'ok', 1.8);
   }
   _spawnDrone(i) {
     const spots = this.arena.droneSpots, p = spots[i % spots.length].clone();
@@ -292,7 +306,7 @@ class Game {
       if (e.remove) { this.combat.remove(e); e.dispose(); this.enemies.splice(i, 1); }
     }
     for (const r of this.respawnQ) r.t -= dt;
-    while (this.respawnQ.length && this.respawnQ[0].t <= 0) { const r = this.respawnQ.shift(); if (this.enemies.filter((e) => e.isDrone && e.alive).length < 3) this._spawnDrone(r.i); }
+    while (this.respawnQ.length && this.respawnQ[0].t <= 0) { const r = this.respawnQ.shift(); if (this.mode === 'training' && this.settings.trainingDrones && this.enemies.filter((e) => e.isDrone && e.alive).length < 3) this._spawnDrone(r.i); }
     if (this.boss && !this.boss.alive && !this.player.dead) {
       S.winT += dt;
       if (S.winT > 5.5 && !this._resultsShown) { this._resultsShown = true; this._results(true); }
@@ -542,7 +556,7 @@ class Game {
     }
     this.cam.addTrauma(0.15 * this.settings.shake);
   }
-  _arenaEvent(e) { if (!this.audio) return; if (e.type === 'elevator') { this.audio.hydraulic(e.pos, 1.4); this.audio.click(e.pos, 1500, 0.4); } else this.audio.hydraulic(e.pos, 0.9); }
+  _arenaEvent(e) { if (e.type === 'dronePanel') { this.setTrainingDrones(!this.settings.trainingDrones); if (this.audio) this.audio.click(e.pos, 1900, 0.35); return; } if (!this.audio) return; if (e.type === 'elevator') { this.audio.hydraulic(e.pos, 1.4); this.audio.click(e.pos, 1500, 0.4); } else this.audio.hydraulic(e.pos, 0.9); }
   _breakEvent(b) { if (!this.vfx) return; this.vfx.dust(b.pos, b.matName, 22, 0.8, 0.8); this.audio.impact(b.pos, b.matName, 1.4); }
 }
 

@@ -697,6 +697,32 @@ if (want('cores')) {
   check('nexoris: ancoragem só em piso metálico', N.anchorMetal.anchored && N.anchorMetal.knock < 1 && !N.anchorStone.anchored, { metal: N.anchorMetal, stone: N.anchorStone });
 }
 
+// ---------- painel dos drones da área de treino (drones opcionais, pedido do usuário) ----------
+if (want('drones')) {
+  log('cenário: painel dos drones');
+  const R = {};
+  const cnt = () => T(() => { const g = window.__game; return { drones: g.enemies.filter((e) => e.isDrone && e.alive).length, on: g.arena.dronePanel.on, saved: g.settings.trainingDrones, saved2: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /robotico/i.test(k)) || 'null') || '{}')?.settings?.trainingDrones ?? null, q: g.respawnQ.length }; });
+  R.start = await T(() => { const g = window.__game; g.settings.trainingDrones = false; g.startMode('training'); T.step(5); return { drones: g.enemies.filter((e) => e.isDrone).length, panel: g.arena.dronePanel.enabled, on: g.arena.dronePanel.on }; });
+  await ready(3.2, 33.5, Math.PI / 2);
+  R.target = await T(() => { T.step(3); const it = window.__game.player.interactTarget; return it ? { id: it.id, label: it.label } : null; });
+  await tap('int'); await T(() => T.step(70)); R.on = await cnt();
+  R.target2 = await T(() => { const it = window.__game.player.interactTarget; return it ? it.label : null; });
+  await shot('c_painel_drones.png');
+  await tap('int'); await T(() => T.step(70)); R.off = await cnt();
+  R.noRespawn = await T(() => { const g = window.__game; g.respawnQ.push({ t: 0.1, i: 0 }); T.step(30); return g.enemies.filter((e) => e.isDrone).length; });
+  R.boss = await T(() => { const g = window.__game; g.arena.setDronePanel(false, false); const it = g.arena.interactables.find((i) => i.id === 'drones'); const av = it.available(g.player); g.arena.setDronePanel(true, false); return av; });
+  await ready();
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.drones = R;
+  check('drones: desligados ao entrar no treino (padrão), painel disponível', R.start.drones === 0 && R.start.panel && !R.start.on, R.start);
+  check('drones: painel oferece ATIVAR DRONES ao chegar perto', R.target && R.target.id === 'drones' && R.target.label === 'ATIVAR DRONES', R.target);
+  check('drones: INTERAGIR no painel liga 2 drones e salva a escolha', R.on.drones === 2 && R.on.on && R.on.saved === true, R.on);
+  check('drones: painel passa a oferecer DESATIVAR DRONES', R.target2 === 'DESATIVAR DRONES', R.target2);
+  check('drones: INTERAGIR de novo remove os drones, limpa a fila e salva', R.off.drones === 0 && !R.off.on && R.off.saved === false && R.off.q === 0, R.off);
+  check('drones: desligados, a fila de reaparecimento não traz drones', R.noRespawn === 0, R.noRespawn);
+  check('drones: painel indisponível fora do treinamento', R.boss === false, R.boss);
+}
+
 // ---------- áudio e VFX do cap. 12: distorção limitada, servo contínuo, timbre por núcleo, prioridade de vozes ----------
 if (want('audiovfx')) {
   log('cenário: áudio e distorção');

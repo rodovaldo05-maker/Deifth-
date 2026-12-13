@@ -409,6 +409,37 @@ export function buildArena(renderer, o = {}) {
     const btn = new THREE.Mesh(G.cyl(0.07, 0.07, 0.05, 12), M.red); btn.rotation.x = Math.PI / 2 - 0.35; btn.position.set(0.32, 1.1, 0.3); terminal.add(btn);
     if (world) world.addBox(new V3(13.5, 0.75, 31), new V3(0.35, 0.75, 0.5), { material: 'metal' });
   }
+  // painel dos drones de treino: liga/desliga os drones sentinela (pedido do usuário; o estado fica salvo)
+  const dronePanel = new THREE.Group(); dronePanel.position.set(5, 0, 33.5); dronePanel.rotation.y = -Math.PI / 2; scene.add(dronePanel);
+  const dpCanvas = document.createElement('canvas'); dpCanvas.width = 256; dpCanvas.height = 160;
+  const dpTex = new THREE.CanvasTexture(dpCanvas); dpTex.colorSpace = THREE.SRGBColorSpace;
+  const dpLamp = new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff2a14, emissiveIntensity: 2.4 });
+  {
+    const base = new THREE.Mesh(G.box(1.3, 0.12, 0.9), M.hazard); base.position.y = 0.06; base.receiveShadow = true; dronePanel.add(base);
+    const body = new THREE.Mesh(G.box(0.9, 1.25, 0.6), M.darkMetal); body.position.y = 0.68; body.castShadow = true; dronePanel.add(body);
+    const head = new THREE.Mesh(G.box(1.25, 0.85, 0.25), M.metal); head.position.set(0, 1.5, 0.05); head.rotation.x = -0.35; head.castShadow = true; dronePanel.add(head);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.66), new THREE.MeshBasicMaterial({ map: dpTex, toneMapped: false })); scr.position.set(0, 1.52, 0.19); scr.rotation.x = -0.35; dronePanel.add(scr);
+    const btn = new THREE.Mesh(G.cyl(0.08, 0.08, 0.05, 12), dpLamp); btn.rotation.x = Math.PI / 2 - 0.35; btn.position.set(0.36, 1.12, 0.3); dronePanel.add(btn);
+    const mast = new THREE.Mesh(G.cyl(0.04, 0.04, 0.7, 6), M.darkMetal); mast.position.set(-0.5, 2.25, -0.05); dronePanel.add(mast);
+    const lamp = new THREE.Mesh(G.cyl(0.13, 0.13, 0.2, 12), dpLamp); lamp.position.set(-0.5, 2.68, -0.05); dronePanel.add(lamp);
+    if (world) world.addBox(new V3(5, 0.85, 33.5), new V3(0.35, 0.85, 0.62), { material: 'metal' });
+  }
+  const drawDronePanel = (on, enabled) => {
+    const c = dpCanvas.getContext('2d'), W = dpCanvas.width, H = dpCanvas.height;
+    c.fillStyle = '#061016'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = on ? '#2aff6a' : '#ff3a24'; c.lineWidth = 6; c.strokeRect(5, 5, W - 10, H - 10);
+    c.fillStyle = '#9fe8ff'; c.font = 'bold 21px sans-serif'; c.textAlign = 'center'; c.fillText('DRONES SENTINELA', W / 2, 42);
+    // ícone: drone simples (corpo + rotores)
+    c.strokeStyle = '#9fe8ff'; c.lineWidth = 3; c.beginPath(); c.arc(W / 2, 78, 9, 0, Math.PI * 2); c.stroke();
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(W / 2 + s * 9, 78); c.lineTo(W / 2 + s * 30, 70); c.stroke(); c.beginPath(); c.ellipse(W / 2 + s * 34, 68, 14, 4, 0, 0, Math.PI * 2); c.stroke(); }
+    c.fillStyle = on ? '#2aff6a' : '#ff3a24'; c.font = 'bold 30px sans-serif'; c.fillText(on ? 'ATIVADOS' : 'DESATIVADOS', W / 2, 128);
+    if (!enabled) { c.fillStyle = 'rgba(6,16,22,.75)'; c.fillRect(0, 0, W, H); c.fillStyle = '#7a8a94'; c.font = 'bold 22px sans-serif'; c.fillText('SÓ NO TREINAMENTO', W / 2, 88); }
+    dpTex.needsUpdate = true;
+    dpLamp.emissive.setHex(!enabled ? 0x303840 : on ? 0x2aff6a : 0xff2a14);
+  };
+  const dpState = { enabled: false, on: false };
+  const setDronePanel = (enabled, on) => { dpState.enabled = !!enabled; dpState.on = !!on; drawDronePanel(dpState.on, dpState.enabled); };
+  setDronePanel(false, false);
   // elevador cinemático (objeto móvel)
   const elevMesh = new THREE.Mesh(G.merge([G.box(4.4, 0.5, 4.4), G.place(G.box(4.5, 0.08, 0.3), [0, 0.27, 2.1]), G.place(G.box(4.5, 0.08, 0.3), [0, 0.27, -2.1])]), M.metal);
   elevMesh.castShadow = true; elevMesh.receiveShadow = true; scene.add(elevMesh);
@@ -471,6 +502,12 @@ export function buildArena(renderer, o = {}) {
     activate: () => { elev.target = elev.target < 1 ? 4.25 : 0.25; elev.moving = true; if (o.onEvent) o.onEvent({ type: 'elevator', pos: new V3(elev.x, elev.y, elev.z) }); },
   });
   interactables.push({
+    id: 'drones', kind: 'terminal', get label() { return dpState.on ? 'DESATIVAR DRONES' : 'ATIVAR DRONES'; },
+    pos: new V3(4.1, 0, 33.5), radius: 0.3, handPoint: new V3(4.65, 1.15, 33.86), frames: 52,
+    available: () => dpState.enabled,
+    activate: () => { if (o.onEvent) o.onEvent({ type: 'dronePanel', pos: new V3(5, 1.2, 33.5) }); },
+  });
+  interactables.push({
     id: 'estacao', kind: 'station', label: 'MANUTENÇÃO', pos: new V3(26, 0, 22), radius: 1.6, handPoint: new V3(26, 1.4, 20.2), frames: 46,
     available: (a) => !a.combatT || a.combatT <= 0,
     activate: (a, ctx) => { if (ctx && ctx.openMaintenance) ctx.openMaintenance(a); },
@@ -516,7 +553,7 @@ export function buildArena(renderer, o = {}) {
   const setShadowSize = (n) => { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } };
 
   return {
-    scene, world, interactables, props, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
+    scene, world, interactables, props, setDronePanel, dronePanel: dpState, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
     spawn: new V3(0, 0.02, 30), spawnYaw: Math.PI, bossSpawn: new V3(0, 0.02, -14),
     dummySpots: [new V3(-6, 0.02, 8), new V3(0, 0.02, 4), new V3(6, 0.02, 8)],
     droneSpots: [new V3(-14, 4, -6), new V3(14, 4.5, -10), new V3(0, 5, -20)],

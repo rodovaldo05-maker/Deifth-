@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS = {
   buttonScale: 1.0, buttonOpacity: 0.95, hudScale: 1.0,
   camDistance: 1.0, shake: 0.7, fov: 62, cineCam: true,
   master: 0.8, sfx: 0.9, machine: 0.8, ui: 0.7,
-  reduceFlash: false, showFps: false, haptics: true, camFollow: true, hitboxes: false,
+  reduceFlash: false, trainingDrones: false, showFps: false, haptics: true, camFollow: true, hitboxes: false,
   layout: null,             // posições customizadas dos botões { id: {x,y} } em fração da tela
 };
 export const DEFAULT_LOADOUT = { chassis: 'vanguard', core: 'ignis', weapons: ['lamina', 'fuzil', 'canhao'], modules: ['criorradiador', 'capacitor'] };
