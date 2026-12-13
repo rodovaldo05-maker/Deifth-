@@ -811,11 +811,14 @@ export class MechRig {
     for (const p of this.pistons) p.update(dt);
     for (const m of this.mechs) m.update(dt);
     const heat = st.heat ?? 0;
-    for (const f of this.fans) { f.target = 300 + heat * 2600; f.update(dt); }
-    for (const l of this.louvers) { l.target = Math.min(1, Math.max(0, (heat - 0.25) / 0.6)); l.update(dt); }
-    for (const t of this.thrusters) { t.target = st.thrust ?? 0; if (st.thrustDir) t.gimbal.copy(st.thrustDir); t.update(dt); }
+    // canais do núcleo (cap. 09): bombas/anéis aceleram ventoinhas, ventilação/radiadores abrem venezianas,
+    // bocais se orientam (Voltrix), base e amortecedores (Aegiron) abrem as âncoras
+    const C = st.core || {};
+    for (const f of this.fans) { f.target = 300 + heat * 2600 + (C.pumps || 0) * 2200 + (C.rings || 0) * 900; f.update(dt); }
+    for (const l of this.louvers) { l.target = Math.min(1, Math.max(0, (heat - 0.25) / 0.6, C.vents || 0, C.radiators || 0)); l.update(dt); }
+    for (const t of this.thrusters) { t.target = Math.max(st.thrust ?? 0, (C.nozzles || 0) * 0.12); if (st.thrustDir) t.gimbal.copy(st.thrustDir); t.update(dt); }
     for (const a of this.aero) a.extra = -(st.aero ?? 0) * 0.5; // placas retraem com velocidade
-    for (const a of this.anchors) { a.deploy += ((st.anchor ? 1 : 0) - a.deploy) * Math.min(1, dt * 8); a.pivot.rotation.x = a.deploy * 1.1; a.pivot.position.y = -a.deploy * 0.02 + (a.pivot.userData.y0 ?? (a.pivot.userData.y0 = a.pivot.position.y)); }
+    for (const a of this.anchors) { a.deploy += (Math.max(st.anchor ? 1 : 0, C.base || 0) - a.deploy) * Math.min(1, dt * 8); a.pivot.rotation.x = a.deploy * 1.1; a.pivot.position.y = -a.deploy * 0.02 + (a.pivot.userData.y0 ?? (a.pivot.userData.y0 = a.pivot.position.y)); }
     this.coreEmitter.update(dt, st.power ?? 1, st.boost ?? 0);
     if (this.backEmitter) this.backEmitter.update(dt, st.power ?? 1, st.boost ?? 0);
   }

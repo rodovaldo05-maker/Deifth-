@@ -67,9 +67,13 @@ export function readContext(world, origin, yaw, L, opts = {}) {
   const ys = hs.map((h) => h.point.y);
   const spread = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
   const flatNormals = hs.filter((h) => h.normal.y > 0.97).length;
+  // degraus: níveis planos distintos; os pontos elevados também precisam ser planos (beira de rampa não é escada)
+  const yMin = ys.length ? Math.min(...ys) : 0;
+  const high = hs.filter((h) => h.point.y > yMin + 0.12);
+  const highFlat = high.length >= 1 && high.every((h) => h.normal.y > 0.97);
   const slope = Math.acos(clamp(nAvg.y, -1, 1));
   let kind = 'chao';
-  if (spread > 0.15 && flatNormals >= hs.length - 1 && hs.length >= 4) kind = 'escada';
+  if (spread > 0.15 && highFlat && flatNormals >= hs.length - 1 && hs.length >= 4) kind = 'escada';
   else if (slope > 8 * Math.PI / 180) kind = 'rampa';
   if (debris >= 2) kind = 'destrocos';
   // subida da rampa no plano (direção oposta à componente horizontal da normal)

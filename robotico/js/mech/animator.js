@@ -79,7 +79,8 @@ export class MechAnimator {
   _idealFoot(pos, yaw, s, out, width = 1) {
     const c = Math.cos(yaw), sn = Math.sin(yaw);
     // eixo esquerdo do corpo = (cos, 0, -sin)
-    return out.set(pos.x + c * this.stanceW * s * width, pos.y, pos.z - sn * this.stanceW * s * width);
+    const w = this.stanceW * s * width * (this.stanceK || 1);
+    return out.set(pos.x + c * w, pos.y, pos.z - sn * w);
   }
   // Raycast vertical no chão real (pés nunca flutuam persistentemente)
   _ground(p, foot) {
@@ -1022,6 +1023,11 @@ export class MechAnimator {
       }
       const anc = sp.col ? sp.col.toWorld(sp.local, _v[9]) : _v[9].copy(sp.local);
       if (!footLike) anc.y += 0.05;
+      // o corpo subiu além do alcance do braço: a palma sai do apoio (não fica esticada no limite)
+      if (from && sp.stepK >= 1 && anc.distanceTo(from) > reach + 0.02) {
+        sp.has = false; sp.relK = 0; sp.from.copy(sp.last); sp.desired.set(1e9, 0, 1e9);
+        out.lerpVectors(sp.from, out, 0); sp.last.copy(out); return out;
+      }
       if (sp.stepK < 1) {
         sp.stepK = Math.min(1, sp.stepK + dfr / 9);
         const e = smooth(sp.stepK);
@@ -1090,7 +1096,7 @@ export class MechAnimator {
     const wRoll = roll ? smooth((fr - 4) / 8) * (1 - smooth((fr - 24) / 8)) : 0;
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
-      let T = supTgt(side === 'L' ? 'lh' : 'rh', new V3(), false, M * 0.35, 0, 0, b['upperArm_' + side].getWorldPosition(new V3()), d.armLen * 1.12);
+      let T = supTgt(side === 'L' ? 'lh' : 'rh', new V3(), false, M * 0.35, 0, 0, b['upperArm_' + side].getWorldPosition(new V3()), d.armLen * 1.06);
       const sp = R.sup[side === 'L' ? 'lh' : 'rh'];
       R.weak[side] = !!(sp && sp.has && sp.weak);
       if (R.armDamaged === side) { T = b['upperArm_' + side].getWorldPosition(new V3()).addScaledVector(UPV, -d.armLen * 0.8).addScaledVector(belly, 0.15); }

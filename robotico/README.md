@@ -83,6 +83,8 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 - Animação procedural: passada com IK e pés plantados, giro, salto (preparação/ar/aterrissagem), dash, combos de lâmina,
   ataque pesado, mira e tiro (fuzil/canhão com carga e recuo), defesa, troca de arma com encaixe, interação, habilidade.
 - Sistemas internos: energia, temperatura por zonas com histerese crítica, pressão hidráulica, condição por parte, módulos, núcleos.
+- Núcleos pelo cap. 09: uma ativa e uma passiva cada (Sobrecarga de Atuadores, Resfriamento Forçado, Impulso de Alta
+  Frequência, Blindagem Adaptativa, Inversão de Polaridade), com fases de entrada/sustentação/saída nos mecanismos do corpo.
 - Combate: varredura contínua da lâmina, projéteis com colisão e linha de visão, explosões, esquiva por dash, defesa.
 - Texturas do cenário refeitas com ruído fractal e relevo, em famílias distintas: plataforma metálica com linhas de
   energia vermelhas (ref. `refs/mapa_invokar.webp`), rocha basáltica, ruínas em arenito, grama.

@@ -551,14 +551,14 @@ if (want('recovery')) {
   const C = {};
   C.chao = await knock(1.5, 30, Math.PI, [0, 1]);
   C.chaoFrente = await knock(1.5, 30, Math.PI, [0, -1]);
-  C.rampa = await knock(-28.5, 21, 0, [0, 1], { soft: 0.3 });
+  C.rampa = await knock(-31, 21, -Math.PI / 2, [1, 0], { soft: 0.3 });
   C.escada = await knock(-38, 32.4, 0, [0, -1], { st: 40, launch: 1.2 });
   C.destrocos = await knock(-11.5, 39.6, 0, [0, 1], { st: 50, launch: 1.6 });
   C.perna = await knock(1.5, 30, Math.PI, [0, 1], { leg: 'L' });
   C.parede = await knock(-22, 25.5, Math.PI / 2, [1, 0], { soft: 0.3 });
   // REC_SHOTS=1: capturas dos quadros-chave (rec_<caso>_<quadro>.png)
   if (process.env.REC_SHOTS) {
-    for (const [name, x, z, yaw, dir, soft] of [['chao', 1.5, 30, Math.PI, [0, -1], 0], ['escada', -38, 32.4, 0, [0, -1], 0], ['rampa', -28.5, 21, 0, [0, 1], 0.3], ['destrocos', -11.5, 39.6, 0, [0, 1], 0], ['parede', -22, 25.5, Math.PI / 2, [1, 0], 0.3]]) {
+    for (const [name, x, z, yaw, dir, soft] of [['chao', 1.5, 30, Math.PI, [0, -1], 0], ['escada', -38, 32.4, 0, [0, -1], 0], ['rampa', -31, 21, -Math.PI / 2, [1, 0], 0.3], ['destrocos', -11.5, 39.6, 0, [0, 1], 0], ['parede', -22, 25.5, Math.PI / 2, [1, 0], 0.3]]) {
       await T(([x, z, yaw, dir, soft]) => {
         const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
         T.ready(1.5, 30, yaw);
@@ -587,6 +587,107 @@ if (want('recovery')) {
   check('sem apoio firme: rasteja e replaneja (no máximo 2 ciclos) e levanta', C.destrocos.crawl >= 1 && C.destrocos.crawl <= 2 && C.destrocos.mode === 'ground', { crawl: C.destrocos.crawl, t: C.destrocos.recT });
   check('parede: apoio na parede detectado e levanta', C.parede.wall && C.parede.mode === 'ground', { wall: C.parede.wall, t: C.parede.recT, ctx: C.parede.ctx });
   check('perna danificada: perna boa assume (danificada atrás) e propulsores auxiliam', C.perna.legBack > 0.08 && C.perna.thrust > 0.3 && C.perna.recT > C.chao.recT, { legBack: C.perna.legBack, thrust: C.perna.thrust, t: [C.perna.recT, C.chao.recT] });
+}
+
+// ---------- 7) núcleos (cap. 09): ativa, passiva e fases de entrada/sustentação/saída ----------
+if (want('cores')) {
+  log('cenário: núcleos');
+  const R = await page.evaluate(async () => {
+    const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
+    const { CoreController } = await import('./js/game/cores.js');
+    const { CORE_BY_ID } = await import('./js/data/equipment.js');
+    const equip = (id) => { T.ready(1.5, 30, Math.PI); a.coreDef = CORE_BY_ID[id]; a.coreCtl = new CoreController(a, CORE_BY_ID[id]); a.sys.coreId = id; a.sys.heatGenMul = 1 - (id === 'cryon' ? 0.15 : 0); a.sys.energy = a.sys.maxEnergy; T.step(5); };
+    const activate = () => { const ok = a.coreCtl.begin(a.sys); if (ok) a._startAction({ kind: 'ability', name: 'ability', frames: 40, event: 18 }); return ok; };
+    const setTemp = (t) => { for (const z of Object.keys(a.sys.T)) a.sys.T[z] = t; };
+    const untilPh = (name, f) => { for (let i = 0; i < 1200; i++) { T.step(1); const p = a.coreCtl.ph; if (p && p.name === name && p.f >= f) return true; } return false; };
+    const M = () => ({ ...Object.fromEntries(Object.entries(a.coreCtl.mech).map(([k, v]) => [k, +v.toFixed(2)])) });
+    const out = {};
+    // IGNIS
+    equip('ignis');
+    { const r = {}; setTemp(45);
+      r.on = activate(); untilPh('entry', 8); r.f8 = M(); untilPh('entry', 29); r.f30 = M();
+      r.mods = { phys: a.coreCtl.dmgMul(50, true), proj: a.coreCtl.dmgMul(50, false), stab: a.coreCtl.stabOutMul(), atk: a.coreCtl.atkSpeedMul(), move: a.coreCtl.moveMul() };
+      const t0 = a.sys.temperature; T.step(120); r.heatRate = +((a.sys.temperature - t0) / 2).toFixed(2);
+      untilPh('exit', 1); setTemp(95); const vEarly = a.coreCtl.mech.vents; T.step(40); r.exit = { ringsAfter: +a.coreCtl.mech.rings.toFixed(2), ventsHot: +a.coreCtl.mech.vents.toFixed(2), vEarly: +vEarly.toFixed(2) };
+      // passiva: calor residual -> energia (retira calor; não passa da energia máxima)
+      setTemp(90); a.sys.energy = 40; a.coreCtl.thermoT = 0; const T0 = a.sys.temperature; T.step(120);
+      r.passive = { gained: +a.coreCtl.thermoT.toFixed(2), tempDrop: +(T0 - a.sys.temperature).toFixed(2) };
+      a.sys.energy = a.sys.maxEnergy; setTemp(90); a.coreCtl.thermoT = 0; T.step(60); r.passiveFull = +a.coreCtl.thermoT.toFixed(3);
+      setTemp(40); a.sys.energy = 40; a.coreCtl.thermoT = 0; T.step(60); r.passiveCold = +a.coreCtl.thermoT.toFixed(3);
+      out.ignis = r; }
+    // CRYON
+    equip('cryon');
+    { const r = {}; setTemp(100); a.sys.energy = a.sys.maxEnergy;
+      const drones = g.enemies.filter((e) => e.slow != null).map((e) => e.slow || 0);
+      r.on = activate(); T.step(20); const tStart = a.sys.temperature; const e0 = a.sys.energy;
+      untilPh('entry', 35); r.f36 = M(); T.step(150);
+      r.drop = +a.coreCtl.cooled.toFixed(1); r.tNow = +a.sys.temperature.toFixed(1);
+      r.hooks = { diss: a.sys.coreDissipMul, wHeat: a.sys.weaponHeatMul }; r.drain = +(a.coreCtl.drained || 0).toFixed(1);
+      r.noSlow = g.enemies.every((e) => !(e.slow > 0));
+      setTemp(30); T.step(60); r.minOp = +a.sys.temperature.toFixed(1); r.tAmb = 28;
+      out.cryon = r; }
+    // VOLTRIX
+    equip('voltrix');
+    { const r = {};
+      r.on = activate(); untilPh('entry', 23); r.f24 = M();
+      r.mods = { move: a.coreCtl.moveMul(), accel: a.coreCtl.accelMul(), dashInt: a.coreCtl.dashIntervalMul(), charges: a.coreCtl.charges };
+      for (let i = 0; i < 420 && a.coreCtl.window > 0; i++) T.step(1);
+      r.after = { regen: a.sys.regenMul, afterT: +a.coreCtl.after.toFixed(1) };
+      // passiva: energia de frenagem/aterrissagem limitada ao gasto
+      a.coreCtl.kinPool = 0; a.sys.energy = 30; a.coreCtl.onSpentMove(12); const g1 = a.coreCtl.onBrake(1), g2 = a.coreCtl.onBrake(1), g3 = a.coreCtl.onBrake(1);
+      r.kin = { g1: +g1.toFixed(1), g2: +g2.toFixed(1), g3: +g3.toFixed(1), total: +(g1 + g2 + g3).toFixed(1) };
+      out.voltrix = r; }
+    // AEGIRON
+    equip('aegiron');
+    { const r = {};
+      r.on = activate(); untilPh('entry', 29); r.f30 = M(); untilPh('sus', 20);
+      r.mods = { red: a.coreCtl.reduction(), stab: a.coreCtl.stabResist(), knock: a.coreCtl.knockMul(), move: a.coreCtl.moveMul(), stance: +a.coreCtl.stanceMul().toFixed(2), barrier: a.coreCtl.barrier };
+      // projeção reduzida: mesmo golpe médio empurra menos
+      const push = () => { S.vel.set(0, 0, 0); a.balance = 56; a.receiveHit({ damage: 10, stab: 40, dir: new V(0, 0, 1), point: a.center.clone(), team: 2, kind: 'impact', hitId: 'tst' + Math.random() }, {}); return Math.hypot(S.vel.x, S.vel.z); };
+      r.pushOn = +push().toFixed(2);
+      for (let i = 0; i < 700 && a.coreCtl.active > 0; i++) T.step(1);
+      T.step(40); r.exit = M(); r.pushOff = +push().toFixed(2);
+      out.aegiron = r; }
+    // NEXORIS
+    equip('nexoris');
+    { const r = {};
+      T.ready(1.5, 36.5, Math.PI / 2);   // barris de metal (x 4–7, z 40) e caixas de madeira (x -5..-2.7, z 23)
+      a.coreCtl = new CoreController(a, CORE_BY_ID.nexoris); a.sys.energy = a.sys.maxEnergy;
+      const metal = g.world.bodies.filter((b) => b.matName === 'metal'), wood = g.world.bodies.filter((b) => b.matName === 'wood');
+      const m0 = metal.map((b) => b.pos.clone()), w0 = wood.map((b) => b.pos.clone());
+      S.yaw = Math.atan2(5.5 - 1.5, 40 - 36.5); T.step(2);
+      r.on = activate(); untilPh('entry', 29); r.f30 = M();
+      T.step(150);
+      r.metalMoved = +Math.max(...metal.map((b, i) => b.pos.distanceTo(m0[i]))).toFixed(2);
+      r.woodMoved = +Math.max(...wood.map((b, i) => b.pos.distanceTo(w0[i]))).toFixed(2);
+      untilPh('exit', 2); r.spinExit = +a.coreCtl.mech.spin.toFixed(2);
+      // passiva: ancoragem só em piso metálico
+      T.ready(26, 22.5, Math.PI); a.coreCtl = new CoreController(a, CORE_BY_ID.nexoris); T.step(10);
+      r.anchorMetal = { mat: a.groundMat, anchored: a.coreCtl.anchored(), knock: a.coreCtl.knockMul(), stab: a.coreCtl.stabResist() };
+      T.ready(1.5, 30, Math.PI); a.coreCtl = new CoreController(a, CORE_BY_ID.nexoris); T.step(10);
+      r.anchorStone = { mat: a.groundMat, anchored: a.coreCtl.anchored() };
+      out.nexoris = r; }
+    // restaura o núcleo original
+    equip(window.__game.save.loadout.core || 'ignis');
+    return out;
+  });
+  Rz.scenarios.cores = R;
+  for (const [k, r] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(r)}`);
+  const I = R.ignis, C = R.cryon, Vx = R.voltrix, A = R.aegiron, N = R.nexoris;
+  check('ignis: entrada em camadas (F8 anéis antes da ventilação; F30 ventilação aberta)', I.on && I.f8.rings > 0.6 && I.f8.vents < 0.15 && I.f30.vents > 0.7, { f8: I.f8, f30: I.f30 });
+  check('ignis: +35% força física (não em projétil), +25% estabilidade, +20% ataque, sem bônus de movimento', Math.abs(I.mods.phys - 1.35) < 1e-6 && I.mods.proj === 1 && Math.abs(I.mods.stab - 1.25) < 1e-6 && Math.abs(I.mods.atk - 1.2) < 1e-6 && I.mods.move === 1, I.mods);
+  check('ignis: saída recolhe anéis e mantém ventilação quente', I.exit.ringsAfter < 0.3 && I.exit.ventsHot > 0.5, I.exit);
+  check('ignis: passiva converte calor em energia retirando calor; nada com energia cheia ou frio', I.passive.gained > 1 && I.passive.tempDrop > 0 && I.passiveFull === 0 && I.passiveCold === 0, { p: I.passive, full: I.passiveFull, cold: I.passiveCold });
+  check('cryon: retira até 40 °C (sem passar do mínimo operacional), dissipação +150%, calor das armas −50%', C.on && C.drop >= 30 && C.drop <= 40.01 && C.hooks.diss === 2.5 && C.hooks.wHeat === 0.5 && C.minOp >= C.tAmb - 0.01, C);
+  check('cryon: consome energia durante o efeito e não desacelera inimigos', C.drain > 2 && C.noSlow, { drain: C.drain, noSlow: C.noSlow });
+  check('cryon: entrada F23–36 radiadores expandem', C.f36.radiators > 0.7 && C.f36.pumps > 0.8, C.f36);
+  check('voltrix: +25% velocidade, +40% aceleração, 3 impulsos e intervalo de dash reduzido', Vx.on && Math.abs(Vx.mods.move - 1.25) < 1e-6 && Math.abs(Vx.mods.accel - 1.4) < 1e-6 && Vx.mods.charges === 3 && Vx.mods.dashInt < 1, Vx.mods);
+  check('voltrix: custo posterior de eficiência (recuperação −30% por 6 s)', Vx.after.regen === 0.7 && Vx.after.afterT > 5, Vx.after);
+  check('voltrix: recuperação cinética nunca passa do gasto', Vx.kin.total <= 12 + 1e-6 && Vx.kin.g1 > 0, Vx.kin);
+  check('aegiron: −40% dano, +80% resistência, −50% projeção, −30% mobilidade, base ampliada, sem barreira', A.on && A.mods.red === 0.4 && Math.abs(A.mods.stab - 1.8) < 1e-6 && A.mods.knock === 0.5 && Math.abs(A.mods.move - 0.7) < 1e-6 && A.mods.stance > 1.12 && A.mods.barrier === 0 && A.pushOn > 0 && A.pushOn < A.pushOff * 0.7, { mods: A.mods, push: [A.pushOn, A.pushOff] });
+  check('aegiron: saída libera placas e base', A.exit.plates < 0.2 && A.exit.base < 0.2, A.exit);
+  check('nexoris: atrai metal, não move madeira; anéis invertem na saída', N.on && N.metalMoved > 0.3 && N.woodMoved < 0.05 && N.spinExit < 0, { metal: N.metalMoved, wood: N.woodMoved, spin: N.spinExit });
+  check('nexoris: ancoragem só em piso metálico', N.anchorMetal.anchored && N.anchorMetal.knock < 1 && !N.anchorStone.anchored, { metal: N.anchorMetal, stone: N.anchorStone });
 }
 
 // ---------- 5) qualidade adaptativa ----------

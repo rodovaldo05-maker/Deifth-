@@ -433,6 +433,7 @@ class Game {
         case 'impact': A.impact(e.point, e.material, e.strength); V.dust(e.point, e.material, 4, 0.4, 0.5); break;
         case 'recoverStart': A.hydraulic(a.S.pos, 1.2); break;
         case 'recovered': A.hydraulic(a.S.pos, 0.8); break;
+        case 'kineticRecover': if (e.ue > 1) H.warn('kin', `RECUPERAÇÃO CINÉTICA +${Math.round(e.ue)} UE`, 'ok', 0.9); break;
         case 'supportTest': A.impact(e.point, e.mat, 0.35); V.dust(e.point, e.mat, 6, 0.35, 0.4); H.warn('sup', 'APOIO INSTÁVEL · REPLANEJANDO', 'info', 1.2); break;
         case 'recoverCrawl': A.hydraulic(a.S.pos, 0.5); break;
         case 'shutdown': A.ui('critical'); H.warn('dead', 'INTEGRIDADE ZERADA · DESLIGAMENTO', '', 4); break;
@@ -499,9 +500,11 @@ class Game {
     A.ability(p, e.core);
     const g = _v[6].set(p.x, p.y + 0.05, p.z);
     switch (e.core) {
-      case 'ignis': V.ring(g, def.color, 0.4, 3.5, 0.45); V.embers(_v[7].copy(p).add(_v[0].set(0, 1.4, 0)), def.color, 24, 0.5, 3); V.light(p, def.color, 16, 0.4, 12); break;
-      case 'cryon': V.ring(g, def.color, 0.5, def.ability.radius, 0.6); V.wall(g, 0xe6f8ff, 0.5, def.ability.radius, 1.2, 0.6); for (let i = 0; i < 8; i++) V.steam(_v[7].copy(p).add(_v[0].set(Math.cos(i) * 0.6, 1.2, Math.sin(i) * 0.6)), _v[1].set(Math.cos(i), 0.3, Math.sin(i)), 1.2, 0xe8f8ff); V.light(p, def.color, 14, 0.5, 14); break;
-      case 'voltrix': for (let i = 0; i < 4; i++) { const ang = i * 1.57; V.lightning(_v[7].copy(p).add(_v[0].set(0, 2.2, 0)), _v[1].copy(p).add(_v[2].set(Math.cos(ang) * 2.2, 0.1, Math.sin(ang) * 2.2)), def.color, 0.18, 10, 0.35); } V.light(p, def.color, 18, 0.25, 12); break;
+      // Sobrecarga de Atuadores: pulso de pressão e faíscas dos atuadores (sem lançar fogo)
+      case 'ignis': V.ring(g, def.color, 0.3, 2.2, 0.35); V.sparksAt(_v[7].copy(p).add(_v[0].set(0, 1.3, 0)), _v[1].set(0, 1, 0), 14, def.color2, 4); V.light(p, def.color, 14, 0.4, 10); break;
+      // Resfriamento Forçado: vapor sai dos radiadores do tronco (sem onda de gelo — cap. 09)
+      case 'cryon': for (let i = 0; i < 8; i++) V.steam(_v[7].copy(p).add(_v[0].set(Math.cos(i) * 0.6, 1.2, Math.sin(i) * 0.6)), _v[1].set(Math.cos(i), 0.3, Math.sin(i)), 1.2, 0xe8f8ff); V.light(p, def.color, 14, 0.5, 14); break;
+      case 'voltrix': for (let i = 0; i < 4; i++) { const ang = i * 1.57; V.lightning(_v[7].copy(p).add(_v[0].set(0, 1.5, 0)), _v[1].copy(p).add(_v[2].set(Math.cos(ang) * 0.5, 0.15, Math.sin(ang) * 0.5)), def.color, 0.12, 8, 0.25); } V.light(p, def.color, 18, 0.25, 12); break;
       case 'aegiron': V.ring(g, def.color, 0.3, 2.4, 0.4); V.light(p, def.color, 12, 0.4, 10); break;
       case 'nexoris': V.light(p, def.color, 14, 0.5, 14); break;
       default: break;

@@ -226,6 +226,7 @@ export class MechActor {
     // ---- trajetória ----
     const act = this.act;
     let speed = this.stats.runSpeed * sys.speedMul * this.coreCtl.moveMul() * (1 - this.slow);
+    this.anim.stanceK = this.coreCtl.stanceMul();   // Aegiron amplia a base
     if (this.inWater) speed *= this.mods.waterPenalty ? 0.8 : 0.6;
     const aimingNow = !!inp.aim || this.raiseHold > 0 || !!this.cannon;
     S.aiming = aimingNow;
@@ -257,7 +258,7 @@ export class MechActor {
     const hv = _v[4].set(S.vel.x, 0, S.vel.z);
     const mu = this.world && this.groundCol ? this.groundCol.material.friction : 0.9;
     const grip = clamp(mu / 0.6, 0.08, 1);
-    const massK = clamp(ch.mass / this.mass, 0.75, 1) * (this.mods.accel ? 1 + this.mods.accel : 1) * (1 - Math.max(0, (this.weapon.def.mass || 40) - 45) / 600);
+    const massK = clamp(ch.mass / this.mass, 0.75, 1) * (this.mods.accel ? 1 + this.mods.accel : 1) * (1 - Math.max(0, (this.weapon.def.mass || 40) - 45) / 600) * this.coreCtl.accelMul();
     if (!this.dash) {
       if (S.grounded) {
         const speeding = target.lengthSq() > hv.lengthSq() + 0.01;
@@ -893,7 +894,7 @@ export class MechActor {
     const r1 = (Math.random() - 0.5) * 2 * spread, r2 = (Math.random() - 0.5) * 2 * spread;
     const side = _v[4].crossVectors(dir, UPV).normalize(); const up2 = _v[5].crossVectors(side, dir);
     dir.addScaledVector(side, r1).addScaledVector(up2, r2).normalize();
-    const dmg = def.damage * this.coreCtl.dmgMul(sys.temperature) * sys.powerMul * (q.cannon && sys.temperature >= 100 ? 0.75 : 1) * (q.counter ? q.counter.dmg : 1);
+    const dmg = def.damage * this.coreCtl.dmgMul(sys.temperature, false) * sys.powerMul * (q.cannon && sys.temperature >= 100 ? 0.75 : 1) * (q.counter ? q.counter.dmg : 1);
     ctx.combat.fire({ pos: muzzle.clone(), dir: dir.clone(), speed: def.speed, range: def.range, damage: dmg, stab: def.stability * (q.counter ? q.counter.stab : 1), team: this.team, owner: this, kind: def.id, splash: def.splash || 0, radius: q.cannon ? 0.18 : 0.06, color: def.color });
     w.fired = true;
     if (q.cannon) {
@@ -919,6 +920,7 @@ export class MechActor {
     if (sys.pressureLocked) { this.events.push({ type: 'denied', what: 'pressao' }); return; }
     const cost = d.cost * (1 + (this.mods.dashCost || 0)) * this.coreCtl.dashCostMul();
     if (!sys.spend(cost, 'dash')) return;
+    this.coreCtl.onSpentMove(cost);
     sys.addHeat(d.heat, 'motores'); sys.usePressure(d.pressure);
     if (this.act) this._endAction(true);
     this.cannon = null; S.charge = 0;
@@ -963,9 +965,9 @@ export class MechActor {
     // Voltrix: contato causa dano ao longo do trajeto
     if (D.voltrix && f > DASH.orient && f < DASH.travel + 2) {
       const a = _v[8].set(S.pos.x, S.pos.y + 1.1, S.pos.z), b = _v[9].copy(a).addScaledVector(D.dir, 0.8);
-      ctx.combat.hitCapsule(a, b, 0.9, { damage: this.coreCtl.ab.dmg * this.coreCtl.dmgMul(this.sys.temperature), stab: 25, dir: D.dir.clone(), hitId: D.hitId, team: this.team, kind: 'eletrico', owner: this });
+      ctx.combat.hitCapsule(a, b, 0.9, { damage: this.coreCtl.ab.dmg, stab: 25, dir: D.dir.clone(), hitId: D.hitId, team: this.team, kind: 'eletrico', owner: this });
     }
-    if (f >= DASH.frames) { this.dash = null; S.dash = null; S.mode = S.grounded ? 'ground' : 'air'; }
+    if (f >= DASH.frames) { this.dash = null; S.dash = null; S.mode = S.grounded ? 'ground' : 'air'; const ue = this.coreCtl.onBrake(0.5); if (ue > 0) this.events.push({ type: 'kineticRecover', ue }); }
   }
 
   // ---------- salto: 0–6 compressão; 7–12 impulso; ar; pré-contato; contato/amortecimento ----------
@@ -1054,6 +1056,7 @@ export class MechActor {
     if (this.jump) this.jump = null;
     S.jump = null;
     this.events.push({ type: 'land', strength: v / 10, pos: new V3(S.pos.x, gy, S.pos.z), mat: this.groundMat });
+    { const ue = this.coreCtl.onBrake(v / 12); if (ue > 0) this.events.push({ type: 'kineticRecover', ue }); }
     // queda alta: compressão forte, perda de equilíbrio limitada
     if (v > 16) { this.balance += (v - 16) * 6; this.balanceT = 0; this.sys.usePressure(4); }
   }
@@ -1100,7 +1103,7 @@ export class MechActor {
         if (active && B.valid && ctx && (!(k.chain || k.counter) || a.committed)) {
           const def = w.def, heavy = a.name === 'heavy';
           const dmg = def.damage * (heavy ? def.heavy.damageMul : k.dmg || 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
-          const stab = def.stability * (heavy ? def.heavy.stabMul : k.stab || 1) * this.sys.forceMul;
+          const stab = def.stability * (heavy ? def.heavy.stabMul : k.stab || 1) * this.sys.forceMul * this.coreCtl.stabOutMul();
           const dir = _v[1].subVectors(B.b, B.pb); dir.y = 0; if (dir.lengthSq() < 1e-6) this.forward(dir); dir.normalize();
           dir.lerp(this.forward(_v[2]), 0.5).normalize();
           const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: B.pa, b0: B.pb, a1: B.a, b1: B.b, radius: 0.1, hitId: B.hitId, damage: dmg, stab, dir: dir.clone(), kind: heavy ? 'lamina_pesada' : 'lamina', only: a.target || null });
@@ -1135,7 +1138,7 @@ export class MechActor {
     if (H.valid && ctx && af >= c.from && af <= c.to) {
       const S = this.S;
       const dmg = UNARMED.damage * c.dmg * (ctr ? d.dmgTotal : 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
-      const stab = UNARMED.stability * c.stab * (ctr ? d.stabTotal : 1) * this.sys.forceMul;
+      const stab = UNARMED.stability * c.stab * (ctr ? d.stabTotal : 1) * this.sys.forceMul * this.coreCtl.stabOutMul();
       const dir = _v[1].subVectors(H.b, H.pb); dir.y = 0; if (dir.lengthSq() < 1e-6) this.forward(dir); dir.normalize();
       dir.lerp(this.forward(_v[2]), 0.6).normalize();
       const hits = ctx.combat.sweepBlade({ owner: this, team: this.team, a0: H.pa, b0: H.pb, a1: H.a, b1: H.b, radius: c.kind === 'kick' ? 0.13 : c.commit ? 0.15 : 0.11, hitId: H.hitId, damage: dmg, stab, dir: dir.clone(), kind: c.kind === 'kick' ? 'chute' : 'soco', only: a.target || null, finisher: a.kind === 'finisher' ? { react: c.react, commit: !!c.commit } : undefined });
@@ -1221,7 +1224,7 @@ export class MechActor {
     } else if (this.balance > 55 || st >= 28) {
       this.anim.hit(hd, 0.9, S.yaw);
       S.correctiveStep = hd.clone().multiplyScalar(0.5);
-      S.vel.addScaledVector(hd, Math.min(6, st * 0.08));
+      S.vel.addScaledVector(hd, Math.min(6, st * 0.08) * this.coreCtl.knockMul());
       this.stagger = Math.min(1, this.stagger + 0.6);
       if (this.act && this.act.kind !== 'swap') this._endAction(true);
       this.cannon = null; S.charge = 0;
@@ -1241,7 +1244,7 @@ export class MechActor {
     const S = this.S;
     if (this.act) this._endAction(true);
     this.dash = null; S.dash = null; this.jump = null; S.jump = null; this.cannon = null; S.charge = 0; S.defending = false;
-    const v = _v[3].copy(dir).multiplyScalar(clamp(st * 0.06, 3, 9)); v.y = hit.launch ? hit.launch : 2.5;
+    const v = _v[3].copy(dir).multiplyScalar(clamp(st * 0.06, 3, 9) * this.coreCtl.knockMul()); v.y = (hit.launch ? hit.launch : 2.5) * (0.5 + 0.5 * this.coreCtl.knockMul());
     const stiff = clamp(0.5 * (this.sys.energy > 10 ? 1 : 0.5), 0.15, 0.6);
     this.rig.root.updateMatrixWorld(true);
     this.rd.start(v.clone().add(S.vel), [{ point: hit.point || this.center, dv: dir.clone().multiplyScalar(3), radius: 0.8 }], stiff);
@@ -1340,7 +1343,7 @@ export class MechActor {
     const power = this.shutdown ? Math.max(0, 1 - this.shutdown.t / 2) : this.boot ? smooth(this.boot.t / this.boot.dur / 0.2) : 1;
     // falhas: luzes do visor oscilam com sensores danificados
     if (this.sys.condition.cabeca <= 25 && !this.shutdown && Math.random() < 0.04) this.rig.mats.visor.emissiveIntensity = this._visorBase * 0.2;
-    this.rig.updateMechanisms(dt, { heat, power, boost: this.coreCtl.boost, thrust: this.anim.recoveryThrust || 0 });
+    this.rig.updateMechanisms(dt, { heat, power, boost: this.coreCtl.boost, thrust: this.anim.recoveryThrust || 0, core: this.coreCtl.mech, anchor: this.coreCtl.anchored() });
     const w = this.weapon;
     for (const ww of this.weapons) {
       ww.heatVis = damp(ww.heatVis, ww === w ? clamp((this.sys.zoneTemp('arma') - 40) / 70, 0, 1) : 0, 2, dt);

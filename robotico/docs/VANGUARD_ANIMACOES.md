@@ -56,7 +56,13 @@ Referência visual atual: `refs/vanguard_v3/` (corpo, cabeça, tronco, pernas, b
 
 ## Conflitos com versões anteriores, a confirmar
 
-- As habilidades dos núcleos no TXT (cap. 09) diferem dos valores atuais em `js/data/equipment.js`. Exemplos:
-  - Ignis: +35% de força e +25% de estabilidade, em vez de +35% de dano e +10% de movimento.
-  - Cryon: até −40 °C, em vez de −35 °C com onda lenta.
-- Pela regra do TXT, os nomes e valores novos substituem os antigos. A troca será aplicada na etapa de combate.
+- Núcleos: os nomes e valores do TXT (cap. 09) substituíram os antigos em `js/data/equipment.js`:
+  - Ignis: Sobrecarga de Atuadores.
+  - Cryon: Resfriamento Forçado; não desacelera mais os inimigos.
+  - Voltrix: Impulso de Alta Frequência.
+  - Aegiron: Blindagem Adaptativa; sem barreira.
+  - Nexoris: Inversão de Polaridade; só atrai metal.
+  - Passivas novas: Recuperação Termoenergética, Eficiência Térmica, Recuperação Cinética, Absorção de Impacto e Ancoragem Eletromagnética.
+  - Entrada, sustentação e saída em quadros alimentam os mecanismos do corpo: anéis, válvulas, ventilação, placas, capacitores, bobinas, bocais, emissores, radiadores e base.
+  - Ver `js/game/cores.js` e o cenário `cores` de `tools/controltest.mjs`.
+- Cor do Voltrix: o TXT fala em losangular amarelo, mas a referência visual enviada antes (núcleos novos) é violeta. Ficou a cor da referência; a confirmar.

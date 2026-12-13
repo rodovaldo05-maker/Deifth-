@@ -74,19 +74,22 @@ export class InternalSystems {
   // Adiciona calor equivalente a "dT graus" na média (valores do guia: +3 °C lâmina, +15 °C canhão...)
   addHeat(dT, zone = 'corpo') {
     if (dT <= 0) return;
-    const Q = dT * C_TOTAL * this.heatGenMul;
+    const Q = dT * C_TOTAL * this.heatGenMul * (zone === 'arma' ? this.weaponHeatMul || 1 : 1);
     this.T[zone] += Q / ZONES[zone].C;
   }
   // Resfriamento direto (Cryon), respeitando o limite operacional (não abaixo do ambiente)
+  // Devolve quantos graus foram retirados de fato (0 quando já está no mínimo operacional).
   coolBy(dT) {
     const t = this.temperature, target = Math.max(T_AMB, t - dT);
     const k = t > T_AMB ? (target - T_AMB) / (t - T_AMB) : 1;
     for (const z of Object.keys(ZONES)) this.T[z] = T_AMB + (this.T[z] - T_AMB) * k;
+    return Math.max(0, t - this.temperature);
   }
   dissipationMul() {
     const m = this.mods;
     let k = this.stats.cooling * (1 + (m.dissipation || 0) + (m.passiveDissipation || 0));
-    if (this.coreId === 'cryon') k *= 1.35;
+    if (this.coreId === 'cryon') k *= 1.35;          // passiva Eficiência Térmica
+    k *= this.coreDissipMul || 1;                     // Resfriamento Forçado: +150% durante o efeito
     // radiadores no tronco: condição reduz dissipação (sem zerar)
     k *= lerp(0.55, 1, this.partEff('torso'));
     if (this.inWater) k *= 1 + 0.9 * (1 - (m.waterPenalty ? 0.5 : 0));
@@ -214,6 +217,7 @@ export class InternalSystems {
     regen *= 1 - 0.45 * ramp(t, 80, 110);
     if (sinceSpend < 0.7) regen *= 0.15;
     if (inp.defending) regen *= 0.5;
+    regen *= this.regenMul || 1;   // Voltrix: custo posterior de eficiência
     const floorRegen = this.energy < 10 ? 2.5 : 0;  // recuperação passiva mínima
     this.energy = Math.min(this.maxEnergy, this.energy + Math.max(regen, floorRegen) * dt);
     // 6) pressão hidráulica: bomba no tronco (condição reduz recuperação, sem zerar)
