@@ -21,9 +21,10 @@ export const CONTROL_DEFS = [
   { id: 'emo', label: 'PROVOCAÇÃO', anchor: 'lb', x: 70, y: 430, d: 100 },
   { id: 'joy', anchor: 'lb', x: 175, y: 205, d: 290 },
 ];
-const KIT_BTN = { atk: 'atk_normal', int: 'btn_base', jump: 'btn_base', dash: 'btn_base', def: 'btn_base', aim: 'btn_base', lock: 'btn_base', emo: 'btn_base' };
-// ícones das folhas 22 (combate) sobre a moldura base do kit
-const GLYPH = { int: 'combate/interagir', jump: 'combate/salto', dash: 'combate/dash', def: 'combate/defesa', aim: 'combate/mira', lock: 'combate/travar_alvo', emo: 'combate/provocacao' };
+// artes completas do kit de interface (01_Botoes), por pedido do usuário; MIRA usa a base vazia com o ícone do jogo
+const KIT_BTN = { atk: 'atk_normal', int: 'btn_interagir', jump: 'btn_pulo', dash: 'btn_dash', def: 'btn_defesa', aim: 'btn_base', lock: 'btn_mira', emo: 'btn_base' };
+// ícone da folha 22 sobre a moldura base só onde o kit não tem arte própria (provocação)
+const GLYPH = { emo: 'combate/provocacao' };
 
 // ícones da folha 27 (estados e alertas) por identificador de aviso
 const WARN_ICO = [[/heat|calor|temp|vent/, 'estado/alerta_superaquecimento'], [/crit|dead|kd/, 'estado/alerta_dano_critico'], [/press/, 'estado/alerta_queda_pressao'], [/energ/, 'estado/alerta_sobrecarga_eletrica'], [/parry/, 'estado/estado_blindagem_ativa'], [/ctr/, 'combate/ataque'], [/lock|alvo/, 'estado/alerta_alvo_travado'], [/cryo|frio/, 'estado/estado_criogenico'], [/obj/, 'mapa/mapa_objetivo'], [/^d_/, 'estado/estado_bloqueado']];
@@ -59,7 +60,7 @@ export class HUD {
     const wp = el('div', 'weapons');
     wp.innerHTML = `<div class="wslots"></div>`;
     this.E.wslots = wp.querySelector('.wslots');
-    const sw = el('button', 'rb swapbtn kit ia', `<img class="gl" src="${ICO('combate/troca_arma')}" alt="" draggable="false"><span>TROCA<br>DE ARMAS</span>`); sw.style.setProperty('--img', `url(${UI('btn_base')})`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
+    const sw = el('button', 'rb swapbtn kit ia', `<span>TROCA<br>DE ARMAS</span>`); sw.style.setProperty('--img', `url(${UI('btn_trocar')})`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
     // desarmado (4º encaixe): chip compacto sob o botão de troca, fora da área do joystick
     const col = el('div', 'wcol'); col.appendChild(sw); const fist = el('div', 'wfist'); col.appendChild(fist);
     wp.appendChild(col); this.E.swap = sw; this.E.wfist = fist;
@@ -162,9 +163,9 @@ export class HUD {
     });
     this.E.wslotEls = [...ws.children, ...this.E.wfist.children];
     this.C.ab.style.setProperty('--abc', hex(core.color));
-    this.C.ab.style.setProperty('--img', `url(${UI('btn_base')})`);
+    this.C.ab.style.setProperty('--img', `url(${UI('nuc_' + core.id)})`);   // arte do núcleo no kit (02_Nucleos)
     const ico = this.C.ab.querySelector('svg'); if (ico) ico.remove();
-    let gl = this.C.ab.querySelector('img.gl'); if (!gl) { gl = el('img', 'gl'); gl.alt = ''; gl.draggable = false; this.C.ab.prepend(gl); } gl.src = ICO('nucleo/' + core.id);
+    const gl = this.C.ab.querySelector('img.gl'); if (gl) gl.remove();
     this.last = {};
   }
   // ===== atualização por quadro =====
