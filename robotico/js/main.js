@@ -1,0 +1,473 @@
+// ROBÓTICO — laço principal. Simulação fixa a 60 Hz com renderização interpolada; opção de 30 FPS
+// (render) mantendo a simulação a 60 Hz. Roteia eventos de jogo para efeitos, áudio e HUD.
+import * as THREE from 'three';
+import { Renderer, isMobile } from './render/renderer.js';
+import { buildArena } from './render/arena.js';
+import { VFX } from './render/vfx.js';
+import { PhysicsWorld } from './physics/world.js';
+import { Combat } from './game/combat.js';
+import { MechActor } from './game/actor.js';
+import { ThirdPersonCamera } from './game/camera.js';
+import { Input } from './game/input.js';
+import { AudioEngine } from './game/audio.js';
+import { TrainingDummy, SentinelDrone } from './game/drone.js';
+import { PART_LABELS } from './game/systems.js';
+import { HUD } from './ui/hud.js';
+import { TouchControls } from './ui/touch.js';
+import { Menus, fmtTime } from './ui/menus.js';
+import { ICON } from './ui/icons.js';
+import { CHASSIS_BY_ID } from './data/chassis.js';
+import { CORE_BY_ID, CORES } from './data/equipment.js';
+import { loadSave, writeSave, resetSave, validateLoadout } from './core/save.js';
+import { V3, clamp, damp } from './core/math.js';
+
+const STEP = 1 / 60;
+const Q = new URLSearchParams(location.search);
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const _v = Array.from({ length: 8 }, () => new V3());
+const BAND_MSG = { desgaste: 'desgaste', reduzida: 'eficiência reduzida', falhas: 'falhas', desativada: 'DESATIVADA' };
+
+class Game {
+  constructor() {
+    this.save = loadSave();
+    this.settings = this.save.settings;
+    this.isTouch = Q.get('touch') === '1' || (Q.get('touch') !== '0' && (matchMedia('(pointer: coarse)').matches || isMobile()));
+    this.settings.pointerLock = !this.isTouch && !Q.get('test');
+    if (Q.get('hitbox')) this.settings.hitboxes = true;
+    if (Q.get('q')) this.settings.quality = Q.get('q');          // testes: qualidade forçada
+    if (Q.get('grass') === '0') this.settings.grass = false;
+    this.mode = 'loading'; this.paused = false; this.bossAvailable = false;
+    this.enemies = []; this.respawnQ = [];
+    this.acc = 0; this.last = performance.now(); this.renderAcc = 0; this.tick = 0; this.hitStop = 0;
+    this.menuCam = 'title'; this.menuT = 0;
+    this.stats = null; this.deniedGate = {};
+    window.__game = this;
+  }
+  _loading(k, txt) {
+    const L = document.getElementById('loading'); if (!L) return;
+    L.querySelector('.ld-bar i').style.width = Math.round(k * 100) + '%';
+    if (txt) L.querySelector('.ld-txt').textContent = txt;
+  }
+  async boot() {
+    this._loading(0.05, 'Inicializando renderizador…'); await nextFrame();
+    const stage = document.getElementById('stage'), ui = document.getElementById('ui');
+    this.R = new Renderer(stage, this.settings);
+    this._loading(0.15, 'Construindo arena (pedra, água, ruínas)…'); await nextFrame();
+    this.world = new PhysicsWorld();
+    const pre = this.R.preset;
+    this.arena = buildArena(this.R.r, { world: this.world, grassMul: this.settings.grass ? pre.grass : 0, onEvent: (e) => this._arenaEvent(e), onBreak: (b) => this._breakEvent(b) });
+    this.R.setScene(this.arena.scene);
+    this.arena.setShadowSize(pre.shadowMap);
+    this._loading(0.5, 'Sistemas de combate e efeitos…'); await nextFrame();
+    this.combat = new Combat(this.world);
+    this.vfx = new VFX(this.arena.scene, this.settings); this.vfx.setQuality(pre.particles);
+    this.combat.vfx = this.vfx;
+    this.R.onQuality = (p) => { this.vfx && this.vfx.setQuality(p.particles); this.arena && this.arena.setShadowSize(p.shadowMap); };
+    this.audio = new AudioEngine(this.settings);
+    const unlock = () => { this.audio.unlock(); };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { passive: true, capture: true });
+    this.cam = new ThirdPersonCamera(this.R.camera, this.world, this.settings);
+    this.input = new Input(this.R.r.domElement, this.settings);
+    this.input.isTouch = this.isTouch;
+    this.input.enabled = false;
+    this.input.onPause = () => { if (this.mode === 'training' || this.mode === 'boss') { if (this.paused) { if (this.menus.cur && this.menus.cur.dataset.kind !== 'pause') return; this.resume(); } else this.pause(); } };
+    this._loading(0.62, 'Montando o Vanguard peça por peça…'); await nextFrame();
+    this._buildPlayer(this.save.loadout);
+    this._loading(0.8, 'Interface…'); await nextFrame();
+    this.hud = new HUD(ui, this.settings, { onButton: (b) => this._hudButton(b) });
+    this.touch = new TouchControls(this.hud, this.input, this.settings, { onLayout: () => this._persist() });
+    this.hud.setTouch(this.isTouch);
+    this.hud.setLoadout(this.player, this.player.coreDef);
+    this.menus = new Menus(ui, this);
+    const rot = document.createElement('div'); rot.className = 'rotate'; rot.innerHTML = `${ICON.swap}<div>GIRE O APARELHO<br><small style="opacity:.7;letter-spacing:.08em">o jogo é feito para tela deitada</small></div>`; document.body.appendChild(rot);
+    window.addEventListener('resize', () => { this.hud.applySettings(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this._playing()) this.pause(); } else this.audio.resume(); });
+    window.addEventListener('blur', () => { if (this._playing() && !this.isTouch && !this.settings.pointerLock) this.pause(); });
+    window.addEventListener('touchstart', () => { if (!this.isTouch) { this.isTouch = true; this.input.isTouch = true; this.settings.pointerLock = false; this.hud.setTouch(true); if (this._playing()) this.touch.setActive(true); } }, { passive: true });
+    this._loading(0.9, 'Compilando materiais…'); await nextFrame();
+    this._menuCamera(0);
+    try { this.R.r.compile(this.arena.scene, this.R.camera); } catch { /* compila no primeiro quadro */ }
+    this.R.render();
+    this._loading(1, 'Pronto'); await nextFrame();
+    this.save.progress.sessions++; this._persist();
+    this.mode = 'title';
+    this.menus.title();
+    const L = document.getElementById('loading'); L.classList.add('out'); setTimeout(() => L.remove(), 600);
+    requestAnimationFrame((t) => this._frame(t));
+    window.__ready = true;
+  }
+  _playing() { return (this.mode === 'training' || this.mode === 'boss') && !this.paused; }
+  _persist() { writeSave(this.save); }
+
+  // ===================== robô do jogador =====================
+  _buildPlayer(loadout, at = null) {
+    const prev = this.player;
+    if (prev) { this.combat.remove(prev); prev.dispose(); }
+    if (this._aegis) { this._aegis.removeFromParent(); this._aegis = null; }
+    const L = validateLoadout(loadout);
+    const pos = at ? at.pos : this.arena.spawn, yaw = at ? at.yaw : this.arena.spawnYaw;
+    const a = this.player = new MechActor({ ch: CHASSIS_BY_ID[L.chassis], core: CORE_BY_ID[L.core], loadout: L, world: this.world, scene: this.arena.scene, settings: this.settings, spawn: pos, yaw });
+    if (this.settings.hitboxes) a.setHitboxDebug(true);
+    this.combat.add(a);
+    this.cam.yaw = yaw; this.cam.initialized = false;
+    this._portraitDone = false;
+    if (this.hud) this.hud.setLoadout(a, a.coreDef);
+    this._aegis = null; this._field = null;
+    return a;
+  }
+  previewLoadout(L) {
+    const cur = this.player;
+    if (cur.coreDef.id === L.core && cur.weapons.map((w) => w.def.id).join() === L.weapons.join()) return;
+    this._buildPlayer(L, { pos: cur.S.pos.clone(), yaw: cur.S.yaw });
+    this.player.boot = { t: 2.0, dur: 3.0 };   // reaparece já quase ligado no hangar
+  }
+  setLoadout(L, opts = {}) {
+    this.save.loadout = validateLoadout(L); this._persist();
+    const cur = this.player;
+    this._buildPlayer(this.save.loadout, { pos: cur.S.pos.clone(), yaw: cur.S.yaw });
+    if (opts.station) { this.menus.maintenance(this.player); }
+    else if (this.mode === 'title') this.player.boot = { t: 2.0, dur: 3.0 };
+  }
+  repairPlayer() {
+    this.player.restoreAndReboot();
+    this.arena.station.userData.working = false;
+    this.hud.warn('maint', 'MANUTENÇÃO CONCLUÍDA · REINICIANDO', 'ok', 2.2);
+  }
+  // retrato do HUD: cabeça do robô renderizada uma vez (sem trocar arte aprovada: é o próprio modelo 3D)
+  _capturePortrait() {
+    const a = this.player, r = this.R.r, head = a.rig.bones.head; if (!head) return;
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+    head.getWorldPosition(_v[0]);
+    const f = a.forward(_v[1]);
+    cam.position.copy(_v[0]).addScaledVector(f, 1.25).add(_v[2].set(0, 0.08, 0)).addScaledVector(_v[3].set(-f.z, 0, f.x), 0.35);
+    cam.lookAt(_v[0].x, _v[0].y - 0.02, _v[0].z);
+    const size = new THREE.Vector2(); r.getSize(size); const pr = r.getPixelRatio();
+    try {
+      r.setPixelRatio(1); r.setSize(192, 192, false); r.setRenderTarget(null);
+      r.render(this.arena.scene, cam);
+      this.hud.setPortrait(r.domElement.toDataURL('image/jpeg', 0.85));
+    } catch { /* sem retrato */ }
+    r.setPixelRatio(pr); r.setSize(size.x, size.y, false); this.R.resize();
+    this._portraitDone = true;
+  }
+
+  // ===================== modos =====================
+  _clearEnemies() {
+    for (const e of this.enemies) { this.combat.remove(e); e.dispose(); }
+    this.enemies = []; this.respawnQ = [];
+    for (const p of this.combat.projectiles) { p.alive = false; this.vfx.projectileEnd(p, false); }
+    this.combat.projectiles = [];
+  }
+  startMode(mode) {
+    if (mode === 'boss' && !this.bossAvailable) return;
+    this.menus.close(); this.paused = false;
+    this._clearEnemies();
+    this._buildPlayer(this.save.loadout);
+    const A = this.arena;
+    if (mode === 'training') {
+      for (const p of A.dummySpots) { const d = new TrainingDummy(A.scene, this.world, p, Math.atan2(A.spawn.x - p.x, A.spawn.z - p.z)); this.enemies.push(d); this.combat.add(d); }
+      for (let i = 0; i < 2; i++) this._spawnDrone(i);
+    }
+    this.mode = mode;
+    this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0 };
+    this.input.clear(); this.input.enabled = true;
+    this.hud.show(true); this.hud.setTouch(this.isTouch); this.touch.setActive(this.isTouch);
+    this.hud.warn('obj', mode === 'training' ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'BATALHA', 'info', 4);
+    if (!this.isTouch && this.settings.pointerLock) this.R.r.domElement.requestPointerLock?.();
+    this.save.progress.sessions = this.save.progress.sessions || 0;
+    this.audio.ui('confirm');
+  }
+  _spawnDrone(i) {
+    const spots = this.arena.droneSpots, p = spots[i % spots.length].clone();
+    const d = new SentinelDrone(this.arena.scene, this.world, p);
+    this.enemies.push(d); this.combat.add(d); return d;
+  }
+  pause(kind = 'pause') {
+    if (!this._playing()) return;
+    this.paused = true; this.input.enabled = false; this.input.clear(); this.touch.releaseAll(); this.touch.setActive(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (kind === 'pause') this.menus.pause();
+    else if (kind === 'settings') this.menus.settings(() => this.menus.pause());
+    else if (kind === 'backpack') this.menus.backpack();
+    else if (kind === 'maintenance') { this.arena.station.userData.working = true; this.menus.maintenance(this.player); }
+    if (this.menus.cur) this.menus.cur.dataset.kind = kind;
+  }
+  resume() {
+    if (!this.paused) return;
+    this.menus.close(); this.paused = false; this.input.clear(); this.input.enabled = true;
+    this.arena.station.userData.working = false;
+    this.touch.setActive(this.isTouch); this.hud.show(true);
+    if (!this.isTouch && this.settings.pointerLock) this.R.r.domElement.requestPointerLock?.();
+    this.last = performance.now();
+  }
+  quitToTitle(silent) {
+    this._clearEnemies(); this.paused = false; this.mode = 'title';
+    this.input.enabled = false; this.input.clear(); this.touch.setActive(false); this.hud.show(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this._buildPlayer(this.save.loadout); this.player.boot = { t: 2.0, dur: 3.0 };
+    if (!silent) this.menus.title();
+  }
+  resetSave() {
+    resetSave(); const fresh = loadSave();
+    Object.assign(this.settings, fresh.settings); this.settings.pointerLock = !this.isTouch && !Q.get('test');
+    this.save.loadout = fresh.loadout; this.save.progress = fresh.progress;
+    this.applySettings();
+  }
+  applySettings() {
+    const s = this.settings;
+    this.R.applySettings(s); this.R.camera.fov = s.fov;
+    this.hud.applySettings(); this.audio.applyVolumes();
+    if (this.arena.grass) this.arena.grass.mesh.visible = !!s.grass;
+    if (this.player) this.player.setHitboxDebug(!!s.hitboxes);
+    this._persist();
+  }
+  setMenuCamera(k) { this.menuCam = k; }
+  _hudButton(b) {
+    if (!this._playing()) return;
+    this.audio.ui('click');
+    if (b === 'camera') { this.cam.mode ^= 1; this.hud.warn('cam', this.cam.mode ? 'CÂMERA APROXIMADA' : 'CÂMERA PADRÃO', 'info', 1); }
+    else this.pause(b === 'settings' ? 'settings' : b === 'backpack' ? 'backpack' : 'pause');
+  }
+
+  // ===================== laço =====================
+  _frame(now) {
+    requestAnimationFrame((t) => this._frame(t));
+    let dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    if (window.__fixedFrames) dt = STEP * window.__fixedFrames;
+    // 30 FPS: render a cada ~33 ms (simulação continua a 60 Hz)
+    if (this.settings.fps === 30 && !window.__fixedFrames) { this.renderAcc += dt; if (this.renderAcc < 1 / 30 - 0.004) { this.last = now - this.renderAcc * 1000; return; } dt = this.renderAcc; this.renderAcc = 0; }
+    const playing = this._playing();
+    const simulate = playing || this.mode === 'title';
+    if (simulate) {
+      if (this.hitStop > 0) { this.hitStop -= dt; }
+      else {
+        this.acc += dt; let n = 0;
+        while (this.acc >= STEP && n < 8) { this._fixed(STEP, playing); this.acc -= STEP; n++; }
+        if (n === 8) this.acc = 0;
+      }
+    }
+    const alpha = this.acc / STEP;
+    const a = this.player;
+    if (playing) { const l = this.input.frameLook(dt); this.cam.rotate(l.dx, l.dy); }
+    a.flushVisual(); a.render(alpha, dt);
+    for (const e of this.enemies) e.render(alpha, dt);
+    if (this.mode === 'title') this._menuCamera(dt);
+    else if (playing) this.cam.update(dt, a, { combat: this.combat, boss: null });
+    this._continuousFx(dt);
+    this.arena.update(dt); this.arena.followShadow(a.S.pos);
+    for (const b of this.world.bodies) if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); }
+    this.vfx.update(dt, this.R.camera);
+    this.audio.setListener(this.R.camera.position, this.cam.yaw);
+    this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), bossNear: 0 });
+    if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: null, interactables: this.arena.interactables, camYaw: this.cam.yaw });
+    if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
+    this.R.adaptFrame(dt);
+    this.R.render();
+    if (!this._portraitDone && !a.boot && this.mode !== 'loading') this._capturePortrait();
+  }
+  _fixed(dt, playing) {
+    this.tick++;
+    const a = this.player;
+    let inp = this._neutral || (this._neutral = { move: { x: 0, y: 0 }, camYaw: 0, aimPoint: new V3() });
+    inp.camYaw = this.cam.yaw;
+    if (playing) {
+      inp = this.input.consume(this.cam.yaw, this.cam.aimPoint.clone());
+      if (inp.cameraPressed) { this.cam.mode ^= 1; }
+    }
+    const ctx = this.ctx || (this.ctx = { world: this.world, combat: this.combat, interactables: this.arena.interactables, openMaintenance: (actor) => { this.pendingMaint = actor; } });
+    this.arena.fixedUpdate(dt); this.world.step(dt);
+    a.tick(dt, inp, ctx);
+    const ectx = { player: a, combat: this.combat, world: this.world };
+    for (const e of this.enemies) e.tick(dt, ectx);
+    this.combat.step(dt);
+    this._route(a);
+    if (playing) this._modeTick(dt);
+  }
+  _modeTick(dt) {
+    const S = this.stats; S.t += dt;
+    // remove destroços terminados e agenda novo drone
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.remove) { this.combat.remove(e); e.dispose(); this.enemies.splice(i, 1); }
+    }
+    for (const r of this.respawnQ) r.t -= dt;
+    while (this.respawnQ.length && this.respawnQ[0].t <= 0) { const r = this.respawnQ.shift(); if (this.enemies.filter((e) => e.isDrone && e.alive).length < 3) this._spawnDrone(r.i); }
+    if (this.player.dead) {
+      S.deadT += dt;
+      if (S.deadT > 3.5 && !this._resultsShown) { this._resultsShown = true; this._results(false); }
+    } else this._resultsShown = false;
+  }
+  _results(win) {
+    const S = this.stats;
+    this.save.progress.trainingKills += S.drones; this._persist();
+    this.paused = true; this.input.enabled = false; this.touch.setActive(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.menus.results({ win, title: this.mode === 'training' ? 'TREINAMENTO' : 'BATALHA', stats: [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]] });
+  }
+  // ===================== câmera de menu =====================
+  _menuCamera(dt) {
+    this.menuT += dt;
+    const a = this.player, c = this.R.camera, p = a.S.pos, yaw = a.S.yaw;
+    const f = _v[0].set(Math.sin(yaw), 0, Math.cos(yaw));
+    let ang, dist, h, look, shift;
+    if (this.menuCam === 'hangar') { ang = this.menuT * 0.22 + 0.5; dist = 6.4; h = 1.6; look = 1.3; shift = 0; }
+    else { ang = 0.55 + Math.sin(this.menuT * 0.12) * 0.22; dist = 5.2; h = 1.55; look = 1.55; shift = -1.35; }
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    const dir = _v[1].set(f.x * cs - f.z * sn, 0, f.x * sn + f.z * cs);
+    const want = _v[2].copy(p).addScaledVector(dir, dist); want.y = p.y + h;
+    if (!this._mcInit) { c.position.copy(want); this._mcInit = true; } else c.position.lerp(want, 1 - Math.exp(-3 * dt));
+    const right = _v[3].set(dir.z, 0, -dir.x);       // direita da câmera olhando para o robô
+    const tgt = _v[4].copy(p); tgt.y += look; tgt.addScaledVector(right, shift);
+    c.lookAt(tgt);
+    if (Math.abs(c.fov - 42) > 0.01) { c.fov = 42; c.updateProjectionMatrix(); }
+    this.cam.yaw = Math.atan2(-dir.x, -dir.z); this.cam.initialized = false;
+  }
+
+  // ===================== efeitos contínuos =====================
+  _continuousFx(dt) {
+    const a = this.player, cc = a.coreCtl, col = a.coreDef.color, V = this.vfx;
+    // rastro da lâmina durante os golpes
+    const w = a.weapon;
+    if (w && w.bladeTip && a.act && a.act.kind === 'blade') {
+      const tr = V.trail('blade', a.coreCtl.active > 0 && cc.id === 'ignis' ? 0xff7a20 : 0x9ad8ff);
+      tr.push(w.bladeBase.getWorldPosition(_v[0]), w.bladeTip.getWorldPosition(_v[1]), V.time);
+    }
+    const core = a.rig.sockets.core; core.getWorldPosition(_v[2]);
+    const dts = Math.min(dt, 0.05);
+    // ventilação: vapor pelas saídas traseiras quando a temperatura sobe
+    if (a.sys.fan > 0.45 && Math.random() < a.sys.fan * dts * 14) {
+      const back = _v[3].copy(a.forward(_v[4])).negate();
+      V.steam(_v[5].copy(_v[2]).addScaledVector(back, 0.35).add(_v[6].set(0, 0.25, 0)), back, a.sys.fan);
+    }
+    if (cc.id === 'ignis' && cc.active > 0 && Math.random() < dts * 20) V.embers(_v[2], col, 2, 0.25, 1.6);
+    if (cc.id === 'voltrix' && cc.window > 0 && Math.random() < dts * 9) {
+      const b = a.rig.bones; const s = Math.random() < 0.5 ? '_L' : '_R';
+      if (b['thigh' + s] && b['foot' + s]) V.lightning(b['thigh' + s].getWorldPosition(_v[3]), b['foot' + s].getWorldPosition(_v[4]), 0xfff06a, 0.07, 7, 0.12);
+    }
+    // barreira do Aegiron: casca hexagonal translúcida (opacidade segue a barreira restante)
+    if (cc.id === 'aegiron' && cc.active > 0) {
+      if (!this._aegis) {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 2), new THREE.MeshBasicMaterial({ color: 0x3cff7a, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(1.7, 24, 16), new THREE.MeshBasicMaterial({ color: 0x3cff7a, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
+        m.add(s2); this.arena.scene.add(m); this._aegis = m;
+      }
+      const k = cc.barrierMax ? cc.barrier / cc.barrierMax : 0;
+      this._aegis.visible = true; this._aegis.position.set(a.S.pos.x, a.S.pos.y + 1.35, a.S.pos.z);
+      this._aegis.rotation.y += dt * 0.4; this._aegis.material.opacity = 0.12 + 0.35 * k * (0.85 + 0.15 * Math.sin(V.time * 9));
+      this._aegis.scale.set(1, 1.18, 1);
+    } else if (this._aegis) this._aegis.visible = false;
+    // campo do Nexoris: partículas convergindo para o centro durante a atração
+    if (cc.field) {
+      const f = cc.field, pull = f.t < f.dur;
+      if (pull) for (let i = 0; i < V.n(10); i++) {
+        const u = Math.random() * 2 - 1, th = Math.random() * 6.283, r = 2.5 + Math.random() * 4.5, s = Math.sqrt(1 - u * u);
+        const p = _v[3].set(f.center.x + s * Math.cos(th) * r, f.center.y + u * r * 0.6, f.center.z + s * Math.sin(th) * r);
+        const vel = _v[4].subVectors(f.center, p).multiplyScalar(1.6);
+        V.add.emit(p, vel, Math.random() < 0.3 ? 0xffffff : 0xb070ff, 0.18, 0.55, { drag: 0.2 });
+      }
+      if (!this._field) { this._field = V.sprite(f.center, 0xb070ff, 2.5, f.dur + 0.4, 'glow'); }
+    } else this._field = null;
+  }
+
+  // ===================== eventos =====================
+  _route(a) {
+    const A = this.audio, V = this.vfx, H = this.hud, cam = this.cam, mass = a.mass, S = this.stats;
+    for (const e of a.events) {
+      const pos = e.pos || e.point || a.S.pos;
+      switch (e.type) {
+        case 'step': A.step(e.pos, e.mat, e.strength, mass); if (e.strength > 1.1) V.dust(e.pos, e.mat, 3, 0.35, 0.6); break;
+        case 'servo': if (!e.head || Math.random() < 0.5) A.servo(a.center, e.strength || 0.5); break;
+        case 'hydraulic': A.hydraulic(a.S.pos, e.strength || 1); break;
+        case 'swing': A.swing(a.center, /heavy|pesado/.test(e.name || '')); break;
+        case 'bladeHit': A.bladeHit(e.point, e.heavy); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 22 : 12, 0xffc070, 8); V.light(e.point, 0xffb060, e.heavy ? 10 : 5, 0.08); cam.addTrauma(e.heavy ? 0.28 * this.settings.shake : 0.12 * this.settings.shake); this.hitStop = e.heavy ? 0.075 : 0.04; break;
+        case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;
+        case 'cannonCharge': A.cannonCharge(a.center, 1.1); break;
+        case 'heavyCharge': A.charge(a.center, 0.55, 80); break;
+        case 'dash': A.dash(e.pos, e.voltrix); V.dust(e.pos, a.groundMat, 10, 0.6, 0.4); if (e.voltrix) V.lightning(_v[0].copy(e.pos).add(_v[1].set(0, 1.2, 0)), _v[2].copy(e.pos).addScaledVector(e.dir, 4).add(_v[3].set(0, 1.2, 0)), 0xfff06a, 0.15, 10, 0.3); break;
+        case 'jump': A.jump(e.pos); V.dust(e.pos, a.groundMat, 8, 0.5, 0.5); break;
+        case 'land': A.step(e.pos, e.mat, 1 + e.strength * 2, mass); V.dust(e.pos, e.mat, Math.round(6 + e.strength * 18), 0.9, 0.5); cam.addTrauma(Math.min(0.4, e.strength * 0.25) * this.settings.shake); if (e.strength > 1) V.ring(e.pos, 0xc8b8a0, 0.3, 2.2 * Math.min(2, e.strength), 0.35); break;
+        case 'water': V.splash(e.pos, 22, 1.2); A.impact(e.pos, 'water', 1); break;
+        case 'hurt': {
+          A.hurt(e.point, e.blocked); H.hurtFlash(clamp(e.dmg / 90, 0.25, 1)); H.damage(e.point, Math.round(e.dmg), e.blocked ? 'blk' : 'me', this.R.camera);
+          V.sparksAt(e.point, _v[0].set(0, 1, 0), e.blocked ? 14 : 8, e.blocked ? 0x8ad4ff : 0xffa050, 6);
+          cam.addTrauma(clamp(e.dmg / 120, 0.08, 0.5) * this.settings.shake);
+          if (S) S.taken += e.dmg;
+          break;
+        }
+        case 'knockdown': A.hydraulic(e.pos, 1.6); cam.addTrauma(0.45 * this.settings.shake); H.warn('kd', 'DESEQUILÍBRIO · QUEDA', '', 1.4); break;
+        case 'impact': A.impact(e.point, e.material, e.strength); V.dust(e.point, e.material, 4, 0.4, 0.5); break;
+        case 'recoverStart': A.hydraulic(a.S.pos, 1.2); break;
+        case 'recovered': A.hydraulic(a.S.pos, 0.8); break;
+        case 'shutdown': A.ui('critical'); H.warn('dead', 'INTEGRIDADE ZERADA · DESLIGAMENTO', '', 4); break;
+        case 'boot': A.click(a.center, 900 + ['nucleo', 'circuitos', 'sensores', 'pressao', 'postura', 'pronto'].indexOf(e.phase) * 260, 0.35); if (e.phase === 'pressao') A.hydraulic(a.S.pos, 0.7); break;
+        case 'swapLock': A.swapLock(a.center, e.phase); break;
+        case 'interact': A.click(a.center, 2200, 0.4); break;
+        case 'lock': if (e.on) A.ui('lock'); break;
+        case 'denied': {
+          const now = performance.now(); if (now - (this.deniedGate[e.what] || 0) < 700) break; this.deniedGate[e.what] = now;
+          H.denied(e.what); A.ui('deny'); break;
+        }
+        case 'ability': this._abilityFx(a, e); break;
+        case 'nexorisRelease': V.ring(e.pos, 0xb070ff, 0.5, 8, 0.5); V.ring(e.pos, 0xffffff, 0.2, 5, 0.3); V.light(e.pos, 0xb070ff, 24, 0.35, 20); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 30, 0xd0a0ff, 12); A.explosion(e.pos, 1.4); cam.addTrauma(0.3 * this.settings.shake); break;
+        case 'band': if (e.band === 'alerta' || e.band === 'superaquecimento') A.ui('alert'); break;
+        case 'critical': if (e.on) { A.ui('critical'); H.warn('crit', 'TEMPERATURA CRÍTICA · AÇÕES BLOQUEADAS', '', 3); } break;
+        case 'partBand': if (BAND_MSG[e.band] && (e.band === 'falhas' || e.band === 'desativada' || e.band === 'reduzida')) { H.warn('pb_' + e.group, `${PART_LABELS[e.group]}: ${BAND_MSG[e.band]}`, '', 2.6); if (e.band === 'desativada') A.ui('alert'); } break;
+        default: break;
+      }
+    }
+    a.events.length = 0;
+    for (const en of this.enemies) {
+      for (const e of en.events) {
+        switch (e.type) {
+          case 'droneTelegraph': A.charge(e.pos, e.dur, 160); V.light(e.pos, 0xff3020, 5, e.dur, 8); break;
+          case 'droneFire': A.rifle(e.pos); break;
+          case 'droneAlert': A.click(e.pos, 2600, 0.5); break;
+          case 'droneDown': A.explosion(e.pos, 0.5); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 24, 0xffc070, 9); V.light(e.pos, 0xff8040, 10, 0.15); if (S) S.drones++; this.respawnQ.push({ t: 12, i: (Math.random() * 3) | 0 }); H.warn('kill', 'DRONE SENTINELA ABATIDO', 'ok', 1.6); break;
+          case 'droneCrash': V.explosion(e.pos, 1.6, 0xff6a20); A.explosion(e.pos, 0.8); cam.addTrauma(clamp(0.3 - e.pos.distanceTo(a.S.pos) * 0.01, 0, 0.3) * this.settings.shake); break;
+          case 'dummyDown': A.hydraulic(e.pos, 1.3); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 18, 0xffc070, 7); if (S) S.dummies++; break;
+          case 'dummyReset': case 'hydraulic': A.hydraulic(e.pos, 0.8); break;
+          default: break;
+        }
+      }
+      en.events.length = 0;
+    }
+    for (const e of this.combat.events) {
+      switch (e.type) {
+        case 'hit':
+          if (e.team === 'player') { H.damage(e.point, Math.round(e.dmg), e.crit ? 'crit' : '', this.R.camera); if (S) S.dealt += e.dmg; if (e.kind !== 'blade') { V.sparksAt(e.point, _v[0].set(0, 1, 0), 8, 0xffd080, 6); A.impact(e.point, 'metal', 0.5); } }
+          break;
+        case 'block': H.damage(e.point, 'BLOQUEADO', 'blk', this.R.camera); break;
+        case 'evade': H.damage(e.point, 'ESQUIVA', 'blk', this.R.camera); break;
+        case 'impact': V.sparksAt(e.point, e.normal || _v[0].set(0, 1, 0), 6, 0xffc070, 5); V.dust(e.point, e.material, e.broke ? 14 : 4, 0.4, 0.5); A.impact(e.point, e.material, e.strength); break;
+        case 'explosion': V.explosion(e.point, e.radius, e.team === 'enemy' ? 0xff4020 : 0xff8a30); A.explosion(e.point, e.radius / 3); cam.addTrauma(clamp(0.5 - e.point.distanceTo(a.S.pos) * 0.02, 0, 0.5) * this.settings.shake); break;
+        default: break;
+      }
+    }
+    this.combat.events.length = 0;
+  }
+  _abilityFx(a, e) {
+    const V = this.vfx, A = this.audio, def = a.coreDef, p = e.pos;
+    A.ability(p, e.core);
+    const g = _v[6].set(p.x, p.y + 0.05, p.z);
+    switch (e.core) {
+      case 'ignis': V.ring(g, def.color, 0.4, 3.5, 0.45); V.embers(_v[7].copy(p).add(_v[0].set(0, 1.4, 0)), def.color, 24, 0.5, 3); V.light(p, def.color, 16, 0.4, 12); break;
+      case 'cryon': V.ring(g, def.color, 0.5, def.ability.radius, 0.6); V.wall(g, 0xbaf4ff, 0.5, def.ability.radius, 1.2, 0.6); for (let i = 0; i < 8; i++) V.steam(_v[7].copy(p).add(_v[0].set(Math.cos(i) * 0.6, 1.2, Math.sin(i) * 0.6)), _v[1].set(Math.cos(i), 0.3, Math.sin(i)), 1.2, 0xe8f8ff); V.light(p, def.color, 14, 0.5, 14); break;
+      case 'voltrix': for (let i = 0; i < 4; i++) { const ang = i * 1.57; V.lightning(_v[7].copy(p).add(_v[0].set(0, 2.2, 0)), _v[1].copy(p).add(_v[2].set(Math.cos(ang) * 2.2, 0.1, Math.sin(ang) * 2.2)), def.color, 0.18, 10, 0.35); } V.light(p, def.color, 18, 0.25, 12); break;
+      case 'aegiron': V.ring(g, def.color, 0.3, 2.4, 0.4); V.light(p, def.color, 12, 0.4, 10); break;
+      case 'nexoris': V.light(p, def.color, 14, 0.5, 14); break;
+      default: break;
+    }
+    this.cam.addTrauma(0.15 * this.settings.shake);
+  }
+  _arenaEvent(e) { if (!this.audio) return; if (e.type === 'elevator') { this.audio.hydraulic(e.pos, 1.4); this.audio.click(e.pos, 1500, 0.4); } else this.audio.hydraulic(e.pos, 0.9); }
+  _breakEvent(b) { if (!this.vfx) return; this.vfx.dust(b.pos, b.matName, 22, 0.8, 0.8); this.audio.impact(b.pos, b.matName, 1.4); }
+}
+
+const game = new Game();
+game.boot().catch((err) => {
+  console.error(err);
+  const L = document.getElementById('loading');
+  if (L) { L.querySelector('.ld-txt').textContent = 'Falha ao iniciar: ' + (err && err.message ? err.message : err); L.querySelector('.ld-txt').style.color = '#ff6050'; }
+  window.__bootError = String(err && err.stack || err);
+});
+void CORES;

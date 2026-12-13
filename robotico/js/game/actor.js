@@ -828,6 +828,20 @@ export class MechActor {
     this.anim.initialized = false; this.anim.resetInterp();
     this.events.push({ type: 'respawn' });
   }
+  // reparo completo + reinicialização (núcleo -> circuitos -> sensores -> pressão -> postura)
+  restoreAndReboot() {
+    this.sys.restoreAll();
+    for (const e of this.sys.drainEvents()) this._sysEvent(e);
+    this.dead = false; this.alive = true; this.shutdown = null; this.cannon = null; this.S.charge = 0;
+    if (this.act) this._endAction(true);
+    this.lock = null; this.lockAcq = 0; this.balance = 0; this.stagger = 0; this.combatT = 0;
+    this.boot = { t: 0, dur: 3.0 }; this._setPower(0);
+  }
+  dispose() {
+    this.setHitboxDebug(false);
+    this.rig.root.removeFromParent();
+    this.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+  }
   applySlow(k, t) { this.slow = Math.max(this.slow, k); this.slowT = Math.max(this.slowT, t); }
   _sysEvent(e) {
     this.events.push({ ...e, sys: true });

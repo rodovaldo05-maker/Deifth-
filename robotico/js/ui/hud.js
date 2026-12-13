@@ -1,0 +1,298 @@
+// HUD de batalha conforme refs/hud_batalha.webp: HP / ENERGIA / TEMPERATURA (valor + texto de alerta) no
+// canto superior esquerdo, armas 1–3 + TROCA à esquerda, botões e radar no canto superior direito,
+// joystick inferior esquerdo e grupo de ações à direita. Sem botão de disparo separado e sem hotbar inferior.
+import * as THREE from 'three';
+import { ICON, weaponIcon, coreIcon } from './icons.js';
+import { PART_GROUPS, PART_LABELS } from '../game/systems.js';
+
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+// posições de referência (tela 1600x900 da imagem aprovada): centro medido a partir das bordas
+export const CONTROL_DEFS = [
+  { id: 'atk', label: 'ATAQUE', cls: 'atk', anchor: 'rb', x: 280, y: 140, d: 235 },
+  { id: 'int', label: 'INTERAGIR', icon: 'hand', anchor: 'rb', x: 85, y: 165, d: 140 },
+  { id: 'jump', label: 'PULO', icon: 'jump', cls: 'blue', anchor: 'rb', x: 460, y: 280, d: 140 },
+  { id: 'dash', label: 'DASH', icon: 'dash', cls: 'blue', anchor: 'rb', x: 490, y: 125, d: 140 },
+  { id: 'ab', label: 'HABILIDADE', cls: 'ab', anchor: 'rb', x: 275, y: 405, d: 165 },
+  { id: 'def', label: 'DEFESA', icon: 'shield', anchor: 'rb', x: 90, y: 405, d: 135 },
+  { id: 'aim', label: 'MIRA', icon: 'aim', anchor: 'rb', x: 95, y: 545, d: 135 },
+  { id: 'lock', label: 'TRAVA', icon: 'lock', cls: 'small', anchor: 'rb', x: 265, y: 590, d: 92 },
+  { id: 'joy', anchor: 'lb', x: 175, y: 205, d: 290 },
+];
+const BAND_TXT = { normal: 'NORMAL', ventilacao: 'VENTILAÇÃO', alerta: 'ALERTA', superaquecimento: 'SUPERAQUEC.', critico: 'CRÍTICO' };
+
+export class HUD {
+  constructor(root, settings, cb = {}) {
+    this.settings = settings; this.cb = cb; this.touch = false;
+    this.root = el('div', 'hud hidden'); root.appendChild(this.root);
+    this._v = new THREE.Vector3(); this.last = {}; this.dmgPool = []; this.warnMap = new Map(); this.t = 0;
+    this._build();
+    this.applySettings();
+  }
+  _build() {
+    const R = this.root;
+    // estado
+    const st = el('div', 'status');
+    st.innerHTML = `<div class="portrait"><div class="hex"><div class="pimg"></div></div><div class="tag">VANGUARD</div></div>
+      <div class="bars">
+        <div class="bar hp"><div class="lbl">${ICON.heart}<span>HP</span><span class="v"></span></div><div class="fill"><b></b><i></i><u></u></div></div>
+        <div class="bar en"><div class="lbl">${ICON.bolt}<span>ENERGIA</span><span class="v"></span></div><div class="fill"><i></i></div></div>
+        <div class="bar tp"><div class="lbl">${ICON.thermo}<span>TEMPERATURA</span><span class="v"></span><span class="alert"></span></div><div class="seg">${'<span></span>'.repeat(10)}</div><div class="fill"><i></i></div></div>
+        <div class="minis"><div class="press">${'PRESSÃO'}<div class="pb"><i></i></div><span class="pv"></span></div><div class="parts" title="Condição das peças">${PART_GROUPS.map((g) => `<i data-g="${g}"></i>`).join('')}</div><span class="plbl"></span></div>
+      </div>`;
+    R.appendChild(st);
+    this.q = (s) => R.querySelector(s);
+    this.E = {
+      pimg: this.q('.pimg'), tag: this.q('.portrait .tag'),
+      hp: this.q('.bar.hp'), hpV: this.q('.bar.hp .v'), hpI: this.q('.bar.hp .fill i'), hpB: this.q('.bar.hp .fill b'), hpU: this.q('.bar.hp .fill u'),
+      en: this.q('.bar.en'), enV: this.q('.bar.en .v'), enI: this.q('.bar.en .fill i'),
+      tp: this.q('.bar.tp'), tpV: this.q('.bar.tp .v'), tpA: this.q('.bar.tp .alert'), tpI: this.q('.bar.tp .fill i'), seg: [...R.querySelectorAll('.bar.tp .seg span')],
+      press: this.q('.press'), pI: this.q('.press .pb i'), pV: this.q('.press .pv'), parts: Object.fromEntries([...R.querySelectorAll('.parts i')].map((i) => [i.dataset.g, i])), plbl: this.q('.plbl'),
+    };
+    // armas (esquerda) + troca
+    const wp = el('div', 'weapons');
+    wp.innerHTML = `<div class="wslots"></div>`;
+    this.E.wslots = wp.querySelector('.wslots');
+    const sw = el('button', 'rb swapbtn ia', `${ICON.swap}<span>TROCA<br>DE ARMAS</span>`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
+    wp.appendChild(sw); this.E.swap = sw;
+    R.appendChild(wp);
+    // topo direito
+    const tr = el('div', 'topr');
+    tr.innerHTML = `<div class="tbtns">
+      <button class="hx ia" data-act="camera" title="Câmera (V)">${ICON.camera}</button>
+      <button class="hx ia" data-act="settings" title="Configurações">${ICON.settings}</button>
+      <button class="hx ia" data-act="backpack" title="Equipamento">${ICON.backpack}</button>
+      <button class="hx ia" data-act="pause" title="Pausa (Esc)">${ICON.pause}</button></div>
+      <div class="radar"><canvas width="240" height="240"></canvas><div class="alrt">${ICON.warn}</div></div>`;
+    R.appendChild(tr);
+    for (const b of tr.querySelectorAll('[data-act]')) b.addEventListener('click', (e) => { e.stopPropagation(); this.cb.onButton && this.cb.onButton(b.dataset.act); });
+    this.E.radar = tr.querySelector('.radar canvas'); this.E.radarAlert = tr.querySelector('.radar .alrt');
+    this.rctx = this.E.radar.getContext('2d');
+    // centro
+    this.E.boss = el('div', 'bossbar hidden', `<div class="nm">${ICON.skull}<span class="bn"></span></div><div class="bb"><b></b><i></i></div><div class="ph"></div>`);
+    R.appendChild(this.E.boss);
+    this.E.cross = el('div', 'cross', `<div class="chg"></div>${ICON.aim}`); R.appendChild(this.E.cross);
+    this.E.ret = el('div', 'reticle hidden', `<svg viewBox="0 0 90 90" fill="none" stroke="currentColor" stroke-width="4"><path d="M6 28V6h22M62 6h22v22M84 62v22H62M28 84H6V62"/><circle cx="45" cy="45" r="4" fill="currentColor"/></svg>`); R.appendChild(this.E.ret);
+    this.E.ilabel = el('div', 'ilabel hidden'); R.appendChild(this.E.ilabel);
+    this.E.warns = el('div', 'warns'); R.appendChild(this.E.warns);
+    this.E.vig = el('div', 'hit-vig'); R.appendChild(this.E.vig);
+    this.E.boot = el('div', 'boot hidden'); R.appendChild(this.E.boot);
+    this.E.fps = el('div', 'fps hidden'); R.appendChild(this.E.fps);
+    this.E.keys = el('div', 'keys', 'WASD mover · mouse câmera · clique ataca · botão direito mira · Espaço pulo · Shift dash · C defesa · E habilidade · R troca · T trava · F interage · Esc pausa');
+    R.appendChild(this.E.keys);
+    this.E.ebars = el('div'); R.appendChild(this.E.ebars); this.ebarMap = new Map();
+    this.E.dmg = el('div'); R.appendChild(this.E.dmg);
+    // controles de toque
+    this.ctl = el('div', 'ctl'); R.appendChild(this.ctl);
+    this.C = {};
+    for (const d of CONTROL_DEFS) {
+      let b;
+      if (d.id === 'joy') { b = el('div', 'joy ia', `<div class="arr"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i></div><div class="knob"></div>`); }
+      else b = el('button', `rb ia ${d.cls || ''}`, `${d.icon ? ICON[d.icon] : ''}<span>${d.label}</span>`);
+      b.dataset.id = d.id; this.ctl.appendChild(b); this.C[d.id] = b;
+    }
+    this.C.ab.insertAdjacentHTML('beforeend', '<div class="ring"></div><div class="chg"></div><div class="sub"></div>');
+    this.C.int.insertAdjacentHTML('beforeend', '<div class="sub"></div>');
+    this.C.dash.insertAdjacentHTML('beforeend', '<div class="ring"></div>');
+    this.C.atk.insertAdjacentHTML('afterbegin', '<i class="wico"></i>');
+    addEventListener('resize', () => this.layout());
+  }
+  applySettings() {
+    const s = this.settings, r = document.documentElement.style;
+    r.setProperty('--bs', s.buttonScale); r.setProperty('--bo', s.buttonOpacity);
+    this.root.style.setProperty('--hs', (window.innerHeight <= 480 ? 0.78 : 1) * s.hudScale);
+    this.E.fps.classList.toggle('hidden', !s.showFps);
+    this.C.dash.classList.toggle('hidden', !s.dashButton);
+    this.layout();
+  }
+  setTouch(on) { this.touch = on; this.ctl.classList.toggle('hidden', !on); this.E.keys.classList.toggle('hidden', on); this.E.swap.classList.toggle('hidden', false); }
+  show(on) { this.root.classList.toggle('hidden', !on); if (on) this.layout(); }
+  // posiciona os controles: referência 1600x900 escalada; posições personalizadas em fração da tela
+  layout() {
+    const W = window.innerWidth, H = window.innerHeight, s = Math.min(1, W / 1600, H / 900) * 1.0;
+    const bs = this.settings.buttonScale || 1, L = this.settings.layout || {};
+    const ins = this._insets();
+    for (const d of CONTROL_DEFS) {
+      const b = this.C[d.id]; const dia = Math.max(d.id === 'lock' ? 50 : 60, d.d * s * bs * (H <= 480 ? 1.08 : 1));
+      let cx, cy;
+      if (L[d.id]) { cx = L[d.id].x * W; cy = L[d.id].y * H; }
+      else if (d.anchor === 'rb') { cx = W - ins.r - d.x * s; cy = H - ins.b - d.y * s; }
+      else { cx = ins.l + d.x * s; cy = H - ins.b - d.y * s; }
+      cx = Math.min(W - dia / 2, Math.max(dia / 2, cx)); cy = Math.min(H - dia / 2, Math.max(dia / 2, cy));
+      Object.assign(b.style, { width: dia + 'px', height: dia + 'px', left: cx - dia / 2 + 'px', top: cy - dia / 2 + 'px', right: 'auto', bottom: 'auto' });
+      b.style.setProperty('--d', dia + 'px');
+      b._c = { x: cx, y: cy, r: dia / 2 };
+      b.classList.toggle('tiny', dia < 104);
+    }
+  }
+  _insets() {
+    const cs = getComputedStyle(document.documentElement);
+    const p = (v) => parseFloat(cs.getPropertyValue(v)) || 0;
+    return { l: p('--sl') || 0, r: p('--sr') || 0, b: p('--sb') || 0 };
+  }
+  setPortrait(url) { this.E.pimg.style.backgroundImage = `url(${url})`; }
+  // equipamento atual (ícones das armas, cor do núcleo)
+  setLoadout(actor, core) {
+    this.E.tag.textContent = actor.ch.name;
+    const ws = this.E.wslots; ws.innerHTML = '';
+    actor.weapons.forEach((w, i) => {
+      const b = el('button', 'wslot ia', `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`);
+      b.title = w.def.name; b.dataset.act = 'w' + (i + 1); ws.appendChild(b);
+    });
+    this.E.wslotEls = [...ws.children];
+    this.C.ab.style.setProperty('--abc', hex(core.color));
+    const ico = this.C.ab.querySelector('svg'); if (ico) ico.remove();
+    this.C.ab.insertAdjacentHTML('afterbegin', coreIcon(core.shape, hex(core.color2 || core.color)));
+    this.last = {};
+  }
+  // ===== atualização por quadro =====
+  update(dt, ctx) {
+    this.t += dt;
+    const a = ctx.actor, h = a.hud(), E = this.E, L = this.last;
+    const set = (k, v, fn) => { if (L[k] !== v) { L[k] = v; fn(v); } };
+    // HP / barreira
+    set('hp', Math.ceil(h.hp) + '/' + h.maxHp, (v) => { E.hpV.textContent = v.replace('/', ' / '); });
+    const hpf = Math.max(0, h.hp / h.maxHp);
+    set('hpf', hpf.toFixed(3), () => { E.hpI.style.width = hpf * 100 + '%'; E.hpB.style.width = hpf * 100 + '%'; });
+    set('bar', (h.barrier / h.maxHp).toFixed(3), (v) => { E.hpU.style.width = Math.min(100, v * 100) + '%'; });
+    // energia
+    set('en', Math.floor(h.energy) + ' / ' + h.maxEnergy, (v) => { E.enV.textContent = v; });
+    set('enf', (h.energy / h.maxEnergy).toFixed(3), (v) => { E.enI.style.width = v * 100 + '%'; E.en.classList.toggle('low', v < 0.2); });
+    // temperatura: valor + texto de alerta + segmentos (não depende só da cor)
+    const T = h.temp, bid = h.band.id || 'normal';
+    set('tp', Math.round(T) + ' °C', (v) => { E.tpV.textContent = v; });
+    set('tpb', bid, (v) => { E.tp.dataset.b = v; E.tpA.textContent = BAND_TXT[v] || h.band.label; });
+    const tf = Math.min(1, Math.max(0, (T - 20) / 120));
+    set('tpf', tf.toFixed(2), () => {
+      E.tpI.style.width = tf * 100 + '%'; const n = Math.round(tf * 10);
+      const col = T >= 120 ? '#ff2020' : T >= 100 ? '#ff4a20' : T >= 80 ? '#ff8a20' : T >= 60 ? '#ffc040' : '#ffb020';
+      E.seg.forEach((s, i) => { s.classList.toggle('on', i < n); s.style.setProperty('--sc', col); });
+    });
+    // pressão e condição das peças
+    set('pr', Math.round(h.pressure), (v) => { E.pI.style.width = v + '%'; E.pV.textContent = v + '%'; E.press.classList.toggle('lowp', v < 25); });
+    for (const g of PART_GROUPS) { const c = h.condition[g]; const b = c <= 0 ? 'desativada' : c <= 25 ? 'falhas' : c <= 50 ? 'reduzida' : c <= 75 ? 'desgaste' : 'normal'; set('pt' + g, b, (v) => { E.parts[g].dataset.b = v; E.parts[g].title = `${PART_LABELS[g]}: ${Math.round(c)}%`; }); }
+    // armas
+    const wsl = E.wslotEls || [];
+    h.weapons.forEach((w, i) => { const s = wsl[i]; if (!s) return; set('wa' + i, i === h.wi, (v) => s.classList.toggle('on', v)); set('wc' + i, w.cd.toFixed(2), (v) => { s.querySelector('.cd').style.width = (1 - +v) * 100 + '%'; s.querySelector('.cd').style.opacity = +v > 0 ? 1 : 0; }); });
+    const wk = h.weapons[h.wi] ? h.weapons[h.wi].kind : 'melee';
+    set('atkIcon', wk, (v) => { this.C.atk.querySelector('.wico').innerHTML = weaponIcon(v); });
+    set('swapOff', h.swapping, (v) => E.swap.classList.toggle('off', v));
+    // habilidade
+    const ab = h.ability;
+    set('abcd', (ab.cd * 100).toFixed(0), (v) => this.C.ab.querySelector('.ring').style.setProperty('--cd', v + '%'));
+    set('abr', ab.ready, (v) => { this.C.ab.classList.toggle('ready', v); this.C.ab.classList.toggle('off', !v && !ab.window); });
+    set('abch', ab.window > 0 ? ab.charges : -1, (v) => { this.C.ab.querySelector('.chg').innerHTML = v > 0 ? '<i></i>'.repeat(v) : ''; });
+    set('abs', ab.cost + ' UE', (v) => { this.C.ab.querySelector('.sub').textContent = v; });
+    // interação contextual: indisponível sem alvo
+    set('int', h.interact || '', (v) => { this.C.int.classList.toggle('off', !v); this.C.int.querySelector('.sub').textContent = v; });
+    set('dash', h.dashReady, (v) => this.C.dash.classList.toggle('off', !v));
+    set('def', h.defending, (v) => this.C.def.classList.toggle('down', v));
+    set('aim', !!a.S.aiming, (v) => this.C.aim.classList.toggle('down', v));
+    set('lock', !!h.lock, (v) => this.C.lock.classList.toggle('down', v));
+    // mira central (armas de distância) e carga do canhão
+    const ranged = wk !== 'melee';
+    set('cross', ranged ? (a.S.aiming ? 2 : 1) : 0, (v) => { E.cross.classList.toggle('on', v > 0); E.cross.style.opacity = v === 2 ? 0.95 : v === 1 ? 0.35 : 0; });
+    set('chg', ((h.charge || 0) * 100).toFixed(0), (v) => E.cross.querySelector('.chg').style.setProperty('--c', v + '%'));
+    // retícula de travamento
+    const lk = h.lock && h.lock.target;
+    if (lk && lk.alive !== false) {
+      const p = this._proj(lk.lockPoint || lk.center, ctx.camera);
+      E.ret.classList.toggle('hidden', !p.vis); E.ret.classList.toggle('acq', h.lock.acq < 1);
+      if (p.vis) { E.ret.style.left = p.x + 'px'; E.ret.style.top = p.y + 'px'; }
+    } else E.ret.classList.add('hidden');
+    // rótulo do objeto interativo
+    if (a.interactTarget && a.interactTarget.handPoint) {
+      const p = this._proj(this._v.copy(a.interactTarget.handPoint).setY(a.interactTarget.handPoint.y + 0.6), ctx.camera);
+      E.ilabel.classList.toggle('hidden', !p.vis); if (p.vis) { E.ilabel.style.left = p.x + 'px'; E.ilabel.style.top = p.y + 'px'; E.ilabel.textContent = (this.touch ? '' : '[F] ') + a.interactTarget.label; }
+    } else E.ilabel.classList.add('hidden');
+    // chefe
+    if (ctx.boss) {
+      const b = ctx.boss; E.boss.classList.remove('hidden');
+      set('bn', b.name, (v) => (E.boss.querySelector('.bn').textContent = v));
+      const f = Math.max(0, b.hp / b.maxHp);
+      set('bf', f.toFixed(3), () => { E.boss.querySelector('.bb i').style.width = f * 100 + '%'; E.boss.querySelector('.bb b').style.width = f * 100 + '%'; });
+      set('bp', b.phaseLabel || '', (v) => (E.boss.querySelector('.ph').textContent = v));
+      if (!L.bmk && b.phaseMarks) { L.bmk = 1; for (const m of b.phaseMarks) { const k = el('i', 'mk'); k.style.left = m * 100 + '%'; E.boss.querySelector('.bb').appendChild(k); } }
+    } else E.boss.classList.add('hidden');
+    this._enemyBars(ctx);
+    // aviso de inicialização
+    set('boot', h.booting ? (a.boot && a.boot.phase) || '' : '', (v) => { E.boot.classList.toggle('hidden', !v); E.boot.textContent = v ? 'INICIALIZAÇÃO · ' + v.toUpperCase() : ''; });
+    // estados persistentes
+    this._state('crit', h.critical, 'PROTEÇÃO CRÍTICA · AÇÕES DE CARGA BLOQUEADAS');
+    this._state('sup', !h.critical && bid === 'superaquecimento', 'SUPERAQUECIMENTO · POTÊNCIA LIMITADA');
+    this._state('pres', h.pressure <= 0.5, 'PRESSÃO ZERADA · ESFORÇO PESADO BLOQUEADO');
+    this._state('lowe', h.energy < h.maxEnergy * 0.12 && !h.dead, 'ENERGIA BAIXA', 'info');
+    this._tickWarns(dt);
+    this._tickDmg(dt);
+    if ((this.t * 30 | 0) !== L.rt) { L.rt = this.t * 30 | 0; this._radar(ctx); }
+    if (this.settings.showFps) { this._fa = (this._fa || 0) * 0.95 + dt * 0.05; set('fps', Math.round(1 / Math.max(1e-3, this._fa)), (v) => (E.fps.textContent = v + ' FPS')); }
+  }
+  _proj(p, cam) {
+    const v = this._v.copy(p).project(cam);
+    return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight, vis: v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 };
+  }
+  _enemyBars(ctx) {
+    const seen = new Set();
+    for (const e of ctx.combat.entities) {
+      if (e === ctx.actor || e.isBoss || !e.alive || !e.maxHp) continue;
+      const show = e.hp < e.maxHp || (ctx.actor.lock && ctx.actor.lock === e);
+      if (!show) continue;
+      const top = this._v.copy(e.lockPoint || e.center); top.y += (e.barOffset || 0.9);
+      const p = this._proj(top, ctx.camera); if (!p.vis) continue;
+      let b = this.ebarMap.get(e);
+      if (!b) { b = el('div', 'ebar', `${ICON.skull}<div class="b"><i></i></div>`); this.E.ebars.appendChild(b); this.ebarMap.set(e, b); }
+      b.style.left = p.x + 'px'; b.style.top = p.y + 'px'; b.querySelector('i').style.width = Math.max(0, e.hp / e.maxHp) * 100 + '%';
+      seen.add(e);
+    }
+    for (const [e, b] of this.ebarMap) if (!seen.has(e)) { b.remove(); this.ebarMap.delete(e); }
+  }
+  // radar: gira com a câmera, norte marcado, inimigos em vermelho, objetivos em dourado
+  _radar(ctx) {
+    const g = this.rctx, W = 240, R = 112, cam = ctx.camYaw ?? 0, a = ctx.actor, range = 45;
+    g.clearRect(0, 0, W, W);
+    g.save(); g.translate(W / 2, W / 2);
+    const grd = g.createRadialGradient(0, 0, 10, 0, 0, R); grd.addColorStop(0, 'rgba(40,70,40,.55)'); grd.addColorStop(1, 'rgba(10,20,12,.85)'); g.fillStyle = grd; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(242,177,52,.25)'; g.lineWidth = 1.5; for (const r of [R * 0.33, R * 0.66]) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, -R); g.lineTo(0, R); g.stroke();
+    // mundo -> radar: a direção para onde a câmera olha aponta para cima
+    const c = Math.cos(cam), s = Math.sin(cam);
+    const toR = (x, z) => { const dx = x - a.S.pos.x, dz = z - a.S.pos.z; const fx = dx * s + dz * c, rx = -(dx * c - dz * s); return [rx / range * R, -fx / range * R]; };
+    // norte (+Z do mundo = norte)
+    const [nx, ny] = toR(a.S.pos.x, a.S.pos.z + range * 0.9); const nl = Math.hypot(nx, ny) || 1;
+    g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx / nl * (R - 14), ny / nl * (R - 14));
+    for (const it of ctx.interactables || []) { const [x, y] = toR(it.pos.x, it.pos.z); if (Math.hypot(x, y) < R - 6) { g.fillStyle = '#f2b134'; g.fillRect(x - 4, y - 4, 8, 8); } }
+    let alert = false;
+    for (const e of ctx.combat.entities) {
+      if (e === a || !e.alive || e.team === a.team) continue;
+      let [x, y] = toR(e.feet ? e.feet.x : e.center.x, e.feet ? e.feet.z : e.center.z); const d = Math.hypot(x, y);
+      if (d > R - 8) { x = x / d * (R - 8); y = y / d * (R - 8); if (e.isBoss) alert = true; }
+      g.fillStyle = '#ff3030'; g.shadowColor = '#ff2020'; g.shadowBlur = 8; g.beginPath(); g.arc(x, y, e.isBoss ? 9 : 5.5, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+      if (e.threat) alert = true;
+    }
+    // jogador: seta na direção do corpo
+    const ay = a.S.yaw - cam; g.rotate(-ay);
+    g.fillStyle = '#ffb020'; g.shadowColor = '#ffb020'; g.shadowBlur = 10; g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill();
+    g.restore();
+    if (alert !== this.last.ra) { this.last.ra = alert; this.E.radarAlert.classList.toggle('on', alert); }
+  }
+  // ===== eventos =====
+  warn(id, text, kind = '', dur = 1.6) {
+    let w = this.warnMap.get(id);
+    if (!w) { w = { el: el('div', 'warn ' + kind, `${ICON.warn}<span></span>`), t: 0 }; this.E.warns.appendChild(w.el); this.warnMap.set(id, w); }
+    w.el.querySelector('span').textContent = text; w.t = dur; w.persist = false;
+  }
+  _state(id, on, text, kind) { const w = this.warnMap.get(id); if (on) { this.warn(id, text, kind, 0.3); this.warnMap.get(id).persist = true; } else if (w && w.persist) w.t = 0; }
+  _tickWarns(dt) { for (const [k, w] of this.warnMap) { if (!w.persist) w.t -= dt; else w.persist = false; if (w.t <= 0) { w.el.remove(); this.warnMap.delete(k); } } }
+  damage(pos, text, cls, camera) {
+    const p = this._proj(pos, camera); if (!p.vis) return;
+    let d = this.dmgPool.find((x) => x.t <= 0);
+    if (!d) { if (this.dmgPool.length > 40) return; d = { el: el('div', 'dmg'), t: 0 }; this.E.dmg.appendChild(d.el); this.dmgPool.push(d); }
+    d.el.className = 'dmg ' + (cls || ''); d.el.textContent = text; d.x = p.x + (Math.random() - 0.5) * 24; d.y = p.y; d.t = 0.9; d.el.style.display = '';
+  }
+  _tickDmg(dt) { for (const d of this.dmgPool) { if (d.t <= 0) continue; d.t -= dt; d.y -= dt * 60; d.el.style.left = d.x + 'px'; d.el.style.top = d.y + 'px'; d.el.style.opacity = Math.min(1, d.t * 2.5); if (d.t <= 0) d.el.style.display = 'none'; } }
+  hurtFlash(k = 1) { if (this.settings.reduceFlash) k *= 0.4; this.E.vig.style.opacity = Math.min(1, k); this.E.vig.classList.add('on'); clearTimeout(this._vt); this._vt = setTimeout(() => this.E.vig.classList.remove('on'), 90); }
+  denied(what) {
+    const T = { energia: 'ENERGIA INSUFICIENTE', calor: 'TEMPERATURA ALTA · AÇÃO BLOQUEADA', pressao: 'PRESSÃO INSUFICIENTE', recarga: 'HABILIDADE EM RECARGA', alvo: 'NENHUM ALVO NO ALCANCE' };
+    this.warn('d_' + what, T[what] || what.toUpperCase(), what === 'recarga' || what === 'alvo' ? 'info' : '', 1.2);
+  }
+}

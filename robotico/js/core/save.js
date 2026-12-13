@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS = {
   buttonScale: 1.0, buttonOpacity: 0.95, hudScale: 1.0,
   camDistance: 1.0, shake: 0.7, fov: 62,
   master: 0.8, sfx: 0.9, machine: 0.8, ui: 0.7,
-  reduceFlash: false, showFps: false,
+  reduceFlash: false, showFps: false, haptics: true, camFollow: true, hitboxes: false,
   layout: null,             // posições customizadas dos botões { id: {x,y} } em fração da tela
 };
 export const DEFAULT_LOADOUT = { chassis: 'vanguard', core: 'ignis', weapons: ['lamina', 'fuzil', 'canhao'], modules: ['criorradiador', 'capacitor'] };
@@ -43,11 +43,17 @@ function validateSettings(s) {
   return out;
 }
 
+const DEFAULT_PROGRESS = { wins: 0, losses: 0, bestTime: 0, sessions: 0, trainingKills: 0 };
+function validateProgress(p) {
+  const out = { ...DEFAULT_PROGRESS };
+  if (p && typeof p === 'object') for (const k of Object.keys(DEFAULT_PROGRESS)) { const v = +p[k]; if (Number.isFinite(v) && v >= 0) out[k] = v; }
+  return out;
+}
 export function loadSave() {
   const st = store();
   let raw = null;
   try { raw = st && JSON.parse(st.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
-  const data = { version: SAVE_VERSION, loadout: validateLoadout(raw && raw.loadout), settings: validateSettings(raw && raw.settings), progress: { wins: 0, losses: 0, bestTime: 0, sessions: 0, ...(raw && raw.progress) } };
+  const data = { version: SAVE_VERSION, loadout: validateLoadout(raw && raw.loadout), settings: validateSettings(raw && raw.settings), progress: validateProgress(raw && raw.progress) };
   return data;
 }
 export function writeSave(data) {

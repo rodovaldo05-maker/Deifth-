@@ -231,6 +231,17 @@ export class InternalSystems {
   }
   // consome eventos
   drainEvents() { const e = this.events; this.events = []; return e; }
+  // estação de manutenção: reparo completo (inclusive peças destruídas), recarga, pressão e resfriamento
+  restoreAll() {
+    this.hp = this.maxHp; this.energy = this.maxEnergy; this.pressure = 100;
+    for (const k of Object.keys(this.T)) this.T[k] = T_AMB + 6;
+    this.critical = false; this.criticalTime = 0; this.fan = 0;
+    for (const g of PART_GROUPS) {
+      this.condition[g] = 100;
+      if (this.prevPartBand[g] !== 'normal') { this.prevPartBand[g] = 'normal'; this.events.push({ type: 'partBand', group: g, band: 'normal' }); }
+    }
+    if (this.prevBand !== 'normal') { this.events.push({ type: 'band', band: 'normal', from: this.prevBand }); this.prevBand = 'normal'; }
+  }
   snapshot() {
     return { hp: this.hp, maxHp: this.maxHp, energy: this.energy, maxEnergy: this.maxEnergy, temp: this.temperature, band: this.band, pressure: this.pressure, pBand: this.pBand, critical: this.critical, condition: { ...this.condition }, fan: this.fan, zones: { ...this.T } };
   }
