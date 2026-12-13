@@ -1011,7 +1011,12 @@ export class MechActor {
         const n = c.normal;
         if (c.collider.body) { this._pushBody(c, dt); }
         if (n.y > 0.6) continue;               // chão tratado pela sonda
-        if (n.y < -0.5) { S.pos.y -= c.depth; if (S.vel.y > 0) S.vel.y = 0; continue; }
+        if (n.y < -0.5) {
+          // teto de verdade só no ar; apoiado no chão, um bloco inclinado sobre o corpo empurra para o lado (nunca para dentro do piso)
+          if (!S.grounded) { S.pos.y -= c.depth; if (S.vel.y > 0) S.vel.y = 0; continue; }
+          const l2 = Math.hypot(n.x, n.z); if (l2 < 0.15) continue;
+          S.pos.x += n.x / l2 * c.depth; S.pos.z += n.z / l2 * c.depth; continue;
+        }
         const nh = _v[9].set(n.x, 0, n.z); const l = nh.length(); if (l < 1e-4) continue; nh.divideScalar(l);
         const push = c.collider.body ? c.depth * 0.5 : c.depth;
         S.pos.addScaledVector(nh, push);
@@ -1025,9 +1030,15 @@ export class MechActor {
     const rising = S.vel.y > 0.5;
     const probe = this.stepUp + (wasGrounded ? 0.35 : 0.05) + Math.max(0, -S.vel.y * dt);
     const o = _v[7].set(S.pos.x, S.pos.y + this.stepUp + r * 0.9, S.pos.z);
-    const h = rising ? null : world.sphereCast(o, _v[8].set(0, -1, 0), r * 0.85, probe + r * 0.05, { ignore: (c) => c.tag === 'actor' });
+    let h = rising ? null : world.sphereCast(o, _v[8].set(0, -1, 0), r * 0.85, probe + r * 0.05, { ignore: (c) => c.tag === 'actor' });
+    let gy;
+    if (h && h.normal.y > 0.55) gy = o.y - h.dist - r * 0.85;   // centro da esfera no contato menos o raio
+    else if (!rising) {
+      // reserva: a esfera pode começar dentro de um obstáculo (vão estreito entre destroços) e não achar o piso; o raio fino acha
+      const hr = world.raycast(o, _v[8].set(0, -1, 0), probe + r * 0.9 + 0.05, { ignore: (c) => c.tag === 'actor' });
+      if (hr && hr.normal.y > 0.55) { h = hr; gy = hr.point.y; }
+    }
     if (h && h.normal.y > 0.55) {
-      const gy = o.y - h.dist - r * 0.85;   // centro da esfera no contato menos o raio
       if (!wasGrounded) this._land(gy);
       S.pos.y = gy; S.grounded = true; if (S.vel.y < 0) S.vel.y = 0;
       this.groundCol = h.collider; this.groundMat = h.collider.matName; this.groundN.copy(h.normal);
@@ -1244,10 +1255,11 @@ export class MechActor {
     const S = this.S;
     if (this.act) this._endAction(true);
     this.dash = null; S.dash = null; this.jump = null; S.jump = null; this.cannon = null; S.charge = 0; S.defending = false;
-    const v = _v[3].copy(dir).multiplyScalar(clamp(st * 0.06, 3, 9) * this.coreCtl.knockMul()); v.y = (hit.launch ? hit.launch : 2.5) * (0.5 + 0.5 * this.coreCtl.knockMul());
+    // 1850 kg: um golpe médio derruba e arrasta ~3 m; só os golpes mais pesados lançam longe (antes ~8 m em qualquer queda)
+    const v = _v[3].copy(dir).multiplyScalar(clamp(st * 0.03, 1.4, 5) * this.coreCtl.knockMul()); v.y = (hit.launch ? hit.launch : 2.5) * (0.5 + 0.5 * this.coreCtl.knockMul());
     const stiff = clamp(0.5 * (this.sys.energy > 10 ? 1 : 0.5), 0.15, 0.6);
     this.rig.root.updateMatrixWorld(true);
-    this.rd.start(v.clone().add(S.vel), [{ point: hit.point || this.center, dv: dir.clone().multiplyScalar(3), radius: 0.8 }], stiff);
+    this.rd.start(v.clone().add(S.vel), [{ point: hit.point || this.center, dv: dir.clone().multiplyScalar(1.5), radius: 0.8 }], stiff);
     S.mode = 'ragdoll'; this.balance = 0; this.ragT = 0;
     this.events.push({ type: 'knockdown', pos: S.pos.clone() });
   }

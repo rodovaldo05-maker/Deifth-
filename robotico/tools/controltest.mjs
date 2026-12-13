@@ -497,7 +497,9 @@ if (want('recovery')) {
     const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
     T.ready(1.5, 30, yaw);
     const h = g.world.raycast(new V(x, 6, z), new V(0, -1, 0), 10, { ignore: (c) => c.tag === 'actor' });
-    S.pos.set(x, h ? h.point.y + 0.02 : 0.02, z); S.vel.set(0, 0, 0); a.anim.initialized = false; T.step(12);
+    // piso frágil temporário (material de destroço, abaixo da carga de apoio): nenhum apoio firme ao alcance das mãos
+    const frag = opts.fragile ? g.world.addBox(new V(x, 0.05, z), new V(2.6, 0.05, 2.6), { material: 'debris' }) : null;
+    S.pos.set(x, frag ? 0.12 : h ? h.point.y + 0.02 : 0.02, z); S.vel.set(0, 0, 0); a.anim.initialized = false; T.step(12);
     if (opts.leg) a.sys.condition['perna_' + opts.leg] = 10;
     const ev = []; const evs = a.events; const push0 = evs.push.bind(evs);
     evs.push = (...e) => { for (const x of e) if (['recoverStart', 'recovered', 'supportTest', 'recoverCrawl', 'knockdown'].includes(x.type)) ev.push({ ...x, pos: undefined, point: undefined }); return push0(...e); };
@@ -516,14 +518,14 @@ if (want('recovery')) {
         if (!started) { started = true; r.ctx = R.ctx.kind; r.cls = R.cls; r.slope = +(R.ctx.slope / Math.PI * 180).toFixed(1); r.crawl = 0; r.wall = !!R.wall; r.y0 = +R.origin.y.toFixed(2); pel.getWorldPosition(prev); }
         recF++;
         pel.getWorldPosition(tmp); r.maxJump = Math.max(r.maxJump, tmp.distanceTo(prev)); prev.copy(tmp);
-        r.thrust = Math.max(r.thrust, a.anim.recoveryThrust || 0); if (R.crawl) r.crawl = R.crawl.cycles + (R.crawl.active ? 0.5 : 0);
+        r.thrust = Math.max(r.thrust, a.anim.recoveryThrust || 0); if (R.weakStand) r.weakStand = true; if (R.frame >= 40 && !r.h40) r.h40 = ['lh', 'rh'].map((k) => R.sup[k] ? [R.sup[k].has, R.sup[k].weak, +R.sup[k].stepK.toFixed(2)] : null).concat([R.weak.L, R.weak.R, !!R.crawl && R.crawl.blocked, +R.frame.toFixed(1)]); if (R.crawl) r.crawl = R.crawl.cycles + (R.crawl.active ? 0.5 : 0);
         for (const s of ['L', 'R']) {
           const sp = R.sup[s === 'L' ? 'lh' : 'rh'];
           hb[s].getWorldPosition(tmp);
           if (!P(tmp)) r.nan = true;
           if (sp && sp.has && sp.stepK >= 1 && R.frame > 32 && R.frame < 44 && R.armDamaged !== s && !sp.weak) {
             r.handErr = Math.max(r.handErr, tmp.distanceTo(R.hT[s])); r.lockN++;
-            if (hp[s]) r.handSlide = Math.max(r.handSlide, tmp.distanceTo(hp[s])); hp[s] = (hp[s] || new V()).copy(tmp);
+            if (hp[s]) { const dd = tmp.distanceTo(hp[s]); if (dd > r.handSlide) { r.handSlide = dd; r.slideAt = [s, +R.frame.toFixed(1), !!R.hold, +sp.stepK.toFixed(2)]; } } hp[s] = (hp[s] || new V()).copy(tmp);
             if (sp.col && sp.col.material && sp.col.material.support < a.ch.mass * 9.81 * 0.35 && !sp.weak) r.rejectedOnHand = true;
             r.supY['h' + s] = +sp.last.y.toFixed(2);
           } else hp[s] = null;
@@ -539,26 +541,31 @@ if (want('recovery')) {
     }
     T.step(30);
     // chão sob a cápsula (raio 0,35): de pé na borda de um destroço também conta
-    const gh = g.world.sphereCast(new V(S.pos.x, S.pos.y + 1.5, S.pos.z), new V(0, -1, 0), 0.35, 4, { ignore: (c) => c.tag === 'actor' });
-    r.endGroundErr = gh ? +Math.abs(S.pos.y - (S.pos.y + 1.5 - gh.dist - 0.35)).toFixed(3) : null;
+    // mesma regra do controlador: face inclinada (normal.y < 0,55) não é chão; então vale o raio fino até o piso
+    const IG = { ignore: (c) => c.tag === 'actor' };
+    const gh = g.world.sphereCast(new V(S.pos.x, S.pos.y + 1.5, S.pos.z), new V(0, -1, 0), 0.35, 4, IG);
+    const gy = gh && gh.normal.y > 0.55 ? S.pos.y + 1.5 - gh.dist - 0.35 : (() => { const hr = g.world.raycast(new V(S.pos.x, S.pos.y + 1.5, S.pos.z), new V(0, -1, 0), 4, IG); return hr ? hr.point.y : null; })();
+    r.endGroundErr = gy != null ? +Math.abs(S.pos.y - gy).toFixed(3) : null;
     r.mode = S.mode; r.endPos = [+S.pos.x.toFixed(2), +S.pos.y.toFixed(2), +S.pos.z.toFixed(2)];
     r.maxJump = +r.maxJump.toFixed(3); r.handErr = +r.handErr.toFixed(3); r.handSlide = +r.handSlide.toFixed(3);
     r.events = ev.map((e) => e.type + (e.ctx ? ':' + e.ctx : '') + (e.why ? ':' + e.why + '/' + e.mat : ''));
     evs.push = push0;
     if (opts.leg) a.sys.condition['perna_' + opts.leg] = 100;
+    if (frag) g.world.removeCollider(frag);
     return r;
   }, [x, z, yaw, dir, opts]);
   const C = {};
   C.chao = await knock(1.5, 30, Math.PI, [0, 1]);
   C.chaoFrente = await knock(1.5, 30, Math.PI, [0, -1]);
   C.rampa = await knock(-31, 21, -Math.PI / 2, [1, 0], { soft: 0.3 });
-  C.escada = await knock(-38, 32.4, 0, [0, -1], { st: 40, launch: 1.2 });
-  C.destrocos = await knock(-11.5, 39.6, 0, [0, 1], { st: 50, launch: 1.6 });
+  C.escada = await knock(-38, 31.8, Math.PI, [0, 1], { soft: 0.3 });
+  C.destrocos = await knock(-11.95, 40.68, Math.PI / 2, [-1, 0], { soft: 0.3 });
   C.perna = await knock(1.5, 30, Math.PI, [0, 1], { leg: 'L' });
   C.parede = await knock(-22, 25.5, Math.PI / 2, [1, 0], { soft: 0.3 });
+  C.semApoio = await knock(1.5, 24, Math.PI, [0, 1], { soft: 0.3, fragile: true });
   // REC_SHOTS=1: capturas dos quadros-chave (rec_<caso>_<quadro>.png)
   if (process.env.REC_SHOTS) {
-    for (const [name, x, z, yaw, dir, soft] of [['chao', 1.5, 30, Math.PI, [0, -1], 0], ['escada', -38, 32.4, 0, [0, -1], 0], ['rampa', -31, 21, -Math.PI / 2, [1, 0], 0.3], ['destrocos', -11.5, 39.6, 0, [0, 1], 0], ['parede', -22, 25.5, Math.PI / 2, [1, 0], 0.3]]) {
+    for (const [name, x, z, yaw, dir, soft] of [['chao', 1.5, 30, Math.PI, [0, -1], 0], ['escada', -38, 31.8, Math.PI, [0, 1], 0.3], ['rampa', -31, 21, -Math.PI / 2, [1, 0], 0.3], ['destrocos', -11.95, 40.68, Math.PI / 2, [-1, 0], 0.3], ['parede', -22, 25.5, Math.PI / 2, [1, 0], 0.3]]) {
       await T(([x, z, yaw, dir, soft]) => {
         const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
         T.ready(1.5, 30, yaw);
@@ -578,13 +585,13 @@ if (want('recovery')) {
   const all = Object.values(C);
   check('recuperação: todas terminam em pé, sem NaN e no chão real (erro < 8 cm)', all.every((r) => r.mode === 'ground' && !r.nan && r.recT && r.endGroundErr != null && r.endGroundErr < 0.08), all.map((r) => [r.mode, r.recT, r.endGroundErr]));
   check('recuperação: pelve sem saltos (< 9 cm por quadro)', all.every((r) => r.maxJump < 0.09), all.map((r) => r.maxJump));
-  check('recuperação: palma presa no apoio (erro < 12 cm, deslize < 2 cm/quadro; sem apoio firme = rasteja)', all.every((r) => (r.lockN > 0 || r.crawl >= 1) && r.handErr < 0.12 && r.handSlide < 0.02), all.map((r) => [r.lockN, r.handErr, r.handSlide, r.crawl]));
+  check('recuperação: palma presa no apoio (erro < 12 cm, deslize < 2 cm/quadro; sem apoio firme = rasteja ou, cercado, levanta com apoio fraco)', all.every((r) => (r.lockN > 0 || r.crawl >= 1 || r.weakStand) && r.handErr < 0.12 && r.handSlide < 0.02), all.map((r) => [r.lockN, r.handErr, r.handSlide, r.crawl, !!r.weakStand]));
   check('recuperação: nenhuma mão apoiada em apoio frágil', all.every((r) => !r.rejectedOnHand), all.map((r) => r.rejectedOnHand));
   check('rampa: reconhecida, ritmo e inclinação compensados', C.rampa.ctx === 'rampa' && C.rampa.slope > 10 && C.rampa.recT > C.chao.recT, { ctx: C.rampa.ctx, slope: C.rampa.slope, t: [C.rampa.recT, C.chao.recT] });
   const ys = Object.values(C.escada.supY);
   check('escada: reconhecida e contatos em alturas distintas (> 20 cm)', C.escada.ctx === 'escada' && ys.length >= 3 && Math.max(...ys) - Math.min(...ys) > 0.2, { ctx: C.escada.ctx, supY: C.escada.supY });
   check('destroços: reconhecidos, apoio frágil testado e rejeitado', C.destrocos.ctx === 'destrocos' && C.destrocos.events.some((e) => e.startsWith('supportTest:fragil')), { ctx: C.destrocos.ctx, ev: C.destrocos.events });
-  check('sem apoio firme: rasteja e replaneja (no máximo 2 ciclos) e levanta', C.destrocos.crawl >= 1 && C.destrocos.crawl <= 2 && C.destrocos.mode === 'ground', { crawl: C.destrocos.crawl, t: C.destrocos.recT });
+  check('sem apoio firme: rasteja e replaneja (no máximo 2 ciclos) e levanta', C.semApoio.crawl >= 1 && C.semApoio.crawl <= 2 && C.semApoio.mode === 'ground', { crawl: C.semApoio.crawl, t: C.semApoio.recT, ctx: C.semApoio.ctx });
   check('parede: apoio na parede detectado e levanta', C.parede.wall && C.parede.mode === 'ground', { wall: C.parede.wall, t: C.parede.recT, ctx: C.parede.ctx });
   check('perna danificada: perna boa assume (danificada atrás) e propulsores auxiliam', C.perna.legBack > 0.08 && C.perna.thrust > 0.3 && C.perna.recT > C.chao.recT, { legBack: C.perna.legBack, thrust: C.perna.thrust, t: [C.perna.recT, C.chao.recT] });
 }

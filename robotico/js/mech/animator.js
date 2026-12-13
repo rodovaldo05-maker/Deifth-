@@ -11,7 +11,7 @@ import { FINGERS } from './rig.js';
 import { GUARD } from './unarmed.js';
 import { readContext, planSupport, groundHit, supportOk, G as REC_G } from './recovery.js';
 
-const _v = Array.from({ length: 12 }, () => new V3());
+const _v = Array.from({ length: 16 }, () => new V3());
 const _q = Array.from({ length: 8 }, () => new Q());
 const _pf = new V3();
 const UPV = new V3(0, 1, 0);
@@ -925,13 +925,41 @@ export class MechAnimator {
     this.initialized = false;
     return this.recovery;
   }
+  // o corpo de pé cabe aqui? (esferas ao longo da cápsula; corpos soltos não contam: o robô os empurra)
+  _standClear(o) {
+    const IG = { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || !!c.body };
+    const r = 0.4, out = this._scC || (this._scC = []);   // ~raio da cápsula do controlador
+    for (const h of [0.75, 1.1, 1.45, 1.8]) {
+      const cs = this.world.sphereContacts(_v[12].set(o.x, o.y + h, o.z), r, out, IG);
+      // superfícies de apoio (piso, topo de degrau) não obstruem: o passo do controlador sobe nelas
+      for (const c of cs) if (c.depth > 0.03 && c.normal.y < 0.5) return false;
+    }
+    return true;
+  }
+  // direção para rastejar: frente, lados ou trás; a primeira com caminho livre e espaço para ficar de pé
+  _clearDir(R) {
+    const f = R.ctx.fwd, l = R.ctx.left, IG = { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' || !!c.body };
+    let best = null, bestD = 9;
+    for (const [a, b] of [[1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-1, 0]]) {
+      const d = new V3().addScaledVector(f, a).addScaledVector(l, b).normalize();
+      for (const step of [0.38, 0.76]) {
+        const p = _v[13].copy(R.origin).addScaledVector(d, step);
+        const g = groundHit(this.world, p.x, p.z, R.origin.y + 1.0); if (!g || g.normal.y < 0.78 || Math.abs(g.point.y - R.origin.y) > 0.35) continue;
+        p.y = g.point.y;
+        const o = _v[14].copy(R.origin); o.y += 0.25;
+        if (this.world.raycast(o, d, step + 0.4, IG)) continue;
+        if (this._standClear(p) && step < bestD) { best = d; bestD = step; }
+      }
+    }
+    return best;
+  }
   // rastejar: segura o quadro 28 (de bruços), mãos alternadas puxam o corpo 0,38 m por ciclo
   _crawlStep(dt, R, dur) {
     const c = R.crawl, CY = 0.9;
     if (R.frame < 28) return false;
     c.t += dt;
     const k = clamp(c.t / CY, 0, 1);
-    const fw = R.ctx.fwd;
+    const fw = c.dir || R.ctx.fwd;
     if (c.t === dt) {   // início do ciclo: há caminho livre à frente?
       const o = _v[11].copy(c.o0); o.y += 0.25;
       const h = this.world.raycast(o, fw, 0.9, { ignore: (cc) => cc.tag === 'actor' || cc.tag === 'boss' });
@@ -953,7 +981,9 @@ export class MechAnimator {
     const rig = this.rig, b = rig.bones, d = this.d;
     const seq = R.seq, st = R.style, ctx = R.ctx;
     const dur = seq.frames / 60 * R.speed;
-    R.t += dt;
+    // espera o apoio: não transfere o peso enquanto a mão a caminho de um apoio firme não pousar (replanejamento)
+    R.t += R.hold ? dt * 0.15 : R.weakStand ? dt * 0.8 : dt;
+    R.age = (R.age || 0) + dt;
     const crawling = R.crawl && R.crawl.active && this._crawlStep(dt, R, dur);
     R.frame = clamp(R.t / dur, 0, 1) * seq.frames;
     const fr = R.frame, dfr = Math.max(0, fr - R.prevFr); R.prevFr = fr;
@@ -1024,12 +1054,13 @@ export class MechAnimator {
       const anc = sp.col ? sp.col.toWorld(sp.local, _v[9]) : _v[9].copy(sp.local);
       if (!footLike) anc.y += 0.05;
       // o corpo subiu além do alcance do braço: a palma sai do apoio (não fica esticada no limite)
-      if (from && sp.stepK >= 1 && anc.distanceTo(from) > reach + 0.02) {
+      // solta antes do limite do IK (palma arrastada entre o alcance real do braço e o de planejamento)
+      if (from && sp.stepK >= 1 && anc.distanceTo(from) > (footLike ? reach + 0.02 : Math.min(reach, this.d.armLen * 0.97))) {
         sp.has = false; sp.relK = 0; sp.from.copy(sp.last); sp.desired.set(1e9, 0, 1e9);
         out.lerpVectors(sp.from, out, 0); sp.last.copy(out); return out;
       }
       if (sp.stepK < 1) {
-        sp.stepK = Math.min(1, sp.stepK + dfr / 9);
+        sp.stepK = Math.min(1, sp.stepK + Math.max(dfr, R.hold ? dt * 60 : 0) / 9);
         const e = smooth(sp.stepK);
         out.lerpVectors(sp.from, anc, e); out.y += Math.sin(Math.PI * e) * lift;
       } else out.copy(anc);
@@ -1136,11 +1167,32 @@ export class MechAnimator {
       }
       (R.hT || (R.hT = { L: new V3(), R: new V3() }))[side].copy(T);
       this._clavicle(side, T, dt);
-      this._armIK(side, { pos: T, q: null, open: true }, dt);
+      // palma plantada: vai direto ao apoio (a mola de suavização oscilaria e arrastaria a palma no chão)
+      const spH = R.sup[side === 'L' ? 'lh' : 'rh'];
+      if (spH && spH.has && !spH.weak && spH.stepK >= 1 && !crawling) { this._armSolve(side, T, null); (side === 'L' ? this.handL : this.handR).reset(T); }
+      else this._armIK(side, { pos: T, q: null, open: true }, dt);
+    }
+    {
+      const hs = [R.sup.lh, R.sup.rh];
+      const locked = hs.some((sp) => sp && sp.has && !sp.weak && sp.stepK >= 1);
+      const pending = hs.some((sp) => sp && sp.has && !sp.weak && sp.stepK < 1);
+      R.hold = !crawling && fr >= 33 && fr < 44 && !R.wall && R.age < dur * 2 && !locked && pending;
+      // cercado (sem direção livre) e sem apoio firme: levanta assim mesmo, com apoio fraco e mais devagar
+      if (R.weak.L && R.weak.R && R.crawl && R.crawl.blocked && !R.weakStand) { R.weakStand = true; R.events.push({ type: 'supportTest', why: 'apoio_fraco', mat: 'debris', point: R.origin.clone() }); }
     }
     // sem apoio firme ao alcance para as duas mãos (destroços frágeis, vão): rasteja e replaneja, no máximo 2 ciclos
-    if (!crawling && fr >= 29 && fr < 36 && !R.wall && !R.armDamaged && R.weak.L && R.weak.R) {
+    // ou sem espaço para ficar de pé (destroço sobre o corpo): rasteja para o lado livre antes de levantar
+    const noRoom = !crawling && fr >= 29 && fr < 36 && !R.armDamaged && !(R.crawl && R.crawl.cycles >= 2) && R.age < dur * 2 && !this._standClear(R.origin);
+    if (!crawling && fr >= 29 && fr < 36 && !R.armDamaged && R.age < dur * 2 && ((!R.wall && R.weak.L && R.weak.R) || noRoom)) {
       const c = R.crawl || (R.crawl = { active: false, cycles: 0, t: 0, o0: new V3(), blocked: false });
+      if (noRoom) { c.dir = this._clearDir(R); c.blocked = !c.dir; if (c.dir && c.cycles < 2) R.events.push({ type: 'supportTest', why: 'sem_espaco', mat: 'debris', point: R.origin.clone() }); }
+      else {
+        // frente bloqueada (destroço): procura outra direção livre; sem nenhuma, levanta com apoio fraco
+        const o = _v[14].copy(R.origin); o.y += 0.25;
+        const fwdHit = this.world.raycast(o, R.ctx.fwd, 0.9, { ignore: (cc) => cc.tag === 'actor' || cc.tag === 'boss' });
+        c.dir = fwdHit ? this._clearDir(R) : null;
+        if (fwdHit && !c.dir) c.blocked = true;
+      }
       if (!c.blocked && c.cycles < 2) {
         c.active = true; c.t = 0; c.o0.copy(R.origin); R.sup = {}; R.weak.L = R.weak.R = false;
         R.t = 28 / 95 * dur; R.prevFr = 28;

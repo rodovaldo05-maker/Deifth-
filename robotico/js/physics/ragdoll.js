@@ -128,7 +128,16 @@ export class Ragdoll {
     if (this.stiff > 0) {
       this._frame(_a, _b, _c, _d);
       const k = clamp(this.stiff, 0, 1) * 0.06;
-      for (let i = 1; i < N; i++) { this._fromFrame(this.local[i], this.target[i]); this.p[i].lerp(this.target[i], k); }
+      // atuadores internos não movem o centro de massa: a correção média é descontada de todas as partículas
+      // (sem isso, com o corpo travado entre degraus, a puxada vira propulsão e o corpo "anda" sozinho)
+      let mx = 0, my = 0, mz = 0;
+      for (let i = 1; i < N; i++) {
+        this._fromFrame(this.local[i], this.target[i]);
+        const t = this.target[i], p = this.p[i], dx = (t.x - p.x) * k, dy = (t.y - p.y) * k, dz = (t.z - p.z) * k;
+        p.x += dx; p.y += dy; p.z += dz; mx += dx; my += dy; mz += dz;
+      }
+      mx /= N; my /= N; mz /= N;
+      for (let i = 0; i < N; i++) { const p = this.p[i]; p.x -= mx; p.y -= my; p.z -= mz; }
     }
     for (let it = 0; it < 8; it++) {
       for (const [a, b, len] of this.cons) solveDist(this.p[a], this.p[b], len, 1);
@@ -137,6 +146,14 @@ export class Ragdoll {
       if (it % 2 === 1) this._collide();
     }
     this._collide(true);
+    // perda de energia ao tombar: placas rígidas batendo no chão freiam o corpo inteiro, não só as partículas em contato
+    // (sem isto o corpo rolava quase sem perder velocidade horizontal)
+    let sup = 0; for (let i = 0; i < N; i++) { const c = this.contacts[i]; if (c && c.normal.y > 0.3) sup++; }
+    this.supportN = sup;
+    if (sup >= 2) {
+      const k = Math.min(0.09, 0.013 * sup);
+      for (let i = 0; i < N; i++) { const p = this.p[i], pr = this.prev[i]; pr.x += (p.x - pr.x) * k; pr.z += (p.z - pr.z) * k; }
+    }
     if (speed < 0.35) this.settleT += dt; else this.settleT = Math.max(0, this.settleT - dt * 2);
     this.speed = speed;
   }
