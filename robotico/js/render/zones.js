@@ -38,6 +38,15 @@ export const RAMPS = [
   radial(Math.PI * 1.5, PLATEAU_R, 104, 0, -5),
   { x: 45, z: 150, a: Math.PI, len: 50, y0: -3, y1: -16, w: 9, lower: true },   // rota inferior: terraço -> cânion
 ];
+// passarela oeste: liga o lado sul das Ruínas Mecânicas (z = 40) ao lado oeste do terraço das Arenas Abertas
+// (x = −60), contornando o cânion por fora. Dois trechos: sul (sobe de −5 a −3) e leste (plano em −3).
+// cut: aberturas no corrimão [lado s, de, até] (distâncias ao longo do trecho); cap: mureta no início
+export const LINK_NAME = 'PASSARELA OESTE';
+export const LINKS = [
+  { id: 'sul', x: -126, z: 40, a: 0, len: 132, y0: -5, y1: -3, w: 8, cut: [] },
+  { id: 'leste', x: -130, z: 176, a: Math.PI / 2, len: 70, y0: -3, y1: -3, w: 8, cut: [[1, 0, 8]], cap: true },
+];
+export const linkY = (L, x, z) => { const [, lz] = rampLocal(L, x, z); return L.y0 + (L.y1 - L.y0) * Math.min(1, Math.max(0, lz / L.len)); };
 
 const fwd = (a) => [Math.sin(a), Math.cos(a)];
 const side = (a) => [Math.cos(a), -Math.sin(a)];
@@ -53,6 +62,7 @@ export function onRamp(R, x, z, m = 0) { const [lx, lz] = rampLocal(R, x, z); re
 export function occupied(x, z, m = 0) {
   for (const Z of ZONES) if (inZone(Z, x, z, m)) return true;
   for (const R of RAMPS) if (onRamp(R, x, z, m)) return true;
+  for (const L of LINKS) if (onRamp(L, x, z, m)) return true;
   return false;
 }
 // nome da área num ponto (HUD avisa ao entrar)
@@ -63,6 +73,7 @@ export function zoneAt(p) {
     const Z = ZONES.find((z) => z.id === id);
     if (inZone(Z, p.x, p.z, 1) && Math.abs(p.y - Z.y) < 4) return Z.name;
   }
+  for (const L of LINKS) if (onRamp(L, p.x, p.z, 0.5) && Math.abs(p.y - linkY(L, p.x, p.z)) < 4) return LINK_NAME;
   for (const R of RAMPS) if (onRamp(R, p.x, p.z, 1)) return R.lower ? 'ROTA INFERIOR' : null;
   return null;
 }
@@ -187,12 +198,12 @@ export function buildZones(ctx) {
     }
   };
   const W = 5.6;   // meia abertura para uma rampa de 10 m
-  parapet(ZB.ruinas, [['in', -W, W]]);
+  parapet(ZB.ruinas, [['in', -W, W], ['r', -8 - 4.6, -8 + 4.6]]);   // lado sul: saída para a passarela oeste (x = −126)
   parapet(ZB.manutencao, [['in', -W, W]]);
   parapet(ZB.nucleo, [['in', -W, W]]);
   parapet(ZB.resfriamento, [['in', -W, W]]);
   parapet(ZB.ponte, [['in', -9, 9], ['out', -9, 9]]);
-  parapet(ZB.terraco, [['in', -W, W], ['in', 45 - 5.1, 45 + 5.1]]);
+  parapet(ZB.terraco, [['in', -W, W], ['in', 45 - 5.1, 45 + 5.1], ['l', -4.6, 4.6]]);   // lado oeste: chegada da passarela
   // cânion: paredes laterais, parede norte (sob o platô) e cantos sul fora do terraço
   {
     const C = ZB.canion;
@@ -215,6 +226,56 @@ export function buildZones(ctx) {
       const z = Math.sqrt(PLATEAU_R * PLATEAU_R - x * x) + 0.4;
       const f = new THREE.Mesh(new THREE.PlaneGeometry(6, 16.4, 1, 6), fallMaterial(streak, 0.8)); f.position.set(x, -7.9, z); f.rotation.y = x < 0 ? 0.3 : -0.3; scene.add(f); animated.falls.push(f);
     }
+  }
+
+  // ---- PASSARELA OESTE: tabuleiro metálico sobre pilares, corrimão com aberturas, pórticos e postes ----
+  for (const L of LINKS) {
+    const th = Math.atan2(L.y0 - L.y1, L.len), Ln = Math.hypot(L.len, L.y0 - L.y1), T = 0.6;
+    const q = qYX(L.a, th), n = new V3(0, 1, 0).applyQuaternion(q);
+    const [fx, fz] = fwd(L.a), [sx, sz] = side(L.a);
+    const at = (u) => [L.x + fx * u, L.y0 + (L.y1 - L.y0) * u / L.len, L.z + fz * u];   // ponto no eixo, a u metros do início
+    const [mx, my, mz] = at(L.len / 2);
+    obox(mx - n.x * T / 2, my - n.y * T / 2, mz - n.z * T / 2, L.w / 2, T / 2, Ln / 2, L.a, th, 'plaza', 'metal');
+    // corrimão por lado, recortado nas aberturas
+    for (const s of [-1, 1]) {
+      const cuts = L.cut.filter((c) => c[0] === s).map((c) => [c[1], c[2]]);
+      let u0 = 0; const segs = [];
+      for (const [c0, c1] of cuts.sort((p, q) => p[0] - q[0])) { if (c0 > u0) segs.push([u0, c0]); u0 = Math.max(u0, c1); }
+      if (u0 < L.len) segs.push([u0, L.len]);
+      for (const [a0, a1] of segs) {
+        const [cx, cy, cz] = at((a0 + a1) / 2), hl = (a1 - a0) / 2 / Math.cos(th);
+        const ex = cx + sx * s * (L.w / 2 - 0.25), ez = cz + sz * s * (L.w / 2 - 0.25);
+        obox(ex + n.x * 0.01, cy + n.y * 0.01, ez + n.z * 0.01, 0.18, 0.02, hl, L.a, th, 'hazard', null);
+        const rx = cx + sx * s * (L.w / 2 + 0.35), rz = cz + sz * s * (L.w / 2 + 0.35);
+        obox(rx + n.x * 0.5, cy + n.y * 0.5, rz + n.z * 0.5, 0.35, 0.5, hl, L.a, th, 'darkMetal', null);
+        obox(rx + n.x * 1.02, cy + n.y * 1.02, rz + n.z * 1.02, 0.08, 0.04, hl, L.a, th, 'red', null);
+        obox(rx + n.x * 2, cy + n.y * 2, rz + n.z * 2, 0.35, 2, hl + 0.3, L.a, th, null, 'metal');
+      }
+    }
+    // mureta no início (canto da curva)
+    if (L.cap) { const [cx, cy, cz] = at(-0.35); obox(cx, cy + 0.5, cz, L.w / 2 + 0.7, 0.5, 0.35, L.a, 0, 'darkMetal', null); obox(cx, cy + 1.02, cz, L.w / 2 + 0.7, 0.04, 0.08, L.a, 0, 'red', null); obox(cx, cy + 2, cz, L.w / 2 + 0.7, 2, 0.35, L.a, 0, null, 'metal'); }
+    // pilares até o vale, com faixa vermelha e travessa sob o tabuleiro
+    for (let u = 12; u < L.len - 4; u += 22) {
+      const [cx, cy, cz] = at(u);
+      for (const s of [-1, 1]) {
+        const px = cx + sx * s * 2.9, pz = cz + sz * s * 2.9, h = cy - 0.6 + 46;
+        addS('darkMetal', G.place(G.box(1.5, h, 1.5), [px, cy - 0.6 - h / 2, pz], [0, L.a, 0]));
+        addS('red', G.place(G.box(0.08, h * 0.8, 0.3), [px + sx * s * 0.78, cy - 0.6 - h * 0.45, pz + sz * s * 0.78], [0, L.a, 0]));
+      }
+      addS('block', G.place(G.box(L.w + 0.6, 0.9, 1.4), [cx, cy - 1.1, cz], [0, L.a, 0]));
+    }
+    // postes de luz laranja alternados e setas da rota no tabuleiro
+    for (let u = 6, k = 0; u < L.len - 2; u += 16, k++) {
+      const s = k % 2 ? 1 : -1, [cx, cy, cz] = at(u), px = cx + sx * s * (L.w / 2 + 0.35), pz = cz + sz * s * (L.w / 2 + 0.35);
+      obox(px, cy + 2.6, pz, 0.12, 1.6, 0.12, L.a, 0, 'darkMetal', null); obox(px - sx * s * 0.4, cy + 4.25, pz - sz * s * 0.4, 0.5, 0.1, 0.22, L.a + Math.PI / 2, 0, 'orange', null);
+    }
+    for (let u = 4; u < L.len - 2; u += 7) { const [cx, cy, cz] = at(u); obox(cx, cy + 0.012, cz, 0.15, 0.01, 1.1, L.a, th, 'hazard', null); }
+  }
+  // pórticos nas duas pontas da passarela (saída das ruínas e chegada ao terraço)
+  for (const [x, z, a] of [[-126, 40.6, 0], [-60.6, 176, Math.PI / 2]]) {
+    const [sx, sz] = side(a), y = x < -100 ? -5 : -3;
+    for (const s of [-1, 1]) { obox(x + sx * s * 5, y + 3.5, z + sz * s * 5, 0.6, 3.5, 0.6, a, 0, 'darkMetal', 'metal'); obox(x + sx * s * 4.35, y + 3.5, z + sz * s * 4.35, 0.05, 3.1, 0.25, a, 0, 'red', null); }
+    obox(x, y + 7.2, z, 5.6, 0.4, 0.7, a, 0, 'darkMetal', null); obox(x, y + 6.75, z, 4.4, 0.06, 0.05, a, 0, 'red', null);
   }
 
   // ---- PASSAGEM ELEVADA: ponte com arcos, pórticos vermelhos e luzes nos guarda-corpos ----

@@ -726,6 +726,22 @@ if (want('mapa')) {
     // chão de cada zona sob o centro (raio para baixo)
     out.floors = {};
     for (const Z of ZONES) { const c = new V(Math.sin(Z.a) * Z.rC, Z.y + 8, Math.cos(Z.a) * Z.rC); if (Z.id === 'nucleo' || Z.id === 'resfriamento') c.addScaledVector(new V(Math.sin(Z.a), 0, Math.cos(Z.a)), -12); if (Z.id === 'manutencao') c.addScaledVector(new V(Math.sin(Z.a), 0, Math.cos(Z.a)), -12); const h = g.world.raycast(c, new V(0, -1, 0), 30, { bodies: false }); out.floors[Z.id] = h ? +(h.point.y - Z.y).toFixed(2) : null; }
+    // passarela oeste: ruínas → terraço e volta, andando com o joystick (câmera no rumo de cada trecho)
+    const trip = (x, z, y, pts) => {
+      T.ready(x, z, 0); S.pos.set(x, y, z); S.vel.set(0, 0, 0); T.step(5);
+      let k = 0, minY = 1e9, stuck = 0, last = S.pos.clone(); const seen = new Set();
+      for (let f = 0; f < 3200 && k < pts.length; f++) {
+        const [tx, tz] = pts[k], dx = tx - S.pos.x, dz = tz - S.pos.z;
+        if (Math.hypot(dx, dz) < 2) { k++; continue; }
+        g.cam.yaw = Math.atan2(dx, dz); I.setTouchMove(0, 1, true); T.step(1); minY = Math.min(minY, S.pos.y);
+        if (f % 30 === 29) { if (S.pos.distanceTo(last) < 0.3) stuck++; last.copy(S.pos); seen.add(g.arena.zones.zoneAt(S.pos) || '-'); }
+      }
+      I.setTouchMove(0, 0, false); T.step(20);
+      return { reached: k, of: pts.length, p: [+S.pos.x.toFixed(1), +S.pos.y.toFixed(2), +S.pos.z.toFixed(1)], minY: +minY.toFixed(2), stuck, zones: [...seen], zone: g.arena.zones.zoneAt(S.pos) };
+    };
+    out.linkGo = trip(-126, 20, -4.98, [[-126, 36], [-126, 176], [-40, 176]]);
+    out.linkBack = trip(-40, 176, -2.98, [[-122, 176], [-126, 170], [-126, 30]]);
+    out.linkRail = [trip(-126, 100, -3.98, [[-140, 100]]), trip(-126, 176, -2.98, [[-140, 176]])].map((r) => r.p);
     // lacre do boss: com os portões fechados o robô não passa do anel
     g.arena.zones.setGates(false);
     out.sealed = walk(0, 72, 0, 300);
@@ -743,6 +759,9 @@ if (want('mapa')) {
   check('mapa: rota inferior leva do terraço (−3) ao leito do cânion (−16)', R.lower.p[1] < -15.4 && R.lower.p[1] > -16.6 && /CÂNION/.test(R.lower.zone || ''), R.lower);
   check('mapa: ponte com parapeitos (andar de lado não cai)', Math.abs(R.bridgeSide.p[0]) < 5.2 && Math.abs(R.bridgeSide.p[1] + 3) < 0.3, R.bridgeSide);
   check('mapa: cada zona tem chão no nível previsto', Object.values(R.floors).every((d) => d != null && Math.abs(d) < 0.05), R.floors);
+  check('mapa: passarela oeste leva das Ruínas (−5) às Arenas Abertas (−3) sem cair nem travar', R.linkGo.reached === 3 && R.linkGo.zone === 'ARENAS ABERTAS' && R.linkGo.zones.includes('PASSARELA OESTE') && R.linkGo.minY > -5.2 && R.linkGo.stuck === 0, R.linkGo);
+  check('mapa: passarela oeste no sentido inverso (terraço → ruínas)', R.linkBack.reached === 3 && R.linkBack.zone === 'RUÍNAS MECÂNICAS' && R.linkBack.minY > -5.2 && R.linkBack.stuck === 0, R.linkBack);
+  check('mapa: corrimão da passarela segura nos dois trechos e na mureta da curva', R.linkRail.every((p) => p[0] > -130.5 && p[1] > -4.5), R.linkRail);
   check('mapa: portões lacrados no combate contra o Titã (não sai da arena)', R.sealed.r < 81.6 && R.sealed.p[1] > -0.2, R.sealed);
   check('mapa: queda no vazio volta ao ponto de partida', R.fallRespawn, R.fallRespawn);
 }
@@ -764,8 +783,11 @@ if (want('missoes')) {
     S.pos.set(0, -2.98, 176); M._marks(S.pos); const b = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
     S.pos.set(0, 0.02, 30); M._marks(S.pos); const c = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
     S.pos.set(-120, -4.98, 0); M._marks(S.pos); const d = M.marks[0] && { x: Math.round(M.marks[0].x), z: Math.round(M.marks[0].z) };
+    // passarela oeste: só uma zona pendente por vez
+    const only = (id, x, y, z) => { for (const m of M.list) m.done = m.id !== id; S.pos.set(x, y, z); M._marks(S.pos); const k = M.marks[0]; return k && [Math.round(k.x), Math.round(k.z)]; };
+    const link = { toRuins: only('ruinas', -126, -3.98, 100), toTerrace: only('terraco', -126, -3.98, 100), westTerrace: only('ruinas', -50, -2.98, 176), canyonFloor: only('ruinas', 0, -15.98, 100) };
     S.pos.set(1.5, 0.02, 30); M.reset(true); T.ready(1.5, 30, Math.PI);
-    return { plateau: a, terrace: b, plateauCanyon: c, ruinsCanyon: d };
+    return { plateau: a, terrace: b, plateauCanyon: c, ruinsCanyon: d, link };
   });
   // leva o robô a um ponto local da zona (sem drones de controle); a entrada ativa a missão
   const go = (id, lx = 0, lz = -6) => T(async ([id, lx, lz]) => {
@@ -787,7 +809,7 @@ if (want('missoes')) {
   for (const id of ['ponte', 'terraco', 'ruinas']) {
     const enter = await go(id);
     // ponte: drones em combate ficam acima do tabuleiro (não afundam no vão do cânion) e atiram
-    const fight = id === 'ponte' ? await T(() => { const g = window.__game, a = g.player, m = g.missions._state('ponte'); const hp0 = a.sys.hp; let minY = 1e9; for (let i = 0; i < 480; i++) { T.step(1); for (const e of m.enemies) if (e.alive) minY = Math.min(minY, e.pos.y); } return { minY: +minY.toFixed(2), hpDrop: Math.round(hp0 - a.sys.hp), engaged: m.enemies.filter((e) => e.state === 'engage').length }; }) : null;
+    const fight = id === 'ponte' ? await T(() => { const g = window.__game, a = g.player, m = g.missions._state('ponte'); const hp0 = a.sys.hp; let minY = 1e9, shots = 0; for (const e of m.enemies) { const f = e._fire.bind(e); e._fire = (...q) => { shots++; return f(...q); }; } for (let i = 0; i < 480; i++) { T.step(1); for (const e of m.enemies) if (e.alive) minY = Math.min(minY, e.pos.y); } return { minY: +minY.toFixed(2), shots, hpDrop: Math.round(hp0 - a.sys.hp), engaged: m.enemies.filter((e) => e.state === 'engage').length }; }) : null;
     R.kill[id] = { enter, fight, end: await killAll(id) };
   }
   // repetir a entrada não reativa uma zona concluída
@@ -833,8 +855,9 @@ if (want('missoes')) {
   Rz.scenarios.missoes = R;
   check('missões: 7 zonas, nenhuma ativa e sem inimigos de zona ao começar; HUD aponta a próxima zona', R.start.n === 7 && R.start.active === 0 && R.start.zoneEnemies === 0 && R.start.tracker.line === 'PASSAGEM ELEVADA' && /PRÓXIMA ZONA/.test(R.start.tracker.goal) && R.start.marks[0] === 'zone' && R.start.fansOff && R.start.cells === 0, R.start);
   check('missões: marcador segue a rota (portão sul do platô; rampa inferior do terraço; volta pelo portão oeste das ruínas)', R.route.plateau.name === 'PASSAGEM ELEVADA' && R.route.plateau.x === 0 && R.route.plateau.z === 78 && R.route.terrace.x === 45 && R.route.terrace.z === 150 && R.route.plateauCanyon.z === 78 && R.route.ruinsCanyon.x === -78, R.route);
+  { const L = R.route.link; check('missões: na passarela o marcador aponta a ponta do destino; do oeste do terraço às ruínas usa a passarela; do cânion sobe a rota inferior', L.toRuins + '' === '-126,40' && L.toTerrace + '' === '-60,176' && L.westTerrace + '' === '-60,176' && L.canyonFloor + '' === '45,150', L); }
   for (const [id, r] of Object.entries(R.kill)) check(`missões: ${id} ativa ao entrar, inimigos aparecem e abatê-los conclui (sem reaparecer)`, r.enter.active && r.enter.enemies === r.enter.total && r.enter.total >= 2 && r.end.done && r.end.n === r.end.total && r.end.respawn === 0, r);
-  check('missões: drones da ponte em combate ficam acima do tabuleiro e atiram', R.kill.ponte.fight.minY > -1.5 && R.kill.ponte.fight.hpDrop > 0 && R.kill.ponte.fight.engaged === 2, R.kill.ponte.fight);
+  check('missões: drones da ponte em combate ficam acima do tabuleiro e atiram', R.kill.ponte.fight.minY > -1.5 && R.kill.ponte.fight.shots >= 2 && R.kill.ponte.fight.engaged === 2, R.kill.ponte.fight);
   check('missões: zona concluída não reativa nem traz inimigos de novo', !R.again.active && R.again.zoneEnemies === 0, R.again);
   check('missões: cânion — 3 células recolhidas ao passar por cima; zona concluída repara 25%', R.collect.enter.active && R.collect.end.done && R.collect.end.hidden === 3 && Math.abs(R.collect.end.heal - 0.25) < 0.02, R.collect);
   check('missões: manutenção — INTERAGIR reativa os 2 terminais (tela verde) e conclui', R.act.terms.every((t) => t.tgt && /^obj_manutencao/.test(t.tgt.id) && t.tgt.label === 'REATIVAR TERMINAL' && t.st.done && !t.st.avail) && R.act.terms[1].st.mDone, R.act);

@@ -96,13 +96,17 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   reparo); Nordeste: Núcleo de Energia (reator pulsante); Noroeste: Zona de Resfriamento (torres com ventoinhas,
   cachoeiras azuis); Oeste: Ruínas Mecânicas (−5 m). O nome da área aparece ao entrar nela. No combate contra o Titã
   os portões ficam lacrados por campos de energia. Cair no vazio devolve ao ponto de partida.
+  Passarela Oeste: liga o lado sul das Ruínas (−5 m) ao lado oeste das Arenas Abertas (−3 m) por fora do cânion
+  (trecho sul em leve subida + trecho leste, corrimão com colisão alta, pilares até o vale, pórticos nas pontas),
+  fechando o circuito platô → ponte → terraço → passarela → ruínas → platô.
 - Objetivos das zonas (`js/game/missions.js`, no Treinamento): cada zona tem um objetivo, e os inimigos e objetos
   só aparecem quando o robô entra nela — Passagem Elevada: abater 2 drones; Arenas Abertas: derrubar 2 sentinelas de
   combate e 2 drones; Ruínas: 3 drones e 1 sentinela; Cânion: recuperar 3 células de energia (com 2 drones de guarda);
   Manutenção: reativar os 2 terminais dos hangares (INTERAGIR); Núcleo de Energia: destruir 3 capacitores instáveis
   (o reator volta a pulsar estável); Resfriamento: religar as 3 torres (as ventoinhas voltam a girar). Zona concluída
   repara 25% da integridade; as 7 asseguram o setor. O painel abaixo do radar mostra o objetivo e o progresso; o radar
-  marca os alvos (losango dourado) e o caminho até a próxima zona (anel dourado: portão, ponte, rampa inferior).
+  marca os alvos (losango dourado) e o caminho até a próxima zona (anel dourado: portão, ponte, rampa inferior,
+  ou a passarela oeste quando é mais curta).
   Os drones das zonas mantêm a altura do jogador sobre vãos e pontes (não afundam no cânion).
 - Cap. 12 (efeitos e áudio): distorção de calor/energia limitada a 4 fontes por quadro (saídas traseiras acima de 60 °C,
   núcleo em uso, carga do canhão, Invokar ventilando, explosões), desligada em "Baixo" e pela opção "Distorção de calor";

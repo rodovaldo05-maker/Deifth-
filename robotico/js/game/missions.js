@@ -9,7 +9,7 @@
 // Posições em coordenadas locais da zona (lx lateral, lz radial a partir do centro), convertidas por toWorld.
 import * as THREE from 'three';
 import { V3, uid } from '../core/math.js';
-import { ZONE_BY_ID, toWorld, inZone, GATES, PLATEAU_R } from '../render/zones.js';
+import { ZONE_BY_ID, toWorld, inZone, onRamp, GATES, LINKS, PLATEAU_R } from '../render/zones.js';
 
 export const MISSIONS = [
   { id: 'ponte', kind: 'kill', goal: 'ABATA OS DRONES DA PASSAGEM', drones: [[0, -10], [0, 12]] },
@@ -97,26 +97,42 @@ function buildConsole(scene, world, C, n, color) {
 }
 
 // rota até uma zona (o marcador aponta o próximo trecho do caminho, não a linha reta):
-// no platô → portão da zona; sul → ponte → terraço → rampa da rota inferior → cânion
+// no platô → portão da zona; sul → ponte → terraço → rampa da rota inferior → cânion;
+// Ruínas ↔ terraço também pela passarela oeste (escolhe o caminho mais curto)
 const LOWER_TOP = [45, 150];
-const gateOf = (id) => GATES.find((g) => g.zone === (id === 'terraco' || id === 'canion' ? 'ponte' : id));
+const LINK_R = [-126, 40], LINK_T = [-60, 176], LINK_LEN = 132 + 66;   // pontas da passarela (ruínas / terraço)
+const southArm = (q) => q === 'ponte' || q === 'terraco' || q === 'canion';
+const gateOf = (id) => GATES.find((g) => g.zone === (southArm(id) ? 'ponte' : id));
+const D = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const centerOf = (id) => toWorld(ZONE_BY_ID[id], 0, 0);
+// de um ponto do braço sul até a zona (o cânion pela rampa inferior)
+const legSouth = (x, z, id) => { const [cx, cz] = centerOf(id); return id === 'canion' ? D(x, z, ...LOWER_TOP) + D(...LOWER_TOP, cx, cz) : D(x, z, cx, cz); };
 function route(id, p) {
-  const Z = ZONE_BY_ID[id], [cx, cz] = toWorld(Z, 0, 0), D = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const [cx, cz] = centerOf(id);
   const onPlateau = Math.hypot(p.x, p.z) < PLATEAU_R - 2 && p.y > -2.5;
   const g = gateOf(id), gx = Math.sin(g.a) * (PLATEAU_R - 6), gz = Math.cos(g.a) * (PLATEAU_R - 6);
-  // trecho final: o cânion só se alcança pela rota inferior (do terraço)
-  const lastLeg = id === 'canion' ? D(gx, gz, LOWER_TOP[0], LOWER_TOP[1]) + D(LOWER_TOP[0], LOWER_TOP[1], cx, cz) : D(gx, gz, cx, cz);
+  const lastLeg = southArm(id) ? legSouth(gx, gz, id) : D(gx, gz, cx, cz);
   if (onPlateau) return { x: gx, z: gz, d: D(p.x, p.z, gx, gz) + lastLeg };
-  // fora do platô em outra zona: volta pelo portão de onde veio (salvo zonas do mesmo braço sul)
-  const southArm = (q) => q === 'ponte' || q === 'terraco' || q === 'canion';
+  // no fundo do cânion: primeiro sobe a rota inferior
+  const inCanyon = p.y < -10;
+  if (inCanyon && id !== 'canion') return { x: LOWER_TOP[0], z: LOWER_TOP[1], d: D(p.x, p.z, ...LOWER_TOP) + 200 };
+  if (inCanyon) return { x: cx, z: cz, d: D(p.x, p.z, cx, cz) };
+  // na passarela: segue para a ponta do lado do destino
+  if (LINKS.some((L) => onRamp(L, p.x, p.z, 0.5))) {
+    if (southArm(id)) return { x: LINK_T[0], z: LINK_T[1], d: D(p.x, p.z, ...LINK_T) + legSouth(...LINK_T, id) };
+    return { x: LINK_R[0], z: LINK_R[1], d: D(p.x, p.z, ...LINK_R) + D(...LINK_R, ...centerOf('ruinas')) + (id === 'ruinas' ? 0 : 160) };
+  }
+  // fora do platô em outra zona: volta pelo portão de onde veio, ou usa a passarela se for mais curto
   const here = Object.values(ZONE_BY_ID).find((z) => Math.abs(p.y - z.y) < 4 && inZone(z, p.x, p.z, 2));
   if (here && here.id !== id && !(southArm(here.id) && southArm(id))) {
     const hg = gateOf(here.id), hx = Math.sin(hg.a) * (PLATEAU_R - 6), hz = Math.cos(hg.a) * (PLATEAU_R - 6);
-    return { x: hx, z: hz, d: D(p.x, p.z, hx, hz) + D(hx, hz, gx, gz) + lastLeg };
+    const viaGate = { x: hx, z: hz, d: D(p.x, p.z, hx, hz) + D(hx, hz, gx, gz) + lastLeg };
+    let viaLink = null;
+    if (here.id === 'ruinas' && southArm(id)) viaLink = { x: LINK_R[0], z: LINK_R[1], d: D(p.x, p.z, ...LINK_R) + LINK_LEN + legSouth(...LINK_T, id) };
+    if (southArm(here.id) && id === 'ruinas') viaLink = { x: LINK_T[0], z: LINK_T[1], d: D(p.x, p.z, ...LINK_T) + LINK_LEN + D(...LINK_R, cx, cz) };
+    return viaLink && viaLink.d < viaGate.d ? viaLink : viaGate;
   }
-  const inCanyon = p.y < -10;
-  if (id === 'canion' && !inCanyon) return { x: LOWER_TOP[0], z: LOWER_TOP[1], d: D(p.x, p.z, LOWER_TOP[0], LOWER_TOP[1]) + D(LOWER_TOP[0], LOWER_TOP[1], cx, cz) };
-  if (id !== 'canion' && inCanyon) return { x: LOWER_TOP[0], z: LOWER_TOP[1], d: D(p.x, p.z, LOWER_TOP[0], LOWER_TOP[1]) + 200 };
+  if (id === 'canion') return { x: LOWER_TOP[0], z: LOWER_TOP[1], d: legSouth(p.x, p.z, id) };
   return { x: cx, z: cz, d: D(p.x, p.z, cx, cz) };
 }
 
