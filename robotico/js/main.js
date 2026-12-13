@@ -13,7 +13,7 @@ import { AudioEngine } from './game/audio.js';
 import { TrainingDummy, SentinelDrone } from './game/drone.js';
 import { Invokar } from './boss/invokar.js';
 import { PART_LABELS } from './game/systems.js';
-import { HUD } from './ui/hud.js';
+import { HUD, LAYOUT_V } from './ui/hud.js';
 import { TouchControls } from './ui/touch.js';
 import { Menus, fmtTime } from './ui/menus.js';
 import { ICON } from './ui/icons.js';
@@ -42,6 +42,7 @@ class Game {
   constructor() {
     this.save = loadSave();
     this.settings = this.save.settings;
+    if (this.settings.layoutV !== LAYOUT_V) { this.settings.layout = null; this.settings.layoutV = LAYOUT_V; }   // arranjo da folha 18
     this.isTouch = Q.get('touch') === '1' || (Q.get('touch') !== '0' && (matchMedia('(pointer: coarse)').matches || isMobile()));
     this.settings.pointerLock = !this.isTouch && !Q.get('test');
     if (Q.get('hitbox')) this.settings.hitboxes = true;

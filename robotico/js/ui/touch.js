@@ -55,6 +55,7 @@ export class TouchControls {
       case 'def': I.setTouchHeld('defend', true); break;
       case 'aim': this.aimToggle = !this.aimToggle; I.setTouchHeld('aim', this.aimToggle); break;
       case 'lock': I.press('lock'); break;
+      case 'swap': I.press('swap'); break;
       case 'emo': I.press('emote'); break;
       default: break;
     }

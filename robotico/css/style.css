@@ -108,8 +108,8 @@ button { font: inherit; color: inherit; }
 .joy.run { border-color: #8ad4ff; }
 
 /* ---------- topo direito ---------- */
-.topr { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; transform: scale(var(--hs)); transform-origin: 100% 0; }
-.tbtns { display: flex; gap: 6px; }
+.topr { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 8px; transform: scale(var(--hs)); transform-origin: 100% 0; }
+.tbtns { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
 .hx { width: 62px; height: 46px; display: flex; align-items: center; justify-content: center; background: var(--panel); border: none; position: relative; cursor: pointer; clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%); }
 .hx::before { content: ""; position: absolute; inset: 0; clip-path: inherit; background: linear-gradient(160deg, var(--gold2), #7a4e0c); z-index: -1; }
 .hx::after { content: ""; position: absolute; inset: 2px; clip-path: inherit; background: rgba(10, 12, 18, .92); z-index: -1; }

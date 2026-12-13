@@ -8,21 +8,27 @@ import { UI, ICO, PORTRAIT, hpState, enState, tpState, prState, preloadKit } fro
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-// posições de referência (tela 1600x900 da imagem aprovada): centro medido a partir das bordas
+// posições da folha 18 do usuário ("Personalização dos controles", 2000x1125 medida e convertida para a
+// referência 1600x900 = ×0,8): centro medido a partir das bordas. Grupo direito: PULO acima do ATAQUE, DEFESA
+// e DASH nos lados, MIRA à esquerda do ATAQUE, linha de baixo TRAVA · NÚCLEO · TROCA DE ARMAS · (ATAQUE) · INTERAGIR;
+// esquerda: joystick e PROVOCAÇÃO ao lado.
 export const CONTROL_DEFS = [
-  { id: 'atk', label: 'ATAQUE', cls: 'atk', anchor: 'rb', x: 280, y: 140, d: 235 },
-  { id: 'int', label: 'INTERAGIR', icon: 'hand', anchor: 'rb', x: 85, y: 165, d: 140 },
-  { id: 'jump', label: 'PULO', icon: 'jump', cls: 'blue', anchor: 'rb', x: 460, y: 280, d: 140 },
-  { id: 'dash', label: 'DASH', icon: 'dash', cls: 'blue', anchor: 'rb', x: 490, y: 125, d: 140 },
-  { id: 'ab', label: 'HABILIDADE', cls: 'ab', anchor: 'rb', x: 275, y: 405, d: 165 },
-  { id: 'def', label: 'DEFESA', icon: 'shield', anchor: 'rb', x: 90, y: 405, d: 135 },
-  { id: 'aim', label: 'MIRA', icon: 'aim', anchor: 'rb', x: 95, y: 545, d: 135 },
-  { id: 'lock', label: 'TRAVA', icon: 'lock', cls: 'small', anchor: 'rb', x: 265, y: 590, d: 92 },
-  { id: 'emo', label: 'PROVOCAÇÃO', anchor: 'lb', x: 70, y: 430, d: 100 },
-  { id: 'joy', anchor: 'lb', x: 175, y: 205, d: 290 },
+  { id: 'atk', label: 'ATAQUE', cls: 'atk', anchor: 'rb', x: 206, y: 194, d: 165 },
+  { id: 'jump', label: 'PULO', icon: 'jump', cls: 'blue', anchor: 'rb', x: 206, y: 348, d: 96 },
+  { id: 'def', label: 'DEFESA', icon: 'shield', anchor: 'rb', x: 320, y: 314, d: 96 },
+  { id: 'dash', label: 'DASH', icon: 'dash', cls: 'blue', anchor: 'rb', x: 93, y: 314, d: 96 },
+  { id: 'aim', label: 'MIRA', icon: 'aim', anchor: 'rb', x: 362, y: 202, d: 96 },
+  { id: 'int', label: 'INTERAGIR', icon: 'hand', anchor: 'rb', x: 93, y: 88, d: 96 },
+  { id: 'swap', label: 'TROCA DE ARMAS', anchor: 'rb', x: 330, y: 88, d: 96 },
+  { id: 'ab', label: 'HABILIDADE', cls: 'ab', anchor: 'rb', x: 454, y: 88, d: 96 },
+  { id: 'lock', label: 'TRAVA', icon: 'lock', anchor: 'rb', x: 569, y: 88, d: 96 },
+  { id: 'emo', label: 'PROVOCAÇÃO', anchor: 'lb', x: 359, y: 88, d: 96 },
+  { id: 'joy', anchor: 'lb', x: 174, y: 164, d: 240 },
 ];
+// versão do arranjo padrão: muda quando o arranjo muda (descarta posições personalizadas antigas uma vez)
+export const LAYOUT_V = 2;
 // artes completas do kit de interface (01_Botoes), por pedido do usuário; MIRA usa a base vazia com o ícone do jogo
-const KIT_BTN = { atk: 'atk_normal', int: 'btn_interagir', jump: 'btn_pulo', dash: 'btn_dash', def: 'btn_defesa', aim: 'btn_base', lock: 'btn_mira', emo: 'btn_base' };
+const KIT_BTN = { atk: 'atk_normal', swap: 'btn_trocar', int: 'btn_interagir', jump: 'btn_pulo', dash: 'btn_dash', def: 'btn_defesa', aim: 'btn_base', lock: 'btn_mira', emo: 'btn_base' };
 // ícone da folha 22 sobre a moldura base só onde o kit não tem arte própria (provocação)
 const GLYPH = { emo: 'combate/provocacao' };
 
@@ -68,10 +74,10 @@ export class HUD {
     // topo direito
     const tr = el('div', 'topr');
     tr.innerHTML = `<div class="tbtns">
-      <button class="hx ia" data-act="camera" title="Câmera (V)">${ICON.camera}</button>
       <button class="hx ia" data-act="settings" title="Configurações">${ICON.settings}</button>
+      <button class="hx ia" data-act="pause" title="Pausa (Esc)">${ICON.pause}</button>
       <button class="hx ia" data-act="backpack" title="Equipamento">${ICON.backpack}</button>
-      <button class="hx ia" data-act="pause" title="Pausa (Esc)">${ICON.pause}</button></div>
+      <button class="hx ia" data-act="camera" title="Câmera (V)">${ICON.camera}</button></div>
       <div class="radar"><canvas width="240" height="240"></canvas><div class="alrt">${ICON.warn}</div></div>`;
     R.appendChild(tr);
     for (const b of tr.querySelectorAll('[data-act]')) b.addEventListener('click', (e) => { e.stopPropagation(); this.cb.onButton && this.cb.onButton(b.dataset.act); });
@@ -120,19 +126,22 @@ export class HUD {
     this.C.dash.classList.toggle('hidden', !s.dashButton);
     this.layout();
   }
-  setTouch(on) { this.touch = on; this.ctl.classList.toggle('hidden', !on); this.E.keys.classList.toggle('hidden', on); this.E.swap.classList.toggle('hidden', false); }
+  setTouch(on) { this.touch = on; this.ctl.classList.toggle('hidden', !on); this.E.keys.classList.toggle('hidden', on); this.E.swap.classList.toggle('hidden', on); }
   show(on) { this.root.classList.toggle('hidden', !on); if (on) this.layout(); }
   // posiciona os controles: referência 1600x900 escalada; posições personalizadas em fração da tela
   layout() {
-    const W = window.innerWidth, H = window.innerHeight, s = Math.min(1, W / 1600, H / 900) * 1.0;
+    const W = window.innerWidth, H = window.innerHeight;
     const bs = this.settings.buttonScale || 1, L = this.settings.layout || {};
+    // escala única para posições e tamanhos (o arranjo não se deforma); piso: botão pequeno com 60 px
+    const s = Math.max(Math.min(1, W / 1600, H / 900) * (H <= 480 ? 1.08 : 1), 60 / (96 * bs));
+    const sp = s * Math.max(1, bs);
     const ins = this._insets();
     for (const d of CONTROL_DEFS) {
-      const b = this.C[d.id]; const dia = Math.max(d.id === 'lock' ? 50 : 60, d.d * s * bs * (H <= 480 ? 1.08 : 1));
+      const b = this.C[d.id]; const dia = d.d * s * bs;
       let cx, cy;
       if (L[d.id]) { cx = L[d.id].x * W; cy = L[d.id].y * H; }
-      else if (d.anchor === 'rb') { cx = W - ins.r - d.x * s; cy = H - ins.b - d.y * s; }
-      else { cx = ins.l + d.x * s; cy = H - ins.b - d.y * s; }
+      else if (d.anchor === 'rb') { cx = W - ins.r - d.x * sp; cy = H - ins.b - d.y * sp; }
+      else { cx = ins.l + d.x * sp; cy = H - ins.b - d.y * sp; }
       cx = Math.min(W - dia / 2, Math.max(dia / 2, cx)); cy = Math.min(H - dia / 2, Math.max(dia / 2, cy));
       Object.assign(b.style, { width: dia + 'px', height: dia + 'px', left: cx - dia / 2 + 'px', top: cy - dia / 2 + 'px', right: 'auto', bottom: 'auto' });
       b.style.setProperty('--d', dia + 'px');
@@ -222,7 +231,7 @@ export class HUD {
     // ataque: estados do kit (normal / pressionado / bloqueado)
     const atkSt = h.booting || h.dead || h.swapping || (a.shutdown && true) ? 'atk_bloq' : this.C.atk.classList.contains('down') ? 'atk_press' : 'atk_normal';
     set('atkSt', atkSt, (v) => { this.C.atk.style.setProperty('--img', `url(${UI(v)})`); this.C.atk.classList.toggle('blocked', v === 'atk_bloq'); });
-    set('swapOff', h.swapping, (v) => E.swap.classList.toggle('off', v));
+    set('swapOff', h.swapping, (v) => { E.swap.classList.toggle('off', v); this.C.swap.classList.toggle('off', v); });
     // habilidade
     const ab = h.ability;
     set('abcd', (ab.cd * 100).toFixed(0), (v) => this.C.ab.querySelector('.ring').style.setProperty('--cd', v + '%'));
