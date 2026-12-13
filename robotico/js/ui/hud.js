@@ -103,7 +103,7 @@ export class HUD {
     this.C.ab.insertAdjacentHTML('beforeend', '<div class="ring"></div><div class="chg"></div><div class="sub"></div>');
     this.C.int.insertAdjacentHTML('beforeend', '<div class="sub"></div>');
     this.C.dash.insertAdjacentHTML('beforeend', '<div class="ring"></div>');
-    this.C.atk.insertAdjacentHTML('afterbegin', '<i class="wico"></i>');
+    this.C.atk.insertAdjacentHTML('afterbegin', '<i class="wico"></i><em class="rl"><b></b><u></u></em>');
     addEventListener('resize', () => this.layout());
   }
   applySettings() {
@@ -149,7 +149,7 @@ export class HUD {
     const plate = { melee: 'arma_1', rifle: 'arma_2', cannon: 'arma_3' };
     actor.weapons.forEach((w, i) => {
       const kitOk = plate[w.def.kind] === 'arma_' + (i + 1);
-      const b = el('button', 'wslot ia' + (kitOk ? ' kit' : ''), kitOk ? `<i class="cd"></i>` : `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`);
+      const b = el('button', 'wslot ia' + (kitOk ? ' kit' : ''), (kitOk ? `<i class="cd"></i>` : `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`) + '<b class="am"></b>');
       if (kitOk) b.style.backgroundImage = `url(${UI(plate[w.def.kind])})`;
       b.title = w.def.name; b.dataset.act = 'w' + (i + 1);
       if (w.unarmed) { b.className = 'wslot fist ia'; b.innerHTML = `${weaponIcon('unarmed')}<span class="n">${i + 1}</span><i class="cd"></i>`; this.E.wfist.appendChild(b); }
@@ -197,7 +197,13 @@ export class HUD {
     // armas
     const wsl = E.wslotEls || [];
     h.weapons.forEach((w, i) => { const s = wsl[i]; if (!s) return; set('wa' + i, i === h.wi, (v) => s.classList.toggle('on', v)); set('wc' + i, w.cd.toFixed(2), (v) => { s.querySelector('.cd').style.width = (1 - +v) * 100 + '%'; s.querySelector('.cd').style.opacity = +v > 0 ? 1 : 0; }); });
+    // cargas por arma (preservadas na troca) e estado de recarga no encaixe
+    h.weapons.forEach((w, i) => { const s = wsl[i]; if (!s || w.max == null) return; set('am' + i, w.reloadPhase ? '↻' : w.ammo + '', (v) => { const e = s.querySelector('.am'); if (e) { e.textContent = v; e.classList.toggle('zero', v === '0'); } }); });
     const wk = h.weapons[h.wi] ? h.weapons[h.wi].kind : 'melee';
+    // ATAQUE vira RECARREGAR quando a arma está sem cargas; mostra o progresso da recarga
+    const cw = h.weapons[h.wi];
+    const rlSt = h.reload != null ? 'r' + Math.round(h.reload * 40) : cw && cw.max != null && cw.ammo <= 0 ? 'e' : '';
+    set('atkRl', rlSt, (v) => { const e = this.C.atk.querySelector('.rl'); this.C.atk.classList.toggle('reload', !!v); e.querySelector('b').textContent = v ? 'RECARREGAR' : ''; e.querySelector('u').style.width = v && v[0] === 'r' ? (+v.slice(1) / 40 * 100) + '%' : '0%'; });
     set('atkIcon', wk, (v) => { this.C.atk.querySelector('.wico').innerHTML = v === 'melee' ? '' : weaponIcon(v); });
     // ataque: estados do kit (normal / pressionado / bloqueado)
     const atkSt = h.booting || h.dead || h.swapping || (a.shutdown && true) ? 'atk_bloq' : this.C.atk.classList.contains('down') ? 'atk_press' : 'atk_normal';

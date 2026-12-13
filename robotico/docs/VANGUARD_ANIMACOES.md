@@ -46,8 +46,8 @@ Referência visual atual: `refs/vanguard_v3/` (corpo, cabeça, tronco, pernas, b
 | Etapa | Estado |
 |---|---|
 | 2. Queda e recuperação (mão e joelho, parede; variantes de bruços, costas e lado) | PARCIAL: ragdoll ativo e recuperação com mão/joelho/parede existentes; faltam variantes de escada, rampa, destroços e membro danificado |
-| 3. Combo desarmado de 6 golpes (6+3 ticks) | FALTA |
-| 4. Armas: cadência, cargas 12/24/4 e recargas de 72/108/168 ticks | FALTA (as armas atuais usam o modelo antigo de cadência) |
+| 3. Combo desarmado de 6 golpes (6+3 ticks) | EM VALIDAÇÃO: soco E, soco D, chute lateral, cruzado, chute frontal, golpe hidráulico. Janela de contato nos quadros 2–5; anda enquanto golpeia; tecla 4/0 ou chip sob o botão de troca |
+| 4. Armas: cadência, cargas 12/24/4 e recargas de 72/108/168 ticks | EM VALIDAÇÃO: lâmina com corrente de 5 cortes a cada 9 ticks; fuzil a cada 0,22 s; canhão em ciclo de 54 ticks com carga de 26. Recarga estilizada em 6 fases (EMPTY → OPEN → CELL_REMOVED → CELL_INSERTED → SEALED → READY) com célula que passa da arma para a mão e para o quadril; troca, dash, defesa ou queda pausam e a recarga retoma no início da fase. Ver `js/mech/reload.js` e as clipes `*_recarga` em `tools/animview.html` |
 | 5. Defesa perfeita e contra-ataque "Reversão Mecânica" (18f) + 3 contras armados | FALTA |
 | 6. Idle longo "Calibração geral" (216f) | FALTA |
 | 7. Emote "Venha enfrentar" (300f) | FALTA |

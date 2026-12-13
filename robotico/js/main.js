@@ -382,6 +382,12 @@ class Game {
         case 'swing': A.swing(a.center, /heavy|pesado/.test(e.name || '')); break;
         case 'strike': A.servo(a.center, e.name === 'hidraulico' ? 0.9 : 0.55); break;
         case 'strikeHit': A.impact(e.point, 'metal', e.heavy ? 1.3 : 0.7); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 16 : 7, 0xffc070, 6); cam.addTrauma((e.heavy ? 0.18 : 0.06) * this.settings.shake); this.hitStop = e.heavy ? 0.05 : 0.025; break;
+        case 'reloadStep': {
+          const ph = { unlock: 'destrava', lock: 'trava', take: 'encaixe', insert: 'encaixe', ready: 'trava' }[e.ev];
+          if (ph) A.swapLock(a.center, ph); else if (e.ev === 'energize' || e.ev === 'ignite') A.charge(a.center, e.ev === 'ignite' ? 0.3 : 0.6, 60); else if (e.ev === 'vent') A.hydraulic(a.S.pos, 0.7); else A.click(a.center, 1400, 0.25);
+          break;
+        }
+        case 'reload': if (e.phase === 'READY') A.ui('confirm'); break;
         case 'valve': A.hydraulic(e.pos, 0.6); V.dust(e.pos, 'metal', 4, 0.25, 0.35); break;
         case 'bladeHit': A.bladeHit(e.point, e.heavy); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 22 : 12, 0xffc070, 8); V.light(e.point, 0xffb060, e.heavy ? 10 : 5, 0.08); cam.addTrauma(e.heavy ? 0.28 * this.settings.shake : 0.12 * this.settings.shake); this.hitStop = e.heavy ? 0.075 : 0.04; break;
         case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;

@@ -38,6 +38,38 @@ export const BLADE = {
     pelvis: [[0, [0, 0]], [15, [-0.09, -0.45]], [28, [-0.06, 0.1]], [34, [-0.05, 0.45]], [55, [0, 0]]] },
 };
 
+// Cadência armada da Lâmina Vórtex (cap. 18): um corte a cada 9 ticks, sem recuperação corporal; cada corte
+// começa onde o anterior terminou (inverte a trajetória sem parar as pernas): horizontal D→E, horizontal E→D,
+// diagonal descendente, ascendente e estocada curta. bu = normal do plano do corte (fio à frente).
+const CP = {
+  T: { rh: [-0.08, -0.3, 0.86], bd: [0.05, -0.08, 1], sy: 0.02 },
+  R: { rh: [-0.56, -0.3, 0.24], bd: [-0.95, 0.02, -0.22], sy: -0.48 },
+  L: { rh: [0.5, -0.32, 0.5], bd: [0.95, -0.05, 0.28], sy: 0.42 },
+  L2: { rh: [0.56, -0.28, 0.36], bd: [0.92, 0.02, -0.2], sy: 0.5 },
+  HR: { rh: [-0.42, 0.08, 0.3], bd: [-0.45, 0.85, -0.12], sy: -0.4 },
+  LL: { rh: [0.36, -0.6, 0.5], bd: [0.55, -0.66, 0.5], sy: 0.34 },
+  LL2: { rh: [0.32, -0.66, 0.42], bd: [0.5, -0.75, 0.3], sy: 0.36 },
+  UR: { rh: [-0.22, 0.14, 0.62], bd: [-0.25, 0.92, 0.35], sy: -0.18 },
+  CH: { rh: [-0.3, -0.56, 0.16], bd: [0.08, -0.12, 1], sy: -0.22 },
+};
+const nrm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function cut(from, wind, to, windF = 2) {
+  const A = CP[from], W = CP[wind], B = CP[to];
+  let n = cross(nrm(W.bd), nrm(B.bd)); if (Math.hypot(...n) < 0.2) n = [0, 1, 0.2];
+  if (n[1] < 0) n = n.map((x) => -x);
+  const bu = nrm(n);
+  return { frames: 9, hit: [2.5, 6.5], cancel: 9, step: [[0, 0], [9, 0.025]], chain: true,
+    rh: [[0, A.rh], [windF, W.rh], [6, B.rh], [9, B.rh]],
+    bd: [[0, A.bd], [windF, W.bd], [6, B.bd], [9, B.bd]],
+    bu: [[0, bu], [9, bu]],
+    lh: [[0, [0.18, -0.74, 0.18]], [4, [0.32, -0.56, 0.3]], [9, [0.2, -0.72, 0.2]]],
+    spine: [[0, [0.02, A.sy * 0.6, 0]], [windF, [0.04, W.sy * 0.7, 0.02]], [6, [0.08, B.sy * 0.7, -0.02]], [9, [0.05, B.sy * 0.6, 0]]],
+    pelvis: [[0, [-0.01, A.sy * 0.3]], [6, [-0.02, B.sy * 0.3]], [9, [-0.015, B.sy * 0.25]]] };
+}
+Object.assign(BLADE, { cut1: cut('T', 'R', 'L'), cut2: cut('L', 'L2', 'R', 1.5), cut3: cut('R', 'HR', 'LL'), cut4: cut('LL', 'LL2', 'UR', 1.5), cut5: cut('UR', 'CH', 'T', 3) });
+export const BLADE_CHAIN = ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'];
+
 // Habilidade de núcleo: pose de ativação genérica (placas abrem, braços projetam)
 export const ABILITY = { frames: 40, event: 18,
   rh: [[0, [-0.12, -0.72, 0.3]], [14, [-0.45, -0.3, 0.35]], [20, [-0.7, -0.15, 0.25]], [40, [-0.12, -0.72, 0.3]]],

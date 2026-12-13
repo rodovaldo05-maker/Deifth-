@@ -49,7 +49,9 @@ export const CORE_BY_ID = Object.fromEntries(CORES.map((c) => [c.id, c]));
 export const WEAPONS = [
   {
     id: 'lamina', name: 'LÂMINA VÓRTEX', kind: 'melee', color: 0xff2a2a, tag: 'Curto alcance · rápida',
-    range: 2.2, interval: 0.4, energy: 4, heat: 3, damage: 45, stability: 18, mass: 45,
+    range: 2.2, interval: 0.15, energy: 1, heat: 1.5, damage: 18, stability: 9, mass: 45,
+    // cap. 18: 12 cargas, 9 ticks entre cortes, recarga de 72 ticks (dano/UE/calor por carga: proposta de bancada)
+    ammo: 12, reload: 72,
     weakness: 'Alcance curto.',
     // Ataque leve 0–5 antecipação; 6–12 aceleração; 13–16 contato; 17–25 recuperação (guia 04)
     light: { frames: 25, hit: [12, 17], cancel: 18 },
@@ -58,14 +60,16 @@ export const WEAPONS = [
   },
   {
     id: 'fuzil', name: 'FUZIL PULSO', kind: 'rifle', color: 0xffb020, tag: 'Média · versátil',
-    range: 20, interval: 0.7, energy: 6, heat: 5, damage: 75, stability: 12, speed: 140, spread: 0.9, mass: 38,
+    range: 20, interval: 0.22, energy: 1.5, heat: 1.2, damage: 24, stability: 7, speed: 140, spread: 0.9, mass: 38,
+    ammo: 24, reload: 108,   // 0,22 s nominal (13,2 ticks, acumulado), recarga 1,8 s
     weakness: 'Não domina extremos.',
     bars: { dano: 6, velocidade: 6, alcance: 6, controle: 6 },
   },
   {
     id: 'canhao', name: 'CANHÃO ORBITAL', kind: 'cannon', color: 0xb050ff, tag: 'Longo alcance · lenta',
-    range: 45, interval: 2.2, energy: 18, heat: 15, damage: 220, stability: 60, speed: 85, splash: 3.2, spread: 0.35, mass: 70,
-    charge: 0.55, weakness: 'Exposição, calor e recuperação.',
+    range: 45, interval: 0.9, energy: 8, heat: 18, damage: 95, stability: 45, speed: 85, splash: 3.2, spread: 0.35, mass: 70,
+    ammo: 4, reload: 168,    // ciclo de 54 ticks: 1–12 alinha, 13–26 carga, 27 emissão, 28–54 recuo e ventilação
+    charge: 26 / 60, weakness: 'Exposição, calor e recuperação.',
     bars: { dano: 10, velocidade: 2, alcance: 10, controle: 8 },
   },
 ];

@@ -348,6 +348,32 @@ if (want('unarmed')) {
   check('desarmado: volta para a lâmina (tecla 1)', back.wi === 0 && back.def === 'lamina' && back.inHand, back);
 }
 
+// ---------- 4c) armas: cargas, cadência e recarga (Bíblia cap. 18) ----------
+if (want('reload')) {
+  log('cenário: cargas e recarga');
+  await ready(1.5, 30);
+  await page.keyboard.press('Digit1'); await T(() => T.step(60));
+  // cenários anteriores gastam cargas: começa com tudo cheio
+  await T(() => { for (const w of window.__game.player.weapons) if (w.def.ammo) { w.ammo = w.def.ammo; w.reloadF = null; w.reloadPhase = null; } });
+  await T(() => { const a = window.__game.player; window.__ev = []; const o = a.events.push.bind(a.events); a.events.push = (...e) => { for (const x of e) if (/swing|fire|reload/.test(x.type)) window.__ev.push([Math.round(a.time * 60), x.type, x.phase || x.kind || x.name]); return o(...e); }; });
+  await page.keyboard.down('KeyJ'); await T(() => T.step(150)); await page.keyboard.up('KeyJ'); await T(() => T.step(10));
+  const blade = await T(() => { const a = window.__game.player, ev = window.__ev.filter((e) => e[1] === 'swing'); return { n: ev.length, gaps: [...new Set(ev.slice(1).map((e, i) => e[0] - ev[i][0]))], ammo: a.weapons[0].ammo }; });
+  await page.keyboard.press('KeyJ'); await T(() => T.step(40));
+  const mid = await T(() => { const a = window.__game.player; return { act: a.act && a.act.kind, ammo: a.weapons[0].ammo, phase: a.weapons[0].reloadPhase }; });
+  // troca no meio da recarga: preserva fase, cargas não voltam
+  await page.keyboard.press('Digit2'); await T(() => T.step(70));
+  const swapped = await T(() => { const a = window.__game.player; return { wi: a.wi, bladeAmmo: a.weapons[0].ammo, bladePhase: a.weapons[0].reloadPhase, rifleAmmo: a.weapons[1].ammo }; });
+  await page.keyboard.press('Digit1'); await T(() => T.step(70));
+  await page.keyboard.press('KeyJ'); await T(() => T.step(80));
+  const done = await T(() => { const a = window.__game.player, r = window.__ev.filter((e) => e[1] === 'reload'); return { ammo: a.weapons[0].ammo, act: a.act && a.act.kind, phases: r.map((e) => e[2]), cells: a.weapons.map((w) => w.cellAt) }; });
+  Rz.scenarios.reload = { blade, mid, swapped, done };
+  check('lâmina: 12 cortes até esgotar, um a cada 9 ticks', blade.n === 12 && blade.gaps.length === 1 && blade.gaps[0] === 9 && blade.ammo === 0, blade);
+  check('lâmina vazia: ATAQUE inicia a recarga', mid.act === 'reload' && mid.ammo === 0 && !!mid.phase, mid);
+  check('troca no meio da recarga: cargas não voltam, fase preservada, fuzil intacto', swapped.wi === 1 && swapped.bladeAmmo === 0 && !!swapped.bladePhase && swapped.rifleAmmo === 24, swapped);
+  check('recarga retomada termina com 12 cargas (READY uma vez)', done.ammo === 12 && done.phases.filter((p) => p === 'READY').length === 1 && done.phases.includes('retoma'), done);
+  check('células de volta às armas (sem duplicar)', done.cells.every((c) => c === 'weapon' || c == null), done.cells);
+}
+
 // ---------- 5) qualidade adaptativa ----------
 if (want('quality')) {
   log('cenário: qualidade adaptativa');

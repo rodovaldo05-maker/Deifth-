@@ -621,7 +621,21 @@ export class MechAnimator {
     const shL = b.upperArm_L.getWorldPosition(_v[1]);
     const toW = (off, sh, out) => out.set(off[0], off[1], off[2]).multiplyScalar(armLen).applyQuaternion(bodyQ).add(sh);
 
-    if (act && act.kind === 'blade' && W) {
+    if (act && act.kind === 'reload' && W && act.R) {
+      // recarga: arma conduzida pelos quadros da recarga; mão esquerda entre o corpo (compartimento) e pontos
+      // da própria arma (trava, célula, empunhadura), sempre a partir da pose real da arma neste tick
+      const R = act.R, fr = act.frame;
+      const rh = sampleKeys(R.rh, fr), bd = sampleKeys(R.bd, fr), bu = sampleKeys(R.bu, fr);
+      const wpos = toW(rh, shR, _v[2]);
+      const dirW = _v[3].set(bd[0], bd[1], bd[2]).normalize().applyQuaternion(bodyQ);
+      const upW = _v[4].set(bu[0], bu[1], bu[2]).normalize().applyQuaternion(bodyQ);
+      const wq = basisQuat(AX.fwd, AX.up, dirW, upW, _q[1]);
+      rightIK = this._handFromWeapon(W, wpos, wq, 'R');
+      const k = clamp(sampleKeys(R.lhW, fr), 0, 1);
+      const lp = sampleKeys(R.lhP, fr);
+      const onW = _v[5].set(lp[0], lp[1], lp[2]).applyQuaternion(wq).add(wpos);
+      leftIK = { pos: toW(sampleKeys(R.lh, fr), shL, new V3()).lerp(onW, k), q: null, fist: true };   // não é a empunhadura frontal: a autocolisão não reposiciona
+    } else if (act && act.kind === 'blade' && W) {
       const keys = BLADE[act.name]; const fr = act.frame;
       const rh = sampleKeys(keys.rh, fr), bd = sampleKeys(keys.bd, fr), bu = sampleKeys(keys.bu, fr), lh = sampleKeys(keys.lh, fr);
       const wpos = toW(rh, shR, _v[2]);

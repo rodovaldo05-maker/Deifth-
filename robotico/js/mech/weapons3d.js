@@ -93,6 +93,9 @@ function buildLamina(def) {
     const g = toBlade(fuller, 0.22, 0.004); g.translate(s * 0.0075, 0, 0);
     W.add('lamina_canal_' + (s > 0 ? 'e' : 'd'), 'emis', g, null, null, W.group, { shadow: false });
   }
+  // lâmina num pivô na base: recolhe da ponta à base na recarga (cap. 18.1) e cresce de volta
+  const bladeGrp = new THREE.Group(); bladeGrp.name = 'lamina_pivo'; bladeGrp.position.set(0, 0, 0.22); W.group.add(bladeGrp);
+  for (const m of [...W.group.children]) if (m.isMesh && /^lamina/.test(m.name)) { bladeGrp.add(m); m.position.z -= 0.22; }
   // pontos de varredura (base e ponta do fio) para detecção de golpe entre ticks
   const base = W.node('lamina_base', [0, 0, 0.24]);
   const tip = W.node('lamina_ponta', [0, 0.06, 0.22 + L]);
@@ -102,8 +105,12 @@ function buildLamina(def) {
     // movimento: trilha de energia quando ativa, emissor acelera durante golpes
     update(dt, st = {}) {
       t += dt; const act = st.attacking ? 1 : 0;
-      spin.rotation.x += dt * (2 + act * 18);
-      glow = damp(glow, 1 + act * 0.8 + (st.boost || 0) * 0.6, 10, dt);
+      const rl = st.reload;
+      bladeGrp.scale.z = damp(bladeGrp.scale.z, rl ? Math.max(0.04, rl.ext) : 1, 30, dt);
+      spin.rotation.x += dt * (2 + act * 18 + (rl ? rl.glow * 14 : 0));
+      // sem cargas: lâmina perde brilho (sem dano residual); recarga energiza em sequência
+      const lvl = rl ? rl.glow : st.empty ? 0.25 : 1 + act * 0.8 + (st.boost || 0) * 0.6;
+      glow = damp(glow, lvl, 10, dt);
       W.m.edge.emissiveIntensity = 5.5 * glow * (0.92 + Math.sin(t * 23) * 0.08);
       W.m.emis.emissiveIntensity = 3.6 * glow;
     },
@@ -172,13 +179,16 @@ function buildFuzil(def) {
   let boltT = 0, heatGlow = 0, t = 0;
   return {
     ...W, rws: new Q().setFromAxisAngle(new V3(1, 0, 0), PI / 2), gripL, muzzle, length: 1.3,
+    cell: { mesh: mag, parent: W.group, pos: mag.position.clone(), quat: mag.quaternion.clone() },
     update(dt, st = {}) {
       t += dt;
       if (st.fired) boltT = 1;
+      // recarga: trava do carregador abre (ferrolho recuado), câmara indica vazia
+      if (st.reload) boltT = Math.max(boltT, st.reload.open * 0.5);
       boltT = Math.max(0, boltT - dt * 6);
       bolt.position.z = 0.06 - Math.sin(boltT * PI) * 0.045;
       heatGlow = damp(heatGlow, st.heat || 0, 3, dt);
-      W.m.emis.emissiveIntensity = 3.0 + heatGlow * 2 + (st.fired ? 3 : 0) + Math.sin(t * 4) * 0.2;
+      W.m.emis.emissiveIntensity = (st.empty ? 0.6 : 3.0) + heatGlow * 2 + (st.fired ? 3 : 0) + Math.sin(t * 4) * 0.2;
     },
   };
 }
@@ -267,17 +277,20 @@ function buildCanhao(def) {
   let open = 0, vent = 0, t = 0, charge = 0;
   return {
     ...W, rws: new Q().setFromAxisAngle(new V3(1, 0, 0), PI / 2), gripL, muzzle, length: 1.65,
+    cell: { mesh: cell, parent: W.group, pos: cell.position.clone(), quat: cell.quaternion.clone() },
     update(dt, st = {}) {
       t += dt;
-      // preparação: câmara abre e carga cresce; disparo: ventilação abre e esfria
+      // preparação: câmara abre e carga cresce; disparo: ventilação abre e esfria; recarga: blindagem abre,
+      // ventilação libera pressão residual e fecha progressivamente
       charge = damp(charge, st.charge || 0, 12, dt);
-      open = damp(open, st.charge > 0.02 ? 1 : 0, 10, dt);
+      open = damp(open, st.charge > 0.02 ? 1 : st.reload ? st.reload.open : 0, 10, dt);
       if (st.fired) vent = 1;
+      if (st.reload) vent = Math.max(vent, st.reload.open * 0.6);
       vent = Math.max(0, vent - dt * 0.6);
       for (const [pv, s] of chamber) pv.rotation.z = s * open * 0.9;
       for (const [pv, s] of vents) pv.rotation.z = -s * Math.min(1, vent * 1.6) * 1.1;
       coreSpin.rotation.x += dt * (1 + charge * 14);
-      const k = 3.4 + charge * 6 + (st.heat || 0) * 1.5;
+      const k = (st.empty ? 0.8 : 3.4) + charge * 6 + (st.heat || 0) * 1.5;
       W.m.emis.emissiveIntensity = k;
       W.m.edge.emissiveIntensity = 5 + charge * 8;
       coils.forEach((c, i) => { c.scale.setScalar(1 + Math.max(0, Math.sin(t * 20 - i * 0.9)) * 0.04 * charge); });

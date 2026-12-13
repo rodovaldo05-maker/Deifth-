@@ -8,7 +8,8 @@ import { MechAnimator } from '../mech/animator.js';
 import { Ragdoll } from '../physics/ragdoll.js';
 import { GRAVITY } from '../physics/world.js';
 import { buildWeapon } from '../mech/weapons3d.js';
-import { BLADE, ABILITY } from '../mech/actions.js';
+import { BLADE, ABILITY, BLADE_CHAIN } from '../mech/actions.js';
+import { RELOAD, phaseAt } from '../mech/reload.js';
 import { derive } from '../data/chassis.js';
 import { WEAPON_BY_ID, UNARMED, moduleEffects } from '../data/equipment.js';
 import { comboFor, authFrame, CONTACT, UNARMED_TIMING, COMBO_RESET, BUFFER_TICKS } from '../mech/unarmed.js';
@@ -67,6 +68,7 @@ export class MechActor {
     this.weapons = loadout.weapons.map((id) => {
       const def = WEAPON_BY_ID[id]; const w = buildWeapon(def);
       w.cooldown = 0; w.fired = false; w.heatVis = 0;
+      w.ammo = def.ammo ?? Infinity; w.reloadF = null; w.cellAt = 'weapon';   // cargas preservadas por arma
       w.group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
       return w;
     });
@@ -87,7 +89,7 @@ export class MechActor {
     this.spawn = this.S.pos.clone(); this.spawnYaw = this.S.yaw;
     this.groundMat = 'stone'; this.groundCol = null; this.groundN = new V3(0, 1, 0);
     this.act = null; this.comboQueued = false; this.comboIndex = 0;
-    this.comboIdx = 0; this.comboLastT = -9; this.atkBuf = null; this.strikeTail = null; this.strikeHit = { a: new V3(), b: new V3(), pa: new V3(), pb: new V3(), valid: false, hitId: null }; this.attackHeldT = 0; this.heavyArmed = false;
+    this.cutIdx = 0; this.cutLastT = -9; this.comboIdx = 0; this.comboLastT = -9; this.atkBuf = null; this.strikeTail = null; this.strikeHit = { a: new V3(), b: new V3(), pa: new V3(), pb: new V3(), valid: false, hitId: null }; this.attackHeldT = 0; this.heavyArmed = false;
     this.dash = null; this.dashCd = 0; this.airDashUsed = false;
     this.jump = null; this.landT = 1; this.airT = 0; this.peakVy = 0;
     this.raise = 0; this.raiseHold = 0; this.cannon = null;
@@ -131,7 +133,7 @@ export class MechActor {
     this.time += dt; this.extraHeat = 0;
     const S = this.S;
     this.armorT = Math.max(0, this.armorT - dt); this.combatT = Math.max(0, this.combatT - dt);
-    for (const w of this.weapons) { w.cooldown = Math.max(0, w.cooldown - dt); w.fired = false; }
+    for (const w of this.weapons) { w.cooldown = Math.max(-1 / 60, w.cooldown - dt); w.fired = false; }
     this.dashCd = Math.max(0, this.dashCd - dt);
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     this.coreCtl.tick(dt, ctx);
@@ -202,8 +204,9 @@ export class MechActor {
     aimDir.normalize();
     S.locked = !!this.lock && this.lockAcq >= 1;
     // ---- defesa ----
-    const canDefend = !this.act || this.act.kind === 'ranged' || (this.act.kind === 'strike' && this.act.frame >= this.act.atk);
+    const canDefend = !this.act || this.act.kind === 'ranged' || this.act.kind === 'reload' || (this.act.kind === 'strike' && this.act.frame >= this.act.atk);
     if (inp.defend && this.act && this.act.kind === 'strike' && canDefend) this._endAction(true);
+    if (inp.defend && this.act && this.act.kind === 'reload' && !this.dash) this._endAction(true);   // defesa interrompe a recarga (fase preservada)
     const wantDef = !!inp.defend && canDefend && !this.dash;
     if (wantDef && !S.defending) this.events.push({ type: 'defend', on: true });
     S.defending = wantDef;
@@ -219,7 +222,7 @@ export class MechActor {
     if (S.defending) speed *= 0.38;
     if (this.cannon) speed *= 0.35;
     let moveScale = 1;
-    if (act) moveScale = act.kind === 'blade' ? (act.name === 'heavy' ? 0 : 0.18) : act.kind === 'strike' ? (act.def.kind === 'kick' ? 0.45 : 0.9) : act.kind === 'swap' ? 0.7 : act.kind === 'ability' ? 0.3 : act.kind === 'interact' ? 0 : 1;
+    if (act) moveScale = act.kind === 'blade' ? (act.name === 'heavy' ? 0 : BLADE[act.name].chain ? 0.85 : 0.18) : act.kind === 'reload' ? (act.R.brace ? 0.7 : 0.92) : act.kind === 'strike' ? (act.def.kind === 'kick' ? 0.45 : 0.9) : act.kind === 'swap' ? 0.7 : act.kind === 'ability' ? 0.3 : act.kind === 'interact' ? 0 : 1;
     if (this.jump && this.jump.phase === 'prep') moveScale *= 0.6;
     if (this.landT < 0.25) moveScale *= this.landT < 0.09 ? 0.35 : 0.7;
     if (this.stagger > 0.3) moveScale *= 0.3;
@@ -272,7 +275,7 @@ export class MechActor {
     if (!S.aiming && !S.locked && !S.action) { if (mag > 0) S.aimDir.copy(wish).setY(0).normalize(); else this.forward(S.aimDir); }
     else S.aimDir.copy(aimDir);
     if (S.aiming || S.locked) S.aimDir.copy(aimDir);
-    S.braceFeet = !!this.cannon || (act && act.kind === 'blade' && act.name === 'heavy' && act.frame > 10 && act.frame < 40);
+    S.braceFeet = !!this.cannon || (act && act.kind === 'blade' && act.name === 'heavy' && act.frame > 10 && act.frame < 40) || !!(act && act.kind === 'reload' && act.R.brace && act.frame > 8 && act.frame < act.frames - 10);
     S.unarmed = !!this.weapon.unarmed && !(act && act.kind === 'swap');
     S.guard = S.unarmed && (this.combatT > 0 || S.locked || !!(act && act.kind === 'strike'));
     this.raiseHold = Math.max(0, this.raiseHold - dt);
@@ -313,7 +316,7 @@ export class MechActor {
     if (inp.dashPressed) this._tryDash(inp, wish, mag, ctx);
     // pulo
     if (inp.jumpPressed && S.grounded && !this.jump && !this.dash && (!this.act || this._cancelable()) && !this.cannon) {
-      if (this.act) this._endAction(true);
+      if (this.act && this.act.kind !== 'reload') this._endAction(true);   // pular não interrompe a recarga
       this.jump = { phase: 'prep', t: 0, prep: (this.ch.jump.prep / 60) };
       this.events.push({ type: 'jumpPrep' });
     }
@@ -348,15 +351,16 @@ export class MechActor {
     else this._rangedInput(dt, inp, sys, aimDir);
     if (inp.attackPressed || inp.attack) this.combatT = 6;
   }
-  _cancelable() { const a = this.act; if (!a) return true; if (a.kind === 'blade') return a.frame >= BLADE[a.name].cancel; if (a.kind === 'strike') return a.frame >= a.atk; if (a.kind === 'interact') return false; if (a.kind === 'swap') return false; return a.frame > (a.frames * 0.7); }
+  _cancelable() { const a = this.act; if (!a) return true; if (a.kind === 'blade') return a.frame >= BLADE[a.name].cancel; if (a.kind === 'strike') return a.frame >= a.atk; if (a.kind === 'reload') return true; if (a.kind === 'interact') return false; if (a.kind === 'swap') return false; return a.frame > (a.frames * 0.7); }
   _startAction(a) {
     a.frame = 0; a.prevFrame = 0; this.act = a; const S = this.S;
-    S.action = { kind: a.kind, name: a.name, frame: 0, frames: a.frames, handTarget: null, grabFrame: a.grabFrame, point: a.point || null };
+    S.action = { kind: a.kind, name: a.name, frame: 0, frames: a.frames, handTarget: null, grabFrame: a.grabFrame, point: a.point || null, R: a.R || null };
     if (a.kind === 'blade') { this.blade.hitId = newHitId('lam'); this.blade.valid = false; this.blade.hits = 0; }
   }
   _endAction(interrupted = false) {
     const a = this.act; this.act = null; const S = this.S;
     S.action = null; S.actionSpine = null; S.actionPelvis = 0; S.actionPelvisYaw = 0; S.actionShift = 0; S.actionSway = 0; S.strike = null;
+    if (a && a.kind === 'reload') { S.headLook = 0; if (interrupted && a.w.cellAt === 'hand') this._cellTo(a.w, 'hip'); if (interrupted) this.events.push({ type: 'reload', phase: 'pausa', weapon: a.w.def.id }); }
     if (a && a.kind === 'strike') { this.comboLastT = this.time; if (interrupted) { this.strikeTail = null; this.atkBuf = null; } }
     if (a && a.kind === 'swap' && interrupted) { // garante estado consistente: arma nova na mão
       this.weapons.forEach((w, i) => (i === a.to ? (w.inHand || this._toHand(w)) : (w.inHand && this._toStow(w))));
@@ -370,10 +374,23 @@ export class MechActor {
     S.action.frame = f;
     if (a.kind === 'blade') {
       const k = BLADE[a.name];
+      // commit: a carga é consumida quando o contato da lâmina começa (não ao apertar)
+      if (k.chain && !a.committed && f >= k.hit[0]) { a.committed = true; const w = this.weapon; w.ammo = Math.max(0, w.ammo - 1); this.sys.spend(w.def.energy, 'lamina'); this.sys.addHeat(w.def.heat, 'arma'); }
       S.actionSpine = sampleKeys(k.spine, f, S.actionSpine || []);
       const pv = sampleKeys(k.pelvis, f); S.actionPelvis = pv[0]; S.actionPelvisYaw = pv[1];
       // combo: próximo golpe a partir da janela de cancelamento
       if (this.comboQueued && f >= k.cancel && a.name !== 'heavy') { const nx = ['light1', 'light2', 'light3'][this.comboIndex]; this.comboQueued = false; this.act = null; if (!this._startBlade(nx)) this._endAction(true); }
+    } else if (a.kind === 'reload') {
+      const R = a.R, w = a.w;
+      S.actionSpine = sampleKeys(R.spine, f, S.actionSpine || []);
+      S.headLook = sampleKeys(R.head, f);
+      a.vis = { ext: R.ext ? sampleKeys(R.ext, f) : 1, glow: R.glow ? sampleKeys(R.glow, f) : 1, open: R.open ? Math.max(0, Math.min(1, sampleKeys(R.open, f))) : 0 };
+      const ph = phaseAt(R, f).phase;
+      if (ph !== a.phase) { a.phase = ph; w.reloadPhase = ph; if (ph !== 'EMPTY' && ph !== 'READY') this.events.push({ type: 'reload', phase: ph, weapon: w.def.id }); }
+      for (const [t, ev] of R.events) if (f >= t && !a.done.has(t + ev)) { a.done.add(t + ev); this._reloadEvent(w, ev); }
+      w.reloadF = f;
+      // READY: restaura as cargas uma única vez
+      if (f >= R.frames - 1e-6 && !a.ready) { a.ready = true; w.ammo = w.def.ammo; w.reloadF = null; w.reloadPhase = null; this._cellTo(w, 'weapon'); this.events.push({ type: 'reload', phase: 'READY', weapon: w.def.id }); }
     } else if (a.kind === 'strike') {
       const d = a.def, af = authFrame(f, a.atk, a.rec); a.af = af;
       S.actionSpine = sampleKeys(d.spine, af, S.actionSpine || []);
@@ -434,24 +451,44 @@ export class MechActor {
   }
 
   // ---------- lâmina ----------
+  // Lâmina: ATAQUE pressionado inicia o corte; mantido repete a cada 9 ticks (cadeia de cinco cortes que
+  // inverte a trajetória); sem cargas, ATAQUE vira RECARREGAR (cap. 16.3 e 18)
   _meleeInput(inp, sys) {
-    const a = this.act;
-    if (inp.attackPressed) {
-      if (!a && !this.dash) { this.heavyArmed = true; this._startBlade('light1'); this.comboIndex = 1; }
-      else if (a && a.kind === 'blade' && a.name !== 'heavy' && a.frame > 6) { this.comboQueued = true; }
-    }
-    // segurar: golpe pesado (0–15 preparação/pressão; 16–28 descarga; 29–34 contato; 35–55 recuperação)
-    if (inp.attack && this.heavyArmed && this.attackHeldT > 0.3 && a && a.kind === 'blade' && a.name === 'light1' && a.frame < 10) {
-      this.heavyArmed = false;
-      if (!sys.heavyAllowed) { this.events.push({ type: 'denied', what: sys.critical || sys.temperature >= 100 ? 'calor' : 'pressao' }); return; }
-      const def = this.weapon.def;
-      if (!sys.spend(def.energy * (def.heavy.energyMul - 1), 'pesado')) return;   // golpe leve já pago
-      sys.addHeat(def.heat * (def.heavy.heatMul - 1), 'arma'); sys.usePressure(10);
-      this.act = null; this._startAction({ kind: 'blade', name: 'heavy', frames: BLADE.heavy.frames, heavy: true, paid: true });
-      this.comboIndex = 0; this.comboQueued = false;
-      this.events.push({ type: 'heavyCharge' });
-    }
-    if (!inp.attack) this.heavyArmed = false;
+    const a = this.act, w = this.weapon;
+    if (inp.attackPressed) this.atkBuf = this.time;
+    const buffered = this.atkBuf != null && this.time - this.atkBuf <= BUFFER_TICKS / 60 + 1e-6;
+    if (!buffered && !inp.attack) return;
+    if (w.ammo <= 0) { if (!a && !this.dash && (inp.attackPressed || buffered)) this._startReload(); this.atkBuf = null; return; }
+    if (a || this.dash) return;
+    if (this.time - this.cutLastT > COMBO_RESET) this.cutIdx = 0;
+    if (this._startBlade(BLADE_CHAIN[this.cutIdx % BLADE_CHAIN.length])) { this.cutIdx++; this.cutLastT = this.time; }
+    this.atkBuf = null;
+  }
+  // ---------- recarga estilizada (cap. 18.1–18.4) ----------
+  _startReload() {
+    const w = this.weapon, R = RELOAD[w.def.id];
+    if (!R || w.ammo >= w.def.ammo || !w.inHand) return false;
+    const f0 = w.reloadF != null ? phaseAt(R, w.reloadF).start : 0;     // retoma do início da fase válida
+    this._startAction({ kind: 'reload', name: 'recarga_' + w.def.id, frames: R.frames, R, w, done: new Set(), phase: null });
+    const a = this.act; a.frame = a.prevFrame = f0;
+    for (const [t, ev] of R.events) if (t < f0) a.done.add(t + ev);
+    this.cannon = null; this.S.charge = 0;
+    this.events.push({ type: 'reload', phase: f0 > 0 ? 'retoma' : 'inicio', weapon: w.def.id });
+    return true;
+  }
+  // posse única da célula: arma -> mão esquerda -> compartimento -> mão -> arma (nunca duplica)
+  _reloadEvent(w, ev) {
+    if (ev === 'take' && w.cellAt === 'weapon') this._cellTo(w, 'hand');
+    else if (ev === 'stow' && w.cellAt === 'hand') this._cellTo(w, 'hip');
+    else if (ev === 'draw' && w.cellAt === 'hip') this._cellTo(w, 'hand');
+    else if (ev === 'insert' && w.cellAt === 'hand') this._cellTo(w, 'weapon');
+    this.events.push({ type: 'reloadStep', ev, weapon: w.def.id, pos: this.rig.bones.hand_L.getWorldPosition(new V3()) });
+  }
+  _cellTo(w, where) {
+    const c = w.cell; w.cellAt = where; if (!c) return;
+    const m = c.mesh;
+    if (where === 'weapon') { c.parent.add(m); m.position.copy(c.pos); m.quaternion.copy(c.quat); m.visible = true; }
+    else { this.rig.bones.grip_L.add(m); m.position.set(0, -0.03, 0.02); m.quaternion.identity(); m.visible = where === 'hand'; }
   }
   // ---------- desarmado: combo de seis golpes (cap. 17) ----------
   // ATAQUE pressionado inicia o golpe; mantido repete na cadência; buffer de 9 ticks. Outro membro livre pode
@@ -487,8 +524,8 @@ export class MechActor {
   _startBlade(name) {
     const sys = this.sys, def = this.weapon.def;
     if (!sys.actionsAllowed) { this.events.push({ type: 'denied', what: 'calor' }); return false; }
-    if (!sys.spend(def.energy, 'lamina')) return false;
-    sys.addHeat(def.heat, 'arma');
+    if (BLADE[name].chain) { if (sys.energy < def.energy) { this.events.push({ type: 'denied', what: 'energia' }); return false; } }
+    else { if (!sys.spend(def.energy, 'lamina')) return false; sys.addHeat(def.heat, 'arma'); }
     this._startAction({ kind: 'blade', name, frames: BLADE[name].frames });
     this.comboIndex = name === 'light1' ? 1 : name === 'light2' ? 2 : 0;
     this.events.push({ type: 'swing', name });
@@ -499,6 +536,9 @@ export class MechActor {
   _rangedInput(dt, inp, sys, aimDir) {
     const w = this.weapon, def = w.def;
     if (this.act && this.act.kind !== 'ranged') { this.cannon = null; this.S.charge = 0; return; }
+    if (!inp.attack && !this.cannon && w.cooldown < 0) w.cooldown = 0;
+    // sem cargas: ATAQUE vira RECARREGAR (a recarga não impede andar)
+    if (w.ammo <= 0 && !this.cannon) { if (inp.attackPressed && !this.dash) this._startReload(); return; }
     if (def.kind === 'rifle') {
       // pressionado: disparo contínuo no intervalo (ação contínua compatível)
       if (inp.attack || inp.attackPressed) {
@@ -507,7 +547,7 @@ export class MechActor {
           if (!sys.actionsAllowed) { if (inp.attackPressed) this.events.push({ type: 'denied', what: 'calor' }); return; }
           if (!sys.spend(def.energy, 'fuzil')) return;
           sys.addHeat(def.heat, 'arma');
-          w.cooldown = def.interval / this.coreCtl.atkSpeedMul();
+          w.cooldown += def.interval / this.coreCtl.atkSpeedMul();   // acumula: média correta de 13,2 ticks
           this.fireQueued = { w };
         }
       }
@@ -516,8 +556,9 @@ export class MechActor {
         const c = this.cannon; c.t += dt;
         this.S.charge = clamp(c.t / c.dur, 0, 1);
         if (!sys.actionsAllowed) { this.cannon = null; this.S.charge = 0; this.events.push({ type: 'denied', what: 'calor' }); return; }
-        if (c.t >= c.dur && this.raise > 0.6) { this.fireQueued = { w, cannon: true }; this.cannon = null; this.S.charge = 0; w.cooldown = def.interval / this.coreCtl.atkSpeedMul(); }
-      } else if (inp.attackPressed && w.cooldown <= 0 && !this.dash) {
+        if (c.t >= c.dur && this.raise > 0.6) { this.fireQueued = { w, cannon: true }; this.cannon = null; this.S.charge = 0; }
+      } else if ((inp.attackPressed || inp.attack) && w.cooldown <= 0 && !this.dash) {
+        w.cooldown = def.interval / this.coreCtl.atkSpeedMul();   // cadência de 54 ticks contada do início do ciclo
         if (!sys.highPowerAllowed) { this.events.push({ type: 'denied', what: 'calor' }); return; }
         if (!sys.spend(def.energy, 'canhao')) return;
         sys.addHeat(def.heat * 0.4, 'arma');
@@ -531,7 +572,8 @@ export class MechActor {
   _fire(ctx) {
     const q = this.fireQueued; this.fireQueued = null;
     const w = q.w, def = w.def, sys = this.sys, S = this.S;
-    if (!w.inHand) return;
+    if (!w.inHand || w.ammo <= 0) return;
+    w.ammo -= 1;   // commit: emissão do projétil
     const muzzle = w.muzzle.getWorldPosition(_v[0]);
     const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
     // não dispara de dentro de paredes: se a boca estiver atrás de um obstáculo, nasce no ponto de contato
@@ -751,7 +793,7 @@ export class MechActor {
         const k = BLADE[a.name];
         const hitW = a.name === 'heavy' ? [27, 35] : k.hit;
         const active = a.frame >= hitW[0] && a.frame <= hitW[1] + 1;
-        if (active && B.valid && ctx) {
+        if (active && B.valid && ctx && (!k.chain || a.committed)) {
           const def = w.def, heavy = a.name === 'heavy';
           const dmg = def.damage * (heavy ? def.heavy.damageMul : 1) * this.coreCtl.dmgMul(this.sys.temperature) * this.sys.forceMul;
           const stab = def.stability * (heavy ? def.heavy.stabMul : 1) * this.sys.forceMul;
@@ -917,6 +959,7 @@ export class MechActor {
       S.pos.copy(R.endPos); S.yaw = R.yaw; S.vel.set(0, 0, 0); S.mode = 'ground'; S.grounded = true;
       this.anim.recovery = null; this.anim.beginBlend(0.3);
       this.armorT = 1.0; this.events.push({ type: 'recovered' });
+      if (this.weapon.reloadF != null && this.weapon.ammo <= 0) this._startReload();   // retoma a recarga após levantar
     }
     if (R) this.extraHeat += 0.4;
   }
@@ -985,7 +1028,8 @@ export class MechActor {
     const w = this.weapon;
     for (const ww of this.weapons) {
       ww.heatVis = damp(ww.heatVis, ww === w ? clamp((this.sys.zoneTemp('arma') - 40) / 70, 0, 1) : 0, 2, dt);
-      ww.update(dt, { attacking: !!(this.act && this.act.kind === 'blade'), boost: this.coreCtl.boost, fired: ww.firedVis, charge: ww === w ? S.charge : 0, heat: ww.heatVis });
+      const rl = this.act && this.act.kind === 'reload' && this.act.w === ww ? this.act.vis : null;
+      ww.update(dt, { attacking: !!(this.act && this.act.kind === 'blade'), boost: this.coreCtl.boost, fired: ww.firedVis, charge: ww === w ? S.charge : 0, heat: ww.heatVis, reload: rl, empty: ww.ammo <= 0 });
       ww.firedVis = false;
     }
     this.anim.selfCol.updateDebug();
@@ -999,7 +1043,8 @@ export class MechActor {
     const sys = this.sys, cc = this.coreCtl;
     return {
       ...sys.snapshot(),
-      weapons: this.weapons.map((w) => ({ id: w.def.id, name: w.def.name, kind: w.def.kind, cd: w.cooldown > 0 ? w.cooldown / w.def.interval : 0 })),
+      weapons: this.weapons.map((w) => ({ id: w.def.id, name: w.def.name, kind: w.def.kind, cd: w.cooldown > 0 && w.def.interval ? Math.min(1, w.cooldown / w.def.interval) : 0, ammo: w.ammo, max: w.def.ammo ?? null, reloadPhase: w.reloadPhase || null })),
+      reload: this.act && this.act.kind === 'reload' ? this.act.frame / this.act.frames : null,
       wi: this.wi, swapping: !!(this.act && this.act.kind === 'swap'),
       ability: { name: cc.ab.name, core: cc.id, cd: cc.cdFrac, active: cc.active, window: cc.window, charges: cc.charges, ready: cc.canActivate(sys), field: !!cc.field, cost: cc.ab.cost },
       barrier: cc.barrier, barrierMax: cc.barrierMax,
