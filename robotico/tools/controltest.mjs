@@ -697,6 +697,16 @@ if (want('cores')) {
   check('nexoris: ancoragem só em piso metálico', N.anchorMetal.anchored && N.anchorMetal.knock < 1 && !N.anchorStone.anchored, { metal: N.anchorMetal, stone: N.anchorStone });
 }
 
+// ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------
+if (want('swapbtn')) {
+  log('cenário: botão de troca');
+  await ready();
+  const w0 = await T(() => ({ w: window.__game.player.weapon.def.id, panelHidden: window.__game.hud.E.swap.classList.contains('hidden') }));
+  await tap('swap'); const w1 = await T(() => { T.step(90); return window.__game.player.weapon.def.id; });
+  await tap('swap'); const w2 = await T(() => { T.step(90); return window.__game.player.weapon.def.id; });
+  check('troca: botão de toque troca a arma (e o do painel de armas fica oculto no toque)', w1 !== w0.w && w2 !== w1 && w0.panelHidden, { w0, w1, w2 });
+}
+
 // ---------- painel dos drones da área de treino (drones opcionais, pedido do usuário) ----------
 if (want('drones')) {
   log('cenário: painel dos drones');
