@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { V3, clamp, lerp, damp, angleDiff, noise1, smooth } from '../core/math.js';
 
-const _v = Array.from({ length: 8 }, () => new V3());
+const _v = Array.from({ length: 10 }, () => new V3());
 
 export class ThirdPersonCamera {
   constructor(cam, world, settings) {
@@ -98,8 +98,22 @@ export class ThirdPersonCamera {
     const hit = this.world.sphereCast(this.pivot, _v[6].copy(pivotS).sub(this.pivot).normalize(), 0.22, sh > 0 ? Math.abs(sh) : 0.01, { ignore: (c) => c.tag === 'actor' || !!c.body });
     if (hit) pivotS.copy(this.pivot).addScaledVector(_v[6], Math.max(0, hit.dist - 0.05));
     const finB = this.finK > 0.3;   // na finalização a câmera não entra no corpo do alvo
-    const h2 = this.world.sphereCast(pivotS, back, 0.28, want, { ignore: (c) => c.tag === 'actor' || !!c.body || (c.tag === 'boss' && !finB) });
+    const ign = (c) => c.tag === 'actor' || !!c.body || (c.tag === 'boss' && !finB);
+    const h2 = this.world.sphereCast(pivotS, back, 0.28, want, { ignore: ign });
     if (h2) d = Math.max(0.6, h2.dist - 0.1);
+    // encurralada (degraus/parede logo atrás): sobe como grua em vez de entrar no robô
+    let lift = 0;
+    if (d < 1.9) {
+      const up = _v[8].copy(pivotS); up.y += 1.4;
+      const hu = this.world.sphereCast(pivotS, _v[9].set(0, 1, 0), 0.28, 1.4, { ignore: ign });
+      if (!hu) {
+        const h3 = this.world.sphereCast(up, back, 0.28, want, { ignore: ign });
+        const d3 = h3 ? Math.max(0.6, h3.dist - 0.1) : want;
+        if (d3 > d + 0.6) { lift = 1.4; d = d3; }
+      }
+    }
+    this.liftY = damp(this.liftY || 0, lift, lift > (this.liftY || 0) ? 6 : 2, dt);
+    pivotS.y += this.liftY;
     this.curDist = d < this.curDist ? d : damp(this.curDist, d, 3, dt);
     this.pos.copy(pivotS).addScaledVector(back, this.curDist);
     // não fica abaixo do chão
@@ -111,7 +125,7 @@ export class ThirdPersonCamera {
     const t = this.t * 22;
     const sx = noise1(t) * sk * 0.35, sy = noise1(t + 50) * sk * 0.3, sr = noise1(t + 99) * sk * 0.04;
     this.cam.position.copy(this.pos).addScaledVector(right, sx).add(_v[2].set(0, sy, 0));
-    this.look.copy(this.pos).addScaledVector(fwd, 10);
+    this.look.copy(this.pos).addScaledVector(fwd, 10); this.look.y -= (this.liftY || 0) * 2.2;   // grua: inclina para manter o robô no quadro
     this.cam.lookAt(this.look);
     this.cam.rotateZ(sr);
     // FOV: mira estreita, dash amplia (sensação de velocidade)

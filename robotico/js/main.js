@@ -433,6 +433,8 @@ class Game {
         case 'impact': A.impact(e.point, e.material, e.strength); V.dust(e.point, e.material, 4, 0.4, 0.5); break;
         case 'recoverStart': A.hydraulic(a.S.pos, 1.2); break;
         case 'recovered': A.hydraulic(a.S.pos, 0.8); break;
+        case 'supportTest': A.impact(e.point, e.mat, 0.35); V.dust(e.point, e.mat, 6, 0.35, 0.4); H.warn('sup', 'APOIO INSTÁVEL · REPLANEJANDO', 'info', 1.2); break;
+        case 'recoverCrawl': A.hydraulic(a.S.pos, 0.5); break;
         case 'shutdown': A.ui('critical'); H.warn('dead', 'INTEGRIDADE ZERADA · DESLIGAMENTO', '', 4); break;
         case 'boot': A.click(a.center, 900 + ['nucleo', 'circuitos', 'sensores', 'pressao', 'postura', 'pronto'].indexOf(e.phase) * 260, 0.35); if (e.phase === 'pressao') A.hydraulic(a.S.pos, 0.7); break;
         case 'swapLock': A.swapLock(a.center, e.phase); break;

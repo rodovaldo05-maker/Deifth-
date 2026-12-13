@@ -130,7 +130,8 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 
 Seguir a ordem da Bíblia de animações (`docs/BIBLIA_ANIMACOES_v1.txt`, cap. 26), um chassi por vez: Vanguard
 (locomoção, combo desarmado, armas/recarga, defesa perfeita/contra, idle longo, emote e as finalizações
-"Protocolo de Desativação" e "Protocolo Colossal" estão em validação; faltam as variantes de queda restantes). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
+"Protocolo de Desativação" e "Protocolo Colossal", e a recuperação contextual de queda — chão, parede, rampa,
+escada, destroços, perna danificada e rastejar sem apoio — estão em validação). Depois disso: arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
 tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes

@@ -2,7 +2,8 @@
 // teclado e qualidade adaptativa. Verifica: trava de mira + joystick para frente, pernas após dash (botão e gesto),
 // ações em movimento (pulo, ataque, defesa, mira, troca, habilidade) sem travar o movimento nem as pernas,
 // empurrar a pilha de caixas (física estável, sem afundar nem explodir) e a resolução adaptativa (cai com
-// quadros lentos e volta quando o desempenho volta).
+// quadros lentos e volta quando o desempenho volta) e a recuperação contextual de queda (chão, parede, rampa,
+// escada, destroços com rastejo e perna danificada).
 // Uso: node tools/controltest.mjs [saida_dir]   ·   ONLY=lock,dash,...  roda só os cenários listados
 import { chromium } from 'playwright';
 import http from 'node:http';
@@ -131,6 +132,8 @@ const want = (k) => !ONLY || ONLY.includes(k);
 log('treinamento');
 await T(() => window.__game.startMode('training'));
 await ready();
+// EVAL=arquivo.js: avalia um script de depuração no jogo (com o auxiliar T) e imprime o resultado
+if (process.env.EVAL) console.error('EVAL ' + JSON.stringify(await page.evaluate(fs.readFileSync(process.env.EVAL, 'utf8'))));
 
 // ---------- 1) trava de mira + joystick ----------
 if (want('lock')) {
@@ -485,6 +488,105 @@ if (want('reload')) {
   check('troca no meio da recarga: cargas não voltam, fase preservada, fuzil intacto', swapped.wi === 1 && swapped.bladeAmmo === 0 && !!swapped.bladePhase && swapped.rifleAmmo === 24, swapped);
   check('recarga retomada termina com 12 cargas (READY uma vez)', done.ammo === 12 && done.phases.filter((p) => p === 'READY').length === 1 && done.phases.includes('retoma'), done);
   check('células de volta às armas (sem duplicar)', done.cells.every((c) => c === 'weapon' || c == null), done.cells);
+}
+
+// ---------- 6) queda e recuperação contextual (cap. 05) ----------
+if (want('recovery')) {
+  log('cenário: recuperação contextual');
+  const knock = (x, z, yaw, dir, opts = {}) => T(([x, z, yaw, dir, opts]) => {
+    const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
+    T.ready(1.5, 30, yaw);
+    const h = g.world.raycast(new V(x, 6, z), new V(0, -1, 0), 10, { ignore: (c) => c.tag === 'actor' });
+    S.pos.set(x, h ? h.point.y + 0.02 : 0.02, z); S.vel.set(0, 0, 0); a.anim.initialized = false; T.step(12);
+    if (opts.leg) a.sys.condition['perna_' + opts.leg] = 10;
+    const ev = []; const evs = a.events; const push0 = evs.push.bind(evs);
+    evs.push = (...e) => { for (const x of e) if (['recoverStart', 'recovered', 'supportTest', 'recoverCrawl', 'knockdown'].includes(x.type)) ev.push({ ...x, pos: undefined, point: undefined }); return push0(...e); };
+    a._knockdown(new V(dir[0], 0, dir[1]).normalize(), opts.st || 60, { point: a.center.clone(), launch: opts.launch ?? 2.5 });
+    if (opts.soft) a.rd.start(new V(dir[0] * opts.soft, 0.4, dir[1] * opts.soft), [], 0.5);   // tropeço: queda no lugar
+    const P = (o) => [o.x, o.y, o.z].every(Number.isFinite);
+    const pel = a.rig.bones.pelvis, hb = { L: a.rig.bones.hand_L, R: a.rig.bones.hand_R }, fb = { L: a.rig.bones.foot_L, R: a.rig.bones.foot_R };
+    const r = { ticks: 0, recT: null, maxJump: 0, nan: false, handErr: 0, handSlide: 0, lockN: 0, legBack: null, thrust: 0, supY: {}, minFoot: 9, rejectedOnHand: false, kinds: {} };
+    const prev = new V(), tmp = new V(), hp = { L: null, R: null };
+    let started = false, recF = 0;
+    for (let i = 0; i < 900; i++) {
+      T.step(1);
+      r.ticks++;
+      const R = a.anim.recovery;
+      if (S.mode === 'recover' && R) {
+        if (!started) { started = true; r.ctx = R.ctx.kind; r.cls = R.cls; r.slope = +(R.ctx.slope / Math.PI * 180).toFixed(1); r.crawl = 0; r.wall = !!R.wall; r.y0 = +R.origin.y.toFixed(2); pel.getWorldPosition(prev); }
+        recF++;
+        pel.getWorldPosition(tmp); r.maxJump = Math.max(r.maxJump, tmp.distanceTo(prev)); prev.copy(tmp);
+        r.thrust = Math.max(r.thrust, a.anim.recoveryThrust || 0); if (R.crawl) r.crawl = R.crawl.cycles + (R.crawl.active ? 0.5 : 0);
+        for (const s of ['L', 'R']) {
+          const sp = R.sup[s === 'L' ? 'lh' : 'rh'];
+          hb[s].getWorldPosition(tmp);
+          if (!P(tmp)) r.nan = true;
+          if (sp && sp.has && sp.stepK >= 1 && R.frame > 32 && R.frame < 44 && R.armDamaged !== s && !sp.weak) {
+            r.handErr = Math.max(r.handErr, tmp.distanceTo(R.hT[s])); r.lockN++;
+            if (hp[s]) r.handSlide = Math.max(r.handSlide, tmp.distanceTo(hp[s])); hp[s] = (hp[s] || new V()).copy(tmp);
+            if (sp.col && sp.col.material && sp.col.material.support < a.ch.mass * 9.81 * 0.35 && !sp.weak) r.rejectedOnHand = true;
+            r.supY['h' + s] = +sp.last.y.toFixed(2);
+          } else hp[s] = null;
+          const fs = R.sup[s === 'L' ? 'lf' : 'rf'];
+          if (fs && fs.has) r.supY['f' + s] = +fs.last.y.toFixed(2);
+        }
+        if (opts.leg && R.frame > 68 && R.frame < 74 && r.legBack == null) {
+          const sy = Math.sin(R.yaw), cy = Math.cos(R.yaw), o = (b) => { b.getWorldPosition(tmp); return (tmp.x - R.origin.x) * sy + (tmp.z - R.origin.z) * cy; };
+          r.legBack = +(o(fb[opts.leg === 'L' ? 'R' : 'L']) - o(fb[opts.leg])).toFixed(2);
+        }
+      }
+      if (started && S.mode === 'ground') { r.recT = recF; break; }
+    }
+    T.step(30);
+    // chão sob a cápsula (raio 0,35): de pé na borda de um destroço também conta
+    const gh = g.world.sphereCast(new V(S.pos.x, S.pos.y + 1.5, S.pos.z), new V(0, -1, 0), 0.35, 4, { ignore: (c) => c.tag === 'actor' });
+    r.endGroundErr = gh ? +Math.abs(S.pos.y - (S.pos.y + 1.5 - gh.dist - 0.35)).toFixed(3) : null;
+    r.mode = S.mode; r.endPos = [+S.pos.x.toFixed(2), +S.pos.y.toFixed(2), +S.pos.z.toFixed(2)];
+    r.maxJump = +r.maxJump.toFixed(3); r.handErr = +r.handErr.toFixed(3); r.handSlide = +r.handSlide.toFixed(3);
+    r.events = ev.map((e) => e.type + (e.ctx ? ':' + e.ctx : '') + (e.why ? ':' + e.why + '/' + e.mat : ''));
+    evs.push = push0;
+    if (opts.leg) a.sys.condition['perna_' + opts.leg] = 100;
+    return r;
+  }, [x, z, yaw, dir, opts]);
+  const C = {};
+  C.chao = await knock(1.5, 30, Math.PI, [0, 1]);
+  C.chaoFrente = await knock(1.5, 30, Math.PI, [0, -1]);
+  C.rampa = await knock(-28.5, 21, 0, [0, 1], { soft: 0.3 });
+  C.escada = await knock(-38, 32.4, 0, [0, -1], { st: 40, launch: 1.2 });
+  C.destrocos = await knock(-11.5, 39.6, 0, [0, 1], { st: 50, launch: 1.6 });
+  C.perna = await knock(1.5, 30, Math.PI, [0, 1], { leg: 'L' });
+  C.parede = await knock(-22, 25.5, Math.PI / 2, [1, 0], { soft: 0.3 });
+  // REC_SHOTS=1: capturas dos quadros-chave (rec_<caso>_<quadro>.png)
+  if (process.env.REC_SHOTS) {
+    for (const [name, x, z, yaw, dir, soft] of [['chao', 1.5, 30, Math.PI, [0, -1], 0], ['escada', -38, 32.4, 0, [0, -1], 0], ['rampa', -28.5, 21, 0, [0, 1], 0.3], ['destrocos', -11.5, 39.6, 0, [0, 1], 0], ['parede', -22, 25.5, Math.PI / 2, [1, 0], 0.3]]) {
+      await T(([x, z, yaw, dir, soft]) => {
+        const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
+        T.ready(1.5, 30, yaw);
+        const h = g.world.raycast(new V(x, 6, z), new V(0, -1, 0), 10, { ignore: (c) => c.tag === 'actor' });
+        S.pos.set(x, h ? h.point.y + 0.02 : 0.02, z); S.vel.set(0, 0, 0); a.anim.initialized = false; T.step(12);
+        a._knockdown(new V(dir[0], 0, dir[1]).normalize(), 50, { point: a.center.clone(), launch: 1.6 });
+        if (soft) a.rd.start(new V(dir[0] * soft, 0.4, dir[1] * soft), [], 0.5);
+      }, [x, z, yaw, dir, soft]);
+      for (const f of [8, 24, 38, 56, 72, 90]) {
+        const ok = await T((f) => { const a = window.__game.player; for (let i = 0; i < 700; i++) { T.step(1); const R = a.anim.recovery; if (a.S.mode === 'recover' && R && R.frame >= f && !(R.crawl && R.crawl.active)) return true; if (a.S.mode === 'ground' && i > 30) return false; } return false; }, f);
+        if (ok) await shot(`rec_${name}_${String(f).padStart(2, '0')}.png`);
+      }
+    }
+  }
+  Rz.scenarios.recovery = C;
+  for (const [k, r] of Object.entries(C)) log(`  ${k}: ${JSON.stringify(r)}`);
+  const all = Object.values(C);
+  check('recuperação: todas terminam em pé, sem NaN e no chão real (erro < 8 cm)', all.every((r) => r.mode === 'ground' && !r.nan && r.recT && r.endGroundErr != null && r.endGroundErr < 0.08), all.map((r) => [r.mode, r.recT, r.endGroundErr]));
+  check('recuperação: pelve sem saltos (< 9 cm por quadro)', all.every((r) => r.maxJump < 0.09), all.map((r) => r.maxJump));
+  check('recuperação: palma presa no apoio (erro < 12 cm, deslize < 2 cm/quadro; sem apoio firme = rasteja)', all.every((r) => (r.lockN > 0 || r.crawl >= 1) && r.handErr < 0.12 && r.handSlide < 0.02), all.map((r) => [r.lockN, r.handErr, r.handSlide, r.crawl]));
+  check('recuperação: nenhuma mão apoiada em apoio frágil', all.every((r) => !r.rejectedOnHand), all.map((r) => r.rejectedOnHand));
+  check('rampa: reconhecida, ritmo e inclinação compensados', C.rampa.ctx === 'rampa' && C.rampa.slope > 10 && C.rampa.recT > C.chao.recT, { ctx: C.rampa.ctx, slope: C.rampa.slope, t: [C.rampa.recT, C.chao.recT] });
+  const ys = Object.values(C.escada.supY);
+  check('escada: reconhecida e contatos em alturas distintas (> 20 cm)', C.escada.ctx === 'escada' && ys.length >= 3 && Math.max(...ys) - Math.min(...ys) > 0.2, { ctx: C.escada.ctx, supY: C.escada.supY });
+  check('destroços: reconhecidos, apoio frágil testado e rejeitado', C.destrocos.ctx === 'destrocos' && C.destrocos.events.some((e) => e.startsWith('supportTest:fragil')), { ctx: C.destrocos.ctx, ev: C.destrocos.events });
+  check('sem apoio firme: rasteja e replaneja (no máximo 2 ciclos) e levanta', C.destrocos.crawl >= 1 && C.destrocos.crawl <= 2 && C.destrocos.mode === 'ground', { crawl: C.destrocos.crawl, t: C.destrocos.recT });
+  check('parede: apoio na parede detectado e levanta', C.parede.wall && C.parede.mode === 'ground', { wall: C.parede.wall, t: C.parede.recT, ctx: C.parede.ctx });
+  check('perna danificada: perna boa assume (danificada atrás) e propulsores auxiliam', C.perna.legBack > 0.08 && C.perna.thrust > 0.3 && C.perna.recT > C.chao.recT, { legBack: C.perna.legBack, thrust: C.perna.thrust, t: [C.perna.recT, C.chao.recT] });
 }
 
 // ---------- 5) qualidade adaptativa ----------

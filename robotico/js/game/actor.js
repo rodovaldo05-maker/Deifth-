@@ -1262,13 +1262,15 @@ export class MechActor {
       const arm = this.sys.condition.braco_R <= 25 ? 'R' : this.sys.condition.braco_L <= 25 ? 'L' : null;
       const g = this.world.raycast(_v[0].set(rd.p[0].x, rd.p[0].y + 0.5, rd.p[0].z), _v[1].set(0, -1, 0), 4, { ignore: (c) => c.tag === 'actor' });
       S.pos.y = g ? g.point.y : S.pos.y;
-      this.anim.startRecovery(rd, S, { allowWall: true, armDamaged: arm });
+      const leg = this.sys.condition.perna_R <= 25 ? 'R' : this.sys.condition.perna_L <= 25 ? 'L' : null;
+      const R = this.anim.startRecovery(rd, S, { allowWall: true, armDamaged: arm, legDamaged: leg, thrustOk: this.sys.energy > 15 });
       rd.active = false; S.mode = 'recover'; this.sys.usePressure(12);
-      this.events.push({ type: 'recoverStart', wall: !!this.anim.recovery.wall });
+      this.events.push({ type: 'recoverStart', wall: !!R.wall, ctx: R.ctx.kind, cls: R.cls, crawl: !!R.crawl, leg });
     }
   }
   _recoverTick(dt) {
     const R = this.anim.recovery; const S = this.S;
+    if (R && R.events.length) { for (const e of R.events) this.events.push(e); R.events.length = 0; }
     if (R && R.done && R.endPos) {
       S.pos.copy(R.endPos); S.yaw = R.yaw; S.vel.set(0, 0, 0); S.mode = 'ground'; S.grounded = true;
       this.anim.recovery = null; this.anim.beginBlend(0.3);
