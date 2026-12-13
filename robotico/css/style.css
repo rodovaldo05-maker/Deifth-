@@ -137,9 +137,9 @@ button { font: inherit; color: inherit; }
 .cross .chg { position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(#b050ff var(--c, 0%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%); mask: radial-gradient(circle, transparent 60%, #000 61%); }
 .dmg { position: absolute; font-weight: 900; font-size: 20px; text-shadow: 0 0 4px #000, 0 1px 2px #000; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; }
 .dmg.crit { color: #ffd040; font-size: 26px; } .dmg.me { color: #ff5040; } .dmg.blk { color: #8ad4ff; font-size: 15px; }
-.warns { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.warn { padding: 6px 16px; font-weight: 900; font-size: 15px; letter-spacing: .12em; background: rgba(60, 6, 6, .78); border: 1.5px solid #ff4030; clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%); display: flex; gap: 8px; align-items: center; animation: win .2s ease-out; }
-.warn svg { width: 18px; height: 18px; color: #ffb020; } .warn.info { background: rgba(6, 30, 60, .78); border-color: var(--blue); } .warn.ok { background: rgba(6, 50, 24, .78); border-color: var(--green); }
+.warns { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.warn { padding: 2px 10px; font-weight: 800; font-size: 10.5px; line-height: 1.3; letter-spacing: .07em; white-space: nowrap; background: rgba(60, 6, 6, .66); border: 1px solid #ff4030; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); display: flex; gap: 5px; align-items: center; animation: win .2s ease-out; }
+.warn svg { width: 12px; height: 12px; color: #ffb020; } .warn.info { background: rgba(6, 30, 60, .78); border-color: var(--blue); } .warn.ok { background: rgba(6, 50, 24, .78); border-color: var(--green); }
 @keyframes win { from { transform: scale(1.15); opacity: 0; } }
 .ilabel { position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; font-size: 12px; font-weight: 800; letter-spacing: .1em; background: rgba(40, 26, 4, .82); border: 1.5px solid var(--gold); white-space: nowrap; }
 .hit-vig { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(255, 0, 0, 0); transition: box-shadow .35s; }
@@ -275,7 +275,7 @@ button { font: inherit; color: inherit; }
 .rb.kit > img.gl, .rb.ab > img.gl { position: absolute; left: 22%; top: 18%; width: 56%; height: 56%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
 .rb.kit.swapbtn > img.gl { top: 8%; width: 50%; left: 25%; height: 50%; }
 .rb.ab > img.gl { left: 20%; top: 16%; width: 60%; height: 60%; }
-.warn img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.warn img { width: 14px; height: 14px; object-fit: contain; flex: none; }
 
 /* pausa (Folha 16) e resultado (Folha 19) */
 .pausebox { display: flex; flex-direction: column; gap: 10px; align-items: stretch; padding: 18px 22px; background: rgba(14, 16, 22, .86); border: 2px solid rgba(255, 255, 255, .14); clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px); }
@@ -294,3 +294,5 @@ button { font: inherit; color: inherit; }
 .results .trow { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: 13px; }
 .results .trow img, .results .trow i { width: 22px; height: 22px; object-fit: contain; flex: none; } .results .trow span { flex: 1; letter-spacing: .06em; } .results .trow b { font-weight: 900; }
 .results .rbtns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .results .rbtns .mbtn { min-width: 0; flex: 1; text-align: center; font-size: 14px; }
+.warn span { overflow: hidden; text-overflow: ellipsis; max-width: 70vw; }
+@media (max-height: 480px) { .warns { top: 12%; } .warn { font-size: 9.5px; padding: 1px 8px; } .warn img { width: 12px; height: 12px; } }
