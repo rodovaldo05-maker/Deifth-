@@ -4,8 +4,8 @@ Jogo 3D de combate entre robôs mecânicos, feito com Three.js (WebGL) e módulo
 Segue o documento `docs/GUIA_MESTRE_v2.txt` e as folhas de referência em `refs/`.
 
 > **Estado: em desenvolvimento.** `index.html` já abre jogável: título, hangar, configurações, modo
-> TREINAMENTO (alvos e drones sentinela), HUD e controles de toque. A BATALHA contra o Titã Invokar ainda
-> não foi implementada (o botão aparece desativado). O que está pronto e o que falta está listado abaixo.
+> TREINAMENTO (alvos e drones sentinela), modo BATALHA contra o Titã Invokar, HUD e controles de toque.
+> O que está pronto e o que falta está listado abaixo.
 
 ## Como rodar
 
@@ -62,10 +62,27 @@ Os botões podem ser reposicionados em Configurações → Controles → Editar.
 - Laço principal com simulação fixa de 60 Hz e renderização interpolada (opção 30 FPS), pausa ao perder foco,
   retrato do robô no HUD gerado do próprio modelo 3D, salvamento validado de equipamento, configurações e progresso.
 
+- **Titã Invokar** (folha definitiva): quadrúpede de peças rígidas presas a 40 ossos (coluna segmentada, pescoço,
+  cabeça com mandíbula articulada, cauda de 9 segmentos, 4 patas com IK), peças móveis com pivô próprio (garras,
+  placas dorsais, radiadores deslizantes, escotilhas de mísseis, pétalas do núcleo).
+  - Locomoção procedural: sequência lateral ao andar, pares diagonais no trote, pés plantados até a necessidade de
+    passo, poeira/som/tremor no contato real, coluna flexiona na corrida, cauda como contrapeso, cabeça segue o alvo.
+  - 10 ataques da folha com os quadros do guia (escalados pela fase): investida demolidora, golpe de garras,
+    martelada sísmica (onda que pode ser pulada e é bloqueada por obstáculos), ondas de impacto (faixas seguras
+    marcadas em azul), raio do núcleo (giro limitado, linha de visão), chuva de mísseis (áreas marcadas antes, uma
+    lacuna de fuga), área de supressão (anel com limites legíveis), pilares de energia (espaços seguros entre eles),
+    explosão do núcleo (aviso inequívoco, colunas protegem) e rugido de dominância. Salto como deslocamento.
+  - 3 fases (70% e 35%): o dano não atravessa uma fase de uma vez; transição sinalizada, sem dano (só empurrão).
+    Fase 2 abre radiadores; fase 3 expõe o núcleo. IA por distância, ângulo, linha de visão, temperatura,
+    estabilidade, energia e histórico (evita repetir, janelas de resposta após cada ataque).
+  - Calor (superaquecimento abre radiadores por 3,5 s; golpes Ignis aquecem; Cryon causa choque térmico),
+    estabilidade (desestabilização de 4 s expõe núcleo e cabeça) e pontos fracos multiplicadores.
+  - Colisores cinemáticos (tronco + patas) bloqueiam o jogador e empurram caixas; tiros usam só as esferas de dano.
+
 ## O que falta (próximas etapas)
 
-Titã Invokar (modelo pela folha definitiva, locomoção quadrúpede, 10 ataques, 3 fases em 70% e 35%, IA, pontos fracos)
-e o modo BATALHA. Depois: polimento de arena/efeitos/áudio. Os outros 7 chassis só depois de todo o conteúdo do guia.
+Polimento de animação, arena, efeitos e áudio; validação jogada à mão do equilíbrio do boss (os números de dano,
+tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes
 
@@ -78,12 +95,17 @@ node tools/selfcol_test.mjs 0
 # fumaça do jogo completo (index.html): título, hangar, configurações, treinamento, entrada, pausa; capturas no diretório
 node tools/smoke.mjs /tmp/robotico_smoke
 node tools/smoke.mjs /tmp/robotico_smoke --touch
+# Titã Invokar: força os 10 ataques (com o jogador na área e na rota de fuga), fases, desestabilização,
+# superaquecimento, morte/resultados e 60 s de IA; JSON no stdout e capturas no diretório
+node tools/bosstest.mjs /tmp/robotico_boss
+# visualizador do modelo do boss (vistas e poses): tools/bossview.html?grid=1  ·  ?pose=open|roar|rear|claw|walk
 ```
 
 ## Estrutura
 
 ```
 js/core      matemática, registro de assets, save
+js/boss      Titã Invokar: modelo, rig/IK quadrúpede, entidade (IA, ataques, fases)
 js/data      chassis, núcleos, armas, módulos
 js/physics   mundo físico e ragdoll
 js/mech      rig, modelo do Vanguard, animador, IK, autocolisão, armas 3D, mecanismos

@@ -172,6 +172,7 @@ export class PhysicsWorld {
   addBox(center, half, opts = {}) { const c = new Collider('box', { ...opts, center, half }); this.colliders.push(c); return c; }
   addCyl(center, radius, height, opts = {}) { const c = new Collider('cyl', { ...opts, center, radius, height }); this.colliders.push(c); return c; }
   addBody(o) { const b = new Body(o); this.bodies.push(b); return b; }
+  removeCollider(c) { const i = this.colliders.indexOf(c); if (i >= 0) this.colliders.splice(i, 1); }
   removeBody(b) { b.alive = false; const i = this.bodies.indexOf(b); if (i >= 0) this.bodies.splice(i, 1); }
   addWater(center, half, surfaceY) { const c = new Collider('box', { center, half, material: 'water' }); this.volumes.push({ type: 'water', collider: c, surfaceY }); return c; }
   allColliders(includeBodies = true) {

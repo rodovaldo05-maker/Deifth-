@@ -108,7 +108,8 @@ export class Combat {
       const dir = _a.copy(pr.vel).normalize();
       const r = pr.radius || 0;
       // cenário (linha de visão real)
-      const w = this.world.raycast(pr.pos, dir, stepLen, { ignore: (c) => c.tag === 'actor' || (pr.team === 'enemy' && c.tag === 'boss') || (pr.team !== 'enemy' && c.tag === 'boss' && false) });
+      // colisores do boss são só para movimento: o acerto usa as esferas de dano (pontos fracos)
+      const w = this.world.raycast(pr.pos, dir, stepLen, { ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
       let tHit = w ? w.dist : Infinity, hitE = null, hitH = null;
       // entidades: interseção segmento-esfera
       for (const e of this.entities) {

@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Titã Invokar — modelo</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
+<style>html,body{margin:0;background:#0b0c10;overflow:hidden}canvas{display:block}#t{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;text-shadow:0 0 3px #000}</style></head>
+<body><div id="t"></div><script type="module">
+// Visualizador do Titã Invokar: ?yaw=&pitch=&dist=&ty= (câmera orbital), ?pose=nome (canais de pose), ?ref=1 (figura do jogador para escala)
+import * as THREE from 'three';
+import { buildInvokar, REST } from '../js/boss/invokar_model.js';
+import { InvokarRig } from '../js/boss/invokar_rig.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight); r.setPixelRatio(1); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1c22);
+scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x30241c, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0e0, 2.6); sun.position.set(12, 22, 16); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 80 }); scene.add(sun);
+const rim = new THREE.DirectionalLight(0xff6040, 1.2); rim.position.set(-10, 8, -14); scene.add(rim);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.9 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const B = buildInvokar(); scene.add(B.root);
+const rig = new InvokarRig(B);
+if (q.get('ref')) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.7, 6, 12), new THREE.MeshStandardMaterial({ color: 0xe0e4ea })); m.position.set(+(q.get('rx') ?? 5), 1.27, +(q.get('rz') ?? 6)); m.castShadow = true; scene.add(m); }
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') ?? 40), innerWidth / innerHeight, 0.1, 300);
+const yaw = +(q.get('yaw') ?? 0.7), pitch = +(q.get('pitch') ?? 0.18), dist = +(q.get('dist') ?? 26), ty = +(q.get('ty') ?? 3.6), tz = +(q.get('tz') ?? 0.5);
+cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz + Math.cos(yaw) * Math.cos(pitch) * dist); cam.lookAt(0, ty, tz);
+let n = 0; const meshes = []; B.root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+const pose = q.get('pose'); const t0 = +(q.get('t') ?? 0);
+window.__rig = rig; window.__B = B;
+function frame() {
+  n++;
+  rig.debugPose(pose, t0 + n / 60);
+  if (q.get('grid')) {
+    const W = innerWidth / 2, H = innerHeight / 2; r.setScissorTest(true);
+    const views = [[0, 0.12, 24], [Math.PI / 2, 0.1, 26], [Math.PI, 0.25, 24], [0.75, 0.3, 27]];
+    views.forEach(([yw, pt, d], i) => {
+      const x = (i % 2) * W, y = (1 - Math.floor(i / 2)) * H;
+      cam.aspect = W / H; cam.updateProjectionMatrix();
+      cam.position.set(Math.sin(yw) * Math.cos(pt) * d, ty + Math.sin(pt) * d, tz + Math.cos(yw) * Math.cos(pt) * d); cam.lookAt(0, ty, tz);
+      r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(scene, cam);
+    });
+  } else r.render(scene, cam);
+  document.getElementById('t').textContent = `malhas ${meshes.length} · tris ${r.info.render.triangles} · chamadas ${r.info.render.calls}`;
+  requestAnimationFrame(frame);
+}
+frame(); window.__ready = true;
+</script></body></html>

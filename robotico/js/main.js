@@ -11,6 +11,7 @@ import { ThirdPersonCamera } from './game/camera.js';
 import { Input } from './game/input.js';
 import { AudioEngine } from './game/audio.js';
 import { TrainingDummy, SentinelDrone } from './game/drone.js';
+import { Invokar } from './boss/invokar.js';
 import { PART_LABELS } from './game/systems.js';
 import { HUD } from './ui/hud.js';
 import { TouchControls } from './ui/touch.js';
@@ -36,7 +37,7 @@ class Game {
     if (Q.get('hitbox')) this.settings.hitboxes = true;
     if (Q.get('q')) this.settings.quality = Q.get('q');          // testes: qualidade forçada
     if (Q.get('grass') === '0') this.settings.grass = false;
-    this.mode = 'loading'; this.paused = false; this.bossAvailable = false;
+    this.mode = 'loading'; this.paused = false; this.bossAvailable = true; this.boss = null;
     this.enemies = []; this.respawnQ = [];
     this.acc = 0; this.last = performance.now(); this.renderAcc = 0; this.tick = 0; this.hitStop = 0;
     this.menuCam = 'title'; this.menuT = 0;
@@ -79,6 +80,9 @@ class Game {
     this.hud.setTouch(this.isTouch);
     this.hud.setLoadout(this.player, this.player.coreDef);
     this.menus = new Menus(ui, this);
+    // efeitos acessíveis às entidades (boss): VFX, áudio, avisos do HUD e tremor com atenuação por distância
+    this.fx = { vfx: this.vfx, audio: this.audio, warn: (id, t, k, d) => this.hud.warn(id, t, k, d),
+      shake: (k, pos) => { const d = pos && this.player ? pos.distanceTo(this.player.S.pos) : 0; this.cam.addTrauma(k * (this.settings.shake ?? 0.7) * clamp(1.15 - d / 45, 0.15, 1)); } };
     const rot = document.createElement('div'); rot.className = 'rotate'; rot.innerHTML = `${ICON.swap}<div>GIRE O APARELHO<br><small style="opacity:.7;letter-spacing:.08em">o jogo é feito para tela deitada</small></div>`; document.body.appendChild(rot);
     window.addEventListener('resize', () => { this.hud.applySettings(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this._playing()) this.pause(); } else this.audio.resume(); });
@@ -154,7 +158,7 @@ class Game {
   // ===================== modos =====================
   _clearEnemies() {
     for (const e of this.enemies) { this.combat.remove(e); e.dispose(); }
-    this.enemies = []; this.respawnQ = [];
+    this.enemies = []; this.respawnQ = []; this.boss = null; window.__boss = null;
     for (const p of this.combat.projectiles) { p.alive = false; this.vfx.projectileEnd(p, false); }
     this.combat.projectiles = [];
   }
@@ -162,17 +166,21 @@ class Game {
     if (mode === 'boss' && !this.bossAvailable) return;
     this.menus.close(); this.paused = false;
     this._clearEnemies();
-    this._buildPlayer(this.save.loadout);
     const A = this.arena;
+    this._buildPlayer(this.save.loadout, mode === 'boss' ? { pos: new V3(0, 0.02, 14), yaw: Math.PI } : null);
+    if (mode === 'boss') {
+      const b = this.boss = window.__boss = new Invokar(A.scene, this.world, A.bossSpawn, 0, { skipIntro: !!Q.get('nointro'), seed: (Math.random() * 1e6) | 0 });
+      this.enemies.push(b); this.combat.add(b);
+    }
     if (mode === 'training') {
       for (const p of A.dummySpots) { const d = new TrainingDummy(A.scene, this.world, p, Math.atan2(A.spawn.x - p.x, A.spawn.z - p.z)); this.enemies.push(d); this.combat.add(d); }
       for (let i = 0; i < 2; i++) this._spawnDrone(i);
     }
     this.mode = mode;
-    this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0 };
+    this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0, weak: 0, staggers: 0, vents: 0, phase: 1, winT: 0 };
     this.input.clear(); this.input.enabled = true;
     this.hud.show(true); this.hud.setTouch(this.isTouch); this.touch.setActive(this.isTouch);
-    this.hud.warn('obj', mode === 'training' ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'BATALHA', 'info', 4);
+    this.hud.warn('obj', mode === 'training' ? 'TREINAMENTO · DERRUBE OS ALVOS E ABATA OS DRONES SENTINELA' : 'NEUTRALIZE O TITÃ INVOKAR · NÚCLEO E RADIADORES SÃO PONTOS FRACOS', 'info', 4.5);
     if (!this.isTouch && this.settings.pointerLock) this.R.r.domElement.requestPointerLock?.();
     this.save.progress.sessions = this.save.progress.sessions || 0;
     this.audio.ui('confirm');
@@ -252,14 +260,14 @@ class Game {
     a.flushVisual(); a.render(alpha, dt);
     for (const e of this.enemies) e.render(alpha, dt);
     if (this.mode === 'title') this._menuCamera(dt);
-    else if (playing) this.cam.update(dt, a, { combat: this.combat, boss: null });
+    else if (playing) this.cam.update(dt, a, { combat: this.combat, boss: this.boss });
     this._continuousFx(dt);
     this.arena.update(dt); this.arena.followShadow(a.S.pos);
     for (const b of this.world.bodies) if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); }
     this.vfx.update(dt, this.R.camera);
     this.audio.setListener(this.R.camera.position, this.cam.yaw);
-    this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), bossNear: 0 });
-    if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: null, interactables: this.arena.interactables, camYaw: this.cam.yaw });
+    this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), bossNear: this.boss && this.boss.alive ? clamp(1 - this.boss.center.distanceTo(a.S.pos) / 40, 0, 1) : 0 });
+    if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: this.boss, interactables: this.arena.interactables, camYaw: this.cam.yaw });
     if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
     this.R.adaptFrame(dt);
     this.R.render();
@@ -277,7 +285,8 @@ class Game {
     const ctx = this.ctx || (this.ctx = { world: this.world, combat: this.combat, interactables: this.arena.interactables, openMaintenance: (actor) => { this.pendingMaint = actor; } });
     this.arena.fixedUpdate(dt); this.world.step(dt);
     a.tick(dt, inp, ctx);
-    const ectx = { player: a, combat: this.combat, world: this.world };
+    const ectx = this._ectx || (this._ectx = { player: a, combat: this.combat, world: this.world, fx: this.fx });
+    ectx.player = a;
     for (const e of this.enemies) e.tick(dt, ectx);
     this.combat.step(dt);
     this._route(a);
@@ -292,17 +301,29 @@ class Game {
     }
     for (const r of this.respawnQ) r.t -= dt;
     while (this.respawnQ.length && this.respawnQ[0].t <= 0) { const r = this.respawnQ.shift(); if (this.enemies.filter((e) => e.isDrone && e.alive).length < 3) this._spawnDrone(r.i); }
-    if (this.player.dead) {
+    if (this.boss && !this.boss.alive && !this.player.dead) {
+      S.winT += dt;
+      if (S.winT > 5.5 && !this._resultsShown) { this._resultsShown = true; this._results(true); }
+    } else if (this.player.dead) {
       S.deadT += dt;
       if (S.deadT > 3.5 && !this._resultsShown) { this._resultsShown = true; this._results(false); }
     } else this._resultsShown = false;
   }
   _results(win) {
-    const S = this.stats;
-    this.save.progress.trainingKills += S.drones; this._persist();
+    const S = this.stats, pr = this.save.progress;
+    let stats;
+    if (this.mode === 'boss') {
+      const b = this.boss;
+      if (win) { pr.wins = (pr.wins || 0) + 1; if (!pr.bestTime || S.t < pr.bestTime) pr.bestTime = S.t; } else pr.losses = (pr.losses || 0) + 1;
+      stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+    } else {
+      pr.trainingKills += S.drones;
+      stats = [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+    }
+    this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
     if (document.pointerLockElement) document.exitPointerLock();
-    this.menus.results({ win, title: this.mode === 'training' ? 'TREINAMENTO' : 'BATALHA', stats: [['Tempo', fmtTime(S.t)], ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]] });
+    this.menus.results({ win, title: this.mode === 'training' ? 'TREINAMENTO' : 'BATALHA · TITÃ INVOKAR', stats });
   }
   // ===================== câmera de menu =====================
   _menuCamera(dt) {
@@ -426,6 +447,10 @@ class Game {
           case 'droneCrash': V.explosion(e.pos, 1.6, 0xff6a20); A.explosion(e.pos, 0.8); cam.addTrauma(clamp(0.3 - e.pos.distanceTo(a.S.pos) * 0.01, 0, 0.3) * this.settings.shake); break;
           case 'dummyDown': A.hydraulic(e.pos, 1.3); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 18, 0xffc070, 7); if (S) S.dummies++; break;
           case 'dummyReset': case 'hydraulic': A.hydraulic(e.pos, 0.8); break;
+          case 'bossPhase': if (S) S.phase = e.phase; break;
+          case 'bossStagger': if (S) S.staggers++; break;
+          case 'bossVent': if (S) S.vents++; break;
+          case 'bossDefeated': A.ui('confirm'); cam.addTrauma(0.6 * this.settings.shake); break;
           default: break;
         }
       }
@@ -434,7 +459,7 @@ class Game {
     for (const e of this.combat.events) {
       switch (e.type) {
         case 'hit':
-          if (e.team === 'player') { H.damage(e.point, Math.round(e.dmg), e.crit ? 'crit' : '', this.R.camera); if (S) S.dealt += e.dmg; if (e.kind !== 'blade') { V.sparksAt(e.point, _v[0].set(0, 1, 0), 8, 0xffd080, 6); A.impact(e.point, 'metal', 0.5); } }
+          if (e.team === 'player') { H.damage(e.point, Math.round(e.dmg), e.crit ? 'crit' : '', this.R.camera); if (S) { S.dealt += e.dmg; if (e.crit && e.target && e.target.isBoss) S.weak++; } if (e.kind !== 'blade') { V.sparksAt(e.point, _v[0].set(0, 1, 0), 8, 0xffd080, 6); A.impact(e.point, 'metal', 0.5); } }
           break;
         case 'block': H.damage(e.point, 'BLOQUEADO', 'blk', this.R.camera); break;
         case 'evade': H.damage(e.point, 'ESQUIVA', 'blk', this.R.camera); break;
