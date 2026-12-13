@@ -2,8 +2,9 @@
 // canto superior esquerdo, armas 1–3 + TROCA à esquerda, botões e radar no canto superior direito,
 // joystick inferior esquerdo e grupo de ações à direita. Sem botão de disparo separado e sem hotbar inferior.
 import * as THREE from 'three';
-import { ICON, weaponIcon, coreIcon } from './icons.js';
+import { ICON, weaponIcon } from './icons.js';
 import { PART_GROUPS, PART_LABELS } from '../game/systems.js';
+import { UI, PORTRAIT, hpState, enState, tpState, prState, preloadKit } from './kit.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -19,7 +20,7 @@ export const CONTROL_DEFS = [
   { id: 'lock', label: 'TRAVA', icon: 'lock', cls: 'small', anchor: 'rb', x: 265, y: 590, d: 92 },
   { id: 'joy', anchor: 'lb', x: 175, y: 205, d: 290 },
 ];
-const BAND_TXT = { normal: 'NORMAL', ventilacao: 'VENTILAÇÃO', alerta: 'ALERTA', superaquecimento: 'SUPERAQUEC.', critico: 'CRÍTICO' };
+const KIT_BTN = { atk: 'atk_normal', int: 'btn_interagir', jump: 'btn_pulo', dash: 'btn_dash', def: 'btn_defesa', aim: 'btn_base', lock: 'btn_mira' };
 
 export class HUD {
   constructor(root, settings, cb = {}) {
@@ -33,27 +34,27 @@ export class HUD {
     const R = this.root;
     // estado
     const st = el('div', 'status');
-    st.innerHTML = `<div class="portrait"><div class="hex"><div class="pimg"></div></div><div class="tag">VANGUARD</div></div>
-      <div class="bars">
-        <div class="bar hp"><div class="lbl">${ICON.heart}<span>HP</span><span class="v"></span></div><div class="fill"><b></b><i></i><u></u></div></div>
-        <div class="bar en"><div class="lbl">${ICON.bolt}<span>ENERGIA</span><span class="v"></span></div><div class="fill"><i></i></div></div>
-        <div class="bar tp"><div class="lbl">${ICON.thermo}<span>TEMPERATURA</span><span class="v"></span><span class="alert"></span></div><div class="seg">${'<span></span>'.repeat(10)}</div><div class="fill"><i></i></div></div>
-        <div class="minis"><div class="press">${'PRESSÃO'}<div class="pb"><i></i></div><span class="pv"></span></div><div class="parts" title="Condição das peças">${PART_GROUPS.map((g) => `<i data-g="${g}"></i>`).join('')}</div><span class="plbl"></span></div>
+    // barras do kit: moldura (08_Barras_Bases) + preenchimento recortado (17_Preenchimentos) + rótulo de estado (10–13)
+    const kb = (k, name) => `<div class="kbar ${k}"><div class="kt"><span class="nm">${name}</span><span class="v"></span></div><div class="kf"><b></b><i></i><u></u></div><div class="rot"></div></div>`;
+    st.innerHTML = `<div class="portrait"><div class="pimg"></div><div class="tag">VANGUARD</div></div>
+      <div class="bars">${kb('hp', 'HP')}${kb('en', 'ENERGIA')}${kb('tp', 'TEMPERATURA')}${kb('pr', 'PRESSÃO')}
+        <div class="minis"><div class="estab" title="Estabilidade (equilíbrio)"><img src="${UI('ico_estab')}" alt=""><div class="mb"><i></i></div></div><div class="shield hidden" title="Escudo"><img src="${UI('ico_escudo')}" alt=""><div class="mb"><i></i></div></div><div class="parts" title="Condição das peças">${PART_GROUPS.map((g) => `<i data-g="${g}"></i>`).join('')}</div></div>
       </div>`;
     R.appendChild(st);
     this.q = (s) => R.querySelector(s);
     this.E = {
       pimg: this.q('.pimg'), tag: this.q('.portrait .tag'),
-      hp: this.q('.bar.hp'), hpV: this.q('.bar.hp .v'), hpI: this.q('.bar.hp .fill i'), hpB: this.q('.bar.hp .fill b'), hpU: this.q('.bar.hp .fill u'),
-      en: this.q('.bar.en'), enV: this.q('.bar.en .v'), enI: this.q('.bar.en .fill i'),
-      tp: this.q('.bar.tp'), tpV: this.q('.bar.tp .v'), tpA: this.q('.bar.tp .alert'), tpI: this.q('.bar.tp .fill i'), seg: [...R.querySelectorAll('.bar.tp .seg span')],
-      press: this.q('.press'), pI: this.q('.press .pb i'), pV: this.q('.press .pv'), parts: Object.fromEntries([...R.querySelectorAll('.parts i')].map((i) => [i.dataset.g, i])), plbl: this.q('.plbl'),
+      parts: Object.fromEntries([...R.querySelectorAll('.parts i')].map((i) => [i.dataset.g, i])),
+      estab: this.q('.estab .mb i'), shield: this.q('.minis .shield'), shieldI: this.q('.minis .shield .mb i'),
     };
+    for (const k of ['hp', 'en', 'tp', 'pr']) { const b = this.q('.kbar.' + k); this.E[k] = b; this.E[k + 'V'] = b.querySelector('.v'); this.E[k + 'I'] = b.querySelector('.kf i'); this.E[k + 'B'] = b.querySelector('.kf b'); this.E[k + 'R'] = b.querySelector('.rot'); }
+    this.E.hpU = this.q('.kbar.hp .kf u');
+    preloadKit();
     // armas (esquerda) + troca
     const wp = el('div', 'weapons');
     wp.innerHTML = `<div class="wslots"></div>`;
     this.E.wslots = wp.querySelector('.wslots');
-    const sw = el('button', 'rb swapbtn ia', `${ICON.swap}<span>TROCA<br>DE ARMAS</span>`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
+    const sw = el('button', 'rb swapbtn kit ia', `<span>TROCA<br>DE ARMAS</span>`); sw.style.setProperty('--img', `url(${UI('btn_trocar')})`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
     wp.appendChild(sw); this.E.swap = sw;
     R.appendChild(wp);
     // topo direito
@@ -87,8 +88,14 @@ export class HUD {
     this.C = {};
     for (const d of CONTROL_DEFS) {
       let b;
-      if (d.id === 'joy') { b = el('div', 'joy ia', `<div class="arr"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i></div><div class="knob"></div>`); }
-      else b = el('button', `rb ia ${d.cls || ''}`, `${d.icon ? ICON[d.icon] : ''}<span>${d.label}</span>`);
+      if (d.id === 'joy') { b = el('div', 'joy kit ia', `<div class="knob"></div>`); }
+      else {
+        // botões do kit (01_Botoes / 03_Estados); MIRA usa a base vazia do kit com o ícone do jogo
+        const img = KIT_BTN[d.id];
+        b = el('button', `rb ia kit ${d.cls || ''}`, `${img === 'btn_base' && d.icon ? ICON[d.icon] : ''}<span>${d.label}</span>`);
+        if (img) b.style.setProperty('--img', `url(${UI(img)})`);
+        b.setAttribute('aria-label', d.label);
+      }
       b.dataset.id = d.id; this.ctl.appendChild(b); this.C[d.id] = b;
     }
     this.C.ab.insertAdjacentHTML('beforeend', '<div class="ring"></div><div class="chg"></div><div class="sub"></div>');
@@ -134,15 +141,20 @@ export class HUD {
   // equipamento atual (ícones das armas, cor do núcleo)
   setLoadout(actor, core) {
     this.E.tag.textContent = actor.ch.name;
+    this.setPortrait(PORTRAIT(actor.ch.id));
     const ws = this.E.wslots; ws.innerHTML = '';
+    // placas 06_Armas: o número do encaixe vem desenhado na arte (1 lâmina, 2 fuzil, 3 arma longa)
+    const plate = { melee: 'arma_1', rifle: 'arma_2', cannon: 'arma_3' };
     actor.weapons.forEach((w, i) => {
-      const b = el('button', 'wslot ia', `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`);
+      const kitOk = plate[w.def.kind] === 'arma_' + (i + 1);
+      const b = el('button', 'wslot ia' + (kitOk ? ' kit' : ''), kitOk ? `<i class="cd"></i>` : `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`);
+      if (kitOk) b.style.backgroundImage = `url(${UI(plate[w.def.kind])})`;
       b.title = w.def.name; b.dataset.act = 'w' + (i + 1); ws.appendChild(b);
     });
     this.E.wslotEls = [...ws.children];
     this.C.ab.style.setProperty('--abc', hex(core.color));
+    this.C.ab.style.setProperty('--img', `url(${UI('nuc_' + core.id)})`);
     const ico = this.C.ab.querySelector('svg'); if (ico) ico.remove();
-    this.C.ab.insertAdjacentHTML('afterbegin', coreIcon(core.shape, hex(core.color2 || core.color)));
     this.last = {};
   }
   // ===== atualização por quadro =====
@@ -150,32 +162,42 @@ export class HUD {
     this.t += dt;
     const a = ctx.actor, h = a.hud(), E = this.E, L = this.last;
     const set = (k, v, fn) => { if (L[k] !== v) { L[k] = v; fn(v); } };
-    // HP / barreira
+    // estado da barra: valor em texto + rótulo do kit (não depende só da cor)
+    const rot = (k, st) => set(k + 'st', st, (v) => { E[k].dataset.s = v; E[k + 'R'].style.backgroundImage = `url(${UI('rot_' + k + '_' + v)})`; });
+    // HP / barreira (escudo sobreposto com a textura do kit)
     set('hp', Math.ceil(h.hp) + '/' + h.maxHp, (v) => { E.hpV.textContent = v.replace('/', ' / '); });
     const hpf = Math.max(0, h.hp / h.maxHp);
     set('hpf', hpf.toFixed(3), () => { E.hpI.style.width = hpf * 100 + '%'; E.hpB.style.width = hpf * 100 + '%'; });
+    rot('hp', hpState(hpf));
+    const bf = h.barrierMax > 0 ? h.barrier / h.barrierMax : 0;
     set('bar', (h.barrier / h.maxHp).toFixed(3), (v) => { E.hpU.style.width = Math.min(100, v * 100) + '%'; });
+    set('shf', bf.toFixed(2), (v) => { E.shield.classList.toggle('hidden', !(+v > 0)); E.shieldI.style.width = v * 100 + '%'; });
     // energia
     set('en', Math.floor(h.energy) + ' / ' + h.maxEnergy, (v) => { E.enV.textContent = v; });
-    set('enf', (h.energy / h.maxEnergy).toFixed(3), (v) => { E.enI.style.width = v * 100 + '%'; E.en.classList.toggle('low', v < 0.2); });
-    // temperatura: valor + texto de alerta + segmentos (não depende só da cor)
+    const ef = Math.max(0, h.energy / h.maxEnergy);
+    set('enf', ef.toFixed(3), (v) => { E.enI.style.width = v * 100 + '%'; E.en.classList.toggle('low', v < 0.2); });
+    rot('en', enState(ef));
+    // temperatura: valor + rótulo (fria/normal/alta/crítica) + faixa de calor no atributo data-b
     const T = h.temp, bid = h.band.id || 'normal';
     set('tp', Math.round(T) + ' °C', (v) => { E.tpV.textContent = v; });
-    set('tpb', bid, (v) => { E.tp.dataset.b = v; E.tpA.textContent = BAND_TXT[v] || h.band.label; });
+    set('tpb', bid, (v) => { E.tp.dataset.b = v; });
+    rot('tp', tpState(T, bid));
     const tf = Math.min(1, Math.max(0, (T - 20) / 120));
-    set('tpf', tf.toFixed(2), () => {
-      E.tpI.style.width = tf * 100 + '%'; const n = Math.round(tf * 10);
-      const col = T >= 120 ? '#ff2020' : T >= 100 ? '#ff4a20' : T >= 80 ? '#ff8a20' : T >= 60 ? '#ffc040' : '#ffb020';
-      E.seg.forEach((s, i) => { s.classList.toggle('on', i < n); s.style.setProperty('--sc', col); });
-    });
-    // pressão e condição das peças
-    set('pr', Math.round(h.pressure), (v) => { E.pI.style.width = v + '%'; E.pV.textContent = v + '%'; E.press.classList.toggle('lowp', v < 25); });
+    set('tpf', tf.toFixed(3), () => { E.tpI.style.width = tf * 100 + '%'; });
+    // pressão (segmentos do kit) e condição das peças
+    const P = Math.round(h.pressure);
+    set('pr', P, (v) => { E.prI.style.width = Math.ceil(v / 10) * 10 + '%'; E.prV.textContent = v + '%'; });
+    rot('pr', prState(P));
+    set('stb', Math.min(100, Math.round(100 - (a.balance || 0))), (v) => { E.estab.style.width = Math.max(0, v) + '%'; E.estab.parentNode.parentNode.classList.toggle('low', v < 45); });
     for (const g of PART_GROUPS) { const c = h.condition[g]; const b = c <= 0 ? 'desativada' : c <= 25 ? 'falhas' : c <= 50 ? 'reduzida' : c <= 75 ? 'desgaste' : 'normal'; set('pt' + g, b, (v) => { E.parts[g].dataset.b = v; E.parts[g].title = `${PART_LABELS[g]}: ${Math.round(c)}%`; }); }
     // armas
     const wsl = E.wslotEls || [];
     h.weapons.forEach((w, i) => { const s = wsl[i]; if (!s) return; set('wa' + i, i === h.wi, (v) => s.classList.toggle('on', v)); set('wc' + i, w.cd.toFixed(2), (v) => { s.querySelector('.cd').style.width = (1 - +v) * 100 + '%'; s.querySelector('.cd').style.opacity = +v > 0 ? 1 : 0; }); });
     const wk = h.weapons[h.wi] ? h.weapons[h.wi].kind : 'melee';
-    set('atkIcon', wk, (v) => { this.C.atk.querySelector('.wico').innerHTML = weaponIcon(v); });
+    set('atkIcon', wk, (v) => { this.C.atk.querySelector('.wico').innerHTML = v === 'melee' ? '' : weaponIcon(v); });
+    // ataque: estados do kit (normal / pressionado / bloqueado)
+    const atkSt = h.booting || h.dead || h.swapping || (a.shutdown && true) ? 'atk_bloq' : this.C.atk.classList.contains('down') ? 'atk_press' : 'atk_normal';
+    set('atkSt', atkSt, (v) => { this.C.atk.style.setProperty('--img', `url(${UI(v)})`); this.C.atk.classList.toggle('blocked', v === 'atk_bloq'); });
     set('swapOff', h.swapping, (v) => E.swap.classList.toggle('off', v));
     // habilidade
     const ab = h.ability;

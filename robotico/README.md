@@ -27,7 +27,8 @@ Páginas:
 |---|---|
 | `index.html` | O jogo: título, hangar, configurações, treinamento, batalha contra o Titã Invokar, pausa, manutenção. Parâmetros: `touch=1\|0` (força o modo de toque), `q=baixo\|medio\|alto\|ultra`, `hitbox=1` |
 | `tools/playtest.html` | Arena + Vanguard controlável (teclado/mouse/gamepad). Parâmetros: `noboot=1`, `hitbox=1` (mostra as caixas de colisão das peças; tecla **H** alterna), `selfcol=0` (desliga a autocolisão, para comparar), `w=lamina,fuzil,canhao`, `core=ignis\|cryon\|voltrix\|aegiron\|nexoris`, `q=baixo\|medio\|alto\|ultra`, `camdist=0.6` |
-| `tools/modelsheet.html` | Folha do modelo Vanguard (`?view=weapons` para as armas) |
+| `tools/modelsheet.html` | Folha do modelo Vanguard (`?view=weapons` para as armas; `?view=core&core=<id>` mostra o núcleo encaixado no peito) |
+| `tools/coreview.html` | Os 5 núcleos 3D. Parâmetros: `core=ignis\|cryon\|voltrix\|aegiron\|nexoris`, `yaw`, `boost=0..1` (abre os mecanismos), `t` (segundos de animação), `chest=1` (escala do soquete), `w`, `h` |
 | `tools/rigview.html` | Esqueleto e articulações |
 
 Controles no PC: WASD move, mouse gira a câmera, botão esquerdo ataca, direito mira, Espaço pula,
@@ -65,7 +66,16 @@ Os botões podem ser reposicionados em Configurações → Controles → Editar.
 - **Treinamento**: 3 alvos hidráulicos (balançam, tombam e se reerguem) e drones sentinela feitos de peças separadas
   (orbitam, mantêm linha de visão, sinalizam o disparo, atiram projéteis esquiváveis, caem e se desmontam em peças).
 - Laço principal com simulação fixa de 60 Hz e renderização interpolada (opção 30 FPS), pausa ao perder foco,
-  retrato do robô no HUD gerado do próprio modelo 3D, salvamento validado de equipamento, configurações e progresso.
+  salvamento validado de equipamento, configurações e progresso.
+- **Kit de interface do usuário** (`assets/ui`, 56 webp) aplicado ao HUD: molduras das barras com preenchimento recortado
+  pelo valor (HP, energia, temperatura, pressão em segmentos), rótulos de estado (Normal/Atenção/Crítico/Esgotado,
+  Cheia/Média/Baixa/Zerada, Fria/Normal/Alta/Crítica, Estável/Elevada/Sobrecarga), escudo e estabilidade, botões
+  (ataque com estados normal/pressionado/bloqueado, pulo, dash, defesa, trava, interagir, troca), ícone da habilidade
+  do núcleo, joystick com manopla e placas das armas. Retratos dos 9 chassis (`assets/retratos`) no HUD e no hangar.
+- **Núcleos 3D** (`js/mech/cores3d.js`) refeitos a partir das referências: Ignis (câmaras de fogo, braços de
+  fixação), Cryon (estrutura hexagonal, tanques com flocos, gelo), Voltrix (losango, capacitores, arcos elétricos),
+  Aegiron (octógono, escudo, placas que travam), Nexoris (triângulo, centro suspenso, órbitas); mecanismos animados
+  que se abrem com o impulso da habilidade.
 
 - **Titã Invokar** (folha definitiva): quadrúpede de peças rígidas presas a 40 ossos (coluna segmentada, pescoço,
   cabeça com mandíbula articulada, cauda de 9 segmentos, 4 patas com IK), peças móveis com pivô próprio (garras,
@@ -119,10 +129,11 @@ js/data      chassis, núcleos, armas, módulos
 js/physics   mundo físico e ragdoll
 js/mech      rig, modelo do Vanguard, animador, IK, autocolisão, armas 3D, mecanismos
 js/game      ator (robô), sistemas internos, combate, núcleos, câmera, entrada, áudio, alvos e drones
-js/ui        HUD, controles de toque, menus, ícones
+js/ui        HUD, controles de toque, menus, ícones, kit de interface (kit.js)
 js/main.js   laço principal e roteamento de eventos
 js/render    renderizador, arena, efeitos visuais
 tools        bancadas de teste e scripts de captura/medição
 vendor       Three.js r170 e addons (cópia local)
-refs         folhas de referência aprovadas
+refs         folhas de referência aprovadas (inclui os 5 núcleos)
+assets       kit de interface e retratos enviados pelo usuário (webp)
 ```

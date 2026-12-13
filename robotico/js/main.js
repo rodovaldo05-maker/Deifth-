@@ -114,7 +114,6 @@ class Game {
     if (this.settings.hitboxes) a.setHitboxDebug(true);
     this.combat.add(a);
     this.cam.yaw = yaw; this.cam.initialized = false;
-    this._portraitDone = false;
     if (this.hud) this.hud.setLoadout(a, a.coreDef);
     this._aegis = null; this._field = null;
     return a;
@@ -137,24 +136,6 @@ class Game {
     this.arena.station.userData.working = false;
     this.hud.warn('maint', 'MANUTENÇÃO CONCLUÍDA · REINICIANDO', 'ok', 2.2);
   }
-  // retrato do HUD: cabeça do robô renderizada uma vez (sem trocar arte aprovada: é o próprio modelo 3D)
-  _capturePortrait() {
-    const a = this.player, r = this.R.r, head = a.rig.bones.head; if (!head) return;
-    const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
-    head.getWorldPosition(_v[0]);
-    const f = a.forward(_v[1]);
-    cam.position.copy(_v[0]).addScaledVector(f, 1.25).add(_v[2].set(0, 0.08, 0)).addScaledVector(_v[3].set(-f.z, 0, f.x), 0.35);
-    cam.lookAt(_v[0].x, _v[0].y - 0.02, _v[0].z);
-    const size = new THREE.Vector2(); r.getSize(size); const pr = r.getPixelRatio();
-    try {
-      r.setPixelRatio(1); r.setSize(192, 192, false); r.setRenderTarget(null);
-      r.render(this.arena.scene, cam);
-      this.hud.setPortrait(r.domElement.toDataURL('image/jpeg', 0.85));
-    } catch { /* sem retrato */ }
-    r.setPixelRatio(pr); r.setSize(size.x, size.y, false); this.R.resize();
-    this._portraitDone = true;
-  }
-
   // ===================== modos =====================
   _clearEnemies() {
     for (const e of this.enemies) { this.combat.remove(e); e.dispose(); }
@@ -271,7 +252,6 @@ class Game {
     if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
     this.R.adaptFrame(dt);
     this.R.render();
-    if (!this._portraitDone && !a.boot && this.mode !== 'loading') this._capturePortrait();
   }
   _fixed(dt, playing) {
     this.tick++;

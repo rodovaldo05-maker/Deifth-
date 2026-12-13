@@ -1,10 +1,11 @@
 // Menus: título, hangar (chassis/núcleo/armas/módulos), configurações, pausa, manutenção, equipamento,
 // resultados e registro de ativos. Tudo em DOM sobre o canvas 3D (o hangar mostra o robô ao fundo).
-import { ICON, weaponIcon, coreIcon } from './icons.js';
+import { ICON, weaponIcon } from './icons.js';
 import { CHASSIS, ATTR_LABELS, derive, attrSum } from '../data/chassis.js';
 import { CORES, CORE_BY_ID, WEAPONS, WEAPON_BY_ID, MODULES, MODULE_BY_ID, MODULE_BUDGET, validateModules } from '../data/equipment.js';
 import { REGISTRY } from '../core/registry.js';
 import { PART_GROUPS, PART_LABELS } from '../game/systems.js';
+import { UI, PORTRAIT } from './kit.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -96,12 +97,13 @@ export class Menus {
     const hl = el.querySelector('.hl'), hr = el.querySelector('.hr');
     const render = () => {
       const ch = CHASSIS.find((c) => c.id === L.chassis), D = derive(ch);
-      hl.innerHTML = `<h3>CHASSIS</h3>${CHASSIS.map((c) => `<button class="card ${c.id === L.chassis ? 'on' : ''} ${c.model ? '' : 'lock'}" data-ch="${c.id}" ${c.model ? '' : 'disabled'}><div><div class="t">${c.order.toString().padStart(2, '0')} ${c.name}</div><div class="d">${c.model ? esc(c.trait) : 'Modelo dedicado após concluir todo o conteúdo do guia'}</div></div></button>`).join('')}
+      hl.innerHTML = `<h3>CHASSIS</h3>${CHASSIS.map((c) => `<button class="card ${c.id === L.chassis ? 'on' : ''} ${c.model ? '' : 'lock'}" data-ch="${c.id}" ${c.model ? '' : 'disabled'}><img class="pt" src="${PORTRAIT(c.id)}" alt="" loading="lazy"><div><div class="t">${c.order.toString().padStart(2, '0')} ${c.name}</div><div class="d">${c.model ? esc(c.trait) : 'Modelo dedicado após concluir todo o conteúdo do guia'}</div></div></button>`).join('')}
+        <button class="card lock" disabled><img class="pt" src="${PORTRAIT('vindicator')}" alt="" loading="lazy"><div><div class="t">09 VINDICATOR</div><div class="d">Retrato recebido; chassi não consta no guia — aguardando definição</div></div></button>
         <h3>ATRIBUTOS · SOMA ${attrSum(ch)}</h3>${ch.attrs.map((v, i) => `<div class="attr"><span>${ATTR_LABELS[i]}</span><div class="b"><i style="width:${v * 10}%"></i></div><b>${v}</b></div>`).join('')}
         <h3>DERIVADOS</h3><div class="stats"><span>Integridade</span><b>${D.hp} HP</b><span>Energia</span><b>${D.energy} UE</b><span>Corrida</span><b>${D.runSpeed} m/s</b><span>Passadas</span><b>${D.stepsPerSec}/s</b><span>Massa</span><b>${ch.mass} kg</b><span>Recuperação</span><b>${D.recovery} s</b></div>
         <p class="note">${esc(ch.body)} ${esc(ch.move)}</p>`;
       const mods = validateModules(L.modules), used = mods.points;
-      hr.innerHTML = `<h3>NÚCLEO</h3>${CORES.map((c) => `<button class="card ${c.id === L.core ? 'on' : ''}" data-core="${c.id}">${coreIcon(c.shape, hex(c.color))}<div><div class="t" style="color:${hex(c.color2)}">${c.name} · ${esc(c.ability.name)}</div><div class="d">${esc(c.abilityText)}</div><div class="d">Passiva: ${esc(c.passive.text)}</div></div></button>`).join('')}
+      hr.innerHTML = `<h3>NÚCLEO</h3>${CORES.map((c) => `<button class="card ${c.id === L.core ? 'on' : ''}" data-core="${c.id}"><img class="ci" src="${UI('nuc_' + c.id)}" alt=""><div><div class="t" style="color:${hex(c.color2)}">${c.name} · ${esc(c.ability.name)}</div><div class="d">${esc(c.abilityText)}</div><div class="d">Passiva: ${esc(c.passive.text)}</div></div></button>`).join('')}
         <h3>ARMAS · ORDEM DOS ENCAIXES</h3><div class="wsel">${L.weapons.map((id, i) => { const w = WEAPON_BY_ID[id]; return `<button class="card" data-ws="${i}" title="Toque para trocar a posição">${weaponIcon(w.kind)}<div class="t">${i + 1}</div><div class="d">${esc(w.name)}</div></button>`; }).join('')}</div>
         <p class="note">Toque em um encaixe para movê-lo para a posição 1 (arma inicial).</p>
         <h3>MÓDULOS · ${used}/${MODULE_BUDGET.points} PONTOS · ${mods.modules.length}/${MODULE_BUDGET.max}</h3><div class="budget">${Array.from({ length: MODULE_BUDGET.points }, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')}</div>
