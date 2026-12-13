@@ -120,7 +120,7 @@ class Game {
   }
   previewLoadout(L) {
     const cur = this.player;
-    if (cur.coreDef.id === L.core && cur.weapons.map((w) => w.def.id).join() === L.weapons.join()) return;
+    if (cur.coreDef.id === L.core && cur.weapons.filter((w) => !w.unarmed).map((w) => w.def.id).join() === L.weapons.join()) return;
     this._buildPlayer(L, { pos: cur.S.pos.clone(), yaw: cur.S.yaw });
     this.player.boot = { t: 2.0, dur: 3.0 };   // reaparece já quase ligado no hangar
   }
@@ -380,6 +380,9 @@ class Game {
         case 'servo': if (!e.head || Math.random() < 0.5) A.servo(a.center, e.strength || 0.5); break;
         case 'hydraulic': A.hydraulic(a.S.pos, e.strength || 1); break;
         case 'swing': A.swing(a.center, /heavy|pesado/.test(e.name || '')); break;
+        case 'strike': A.servo(a.center, e.name === 'hidraulico' ? 0.9 : 0.55); break;
+        case 'strikeHit': A.impact(e.point, 'metal', e.heavy ? 1.3 : 0.7); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 16 : 7, 0xffc070, 6); cam.addTrauma((e.heavy ? 0.18 : 0.06) * this.settings.shake); this.hitStop = e.heavy ? 0.05 : 0.025; break;
+        case 'valve': A.hydraulic(e.pos, 0.6); V.dust(e.pos, 'metal', 4, 0.25, 0.35); break;
         case 'bladeHit': A.bladeHit(e.point, e.heavy); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 22 : 12, 0xffc070, 8); V.light(e.point, 0xffb060, e.heavy ? 10 : 5, 0.08); cam.addTrauma(e.heavy ? 0.28 * this.settings.shake : 0.12 * this.settings.shake); this.hitStop = e.heavy ? 0.075 : 0.04; break;
         case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;
         case 'cannonCharge': A.cannonCharge(a.center, 1.1); break;

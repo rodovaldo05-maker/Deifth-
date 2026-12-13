@@ -8,6 +8,7 @@ import { twoBone, newIK, setWorldQuat, AX, limitRelative } from './ik.js';
 import { SelfCollider } from './selfcollide.js';
 import { BLADE, ABILITY, RECOVER, RECOVER_STYLE, BLADE_READY } from './actions.js';
 import { FINGERS } from './rig.js';
+import { GUARD } from './unarmed.js';
 
 const _v = Array.from({ length: 12 }, () => new V3());
 const _q = Array.from({ length: 8 }, () => new Q());
@@ -68,7 +69,7 @@ export class MechAnimator {
     for (const f of Object.values(this.feet)) {
       const p = this._idealFoot(S.pos, S.yaw, f.s, _v[0]);
       this._ground(p, f);
-      f.pos.copy(p); f.air.copy(p); f.yaw = S.yaw; f.planted = true; f.swing = false; f.idleStep = false; f.heel = 0; f.pitch = 0;
+      f.pos.copy(p); f.air.copy(p); f.yaw = S.yaw; f.planted = true; f.swing = false; f.idleStep = false; f.heel = 0; f.pitch = 0; f.kick = false; f.ret = false;
       f.normal.copy(f.toNormal);
     }
     this.prevYaw = S.yaw; this.moving = false; this.initialized = true;
@@ -113,6 +114,7 @@ export class MechAnimator {
     // plataformas móveis: pés plantados seguem o colisor
     for (const f of Object.values(this.feet)) if (f.planted && f.collider && f.collider.kinematic) { f.collider.toWorld(f.local, f.pos); }
 
+    this._kickState(S);
     this._gait(dt, S);
     this._body(dt, S);
     this._legs(dt, S);
@@ -133,18 +135,26 @@ export class MechAnimator {
     const grounded = S.grounded && S.mode !== 'air' && S.mode !== 'dash' && !(S.jump && S.jump.phase === 'rise');
     const feet = this.feet;
     if (!grounded) {
-      for (const f of Object.values(feet)) { if (f.planted || f.swing) { f.planted = false; f.swing = false; f.idleStep = false; } }
+      for (const f of Object.values(feet)) { if (f.planted || f.swing || f.kick || f.ret) { f.planted = false; f.swing = false; f.idleStep = false; f.kick = false; f.ret = false; } }
       this.moving = false;
       return;
     }
     // aterrissagem: planta os pés no chão real
-    for (const f of Object.values(feet)) if (!f.planted && !f.swing) {
+    for (const f of Object.values(feet)) if (!f.planted && !f.swing && !f.kick) {
       const ideal = this._idealFoot(S.pos, S.yaw, f.s, _v[9]);
       const far = Math.hypot(f.air.x - ideal.x, f.air.z - ideal.z) > d.legLen * 0.9;
       f.pos.copy(far ? ideal : f.air); this._ground(f.pos, f); f.normal.copy(f.toNormal); f.planted = true; f.yaw = S.yaw; f.heel = 0;
       f.local.copy(f.pos); if (f.collider) f.collider.toLocal(f.pos, f.local);
       this.events.push({ type: 'step', side: f.side, pos: f.pos.clone(), mat: f.matName, strength: 1.4 });
     }
+    // perna que chutou procura novo apoio (passo curto a partir do ar)
+    for (const f of Object.values(feet)) if (f.ret) {
+      f.t += dt / f.dur;
+      this._ground(f.to, f);
+      this._swingPose(f, Math.min(1, f.t), 0.3);
+      if (f.t >= 1) { f.ret = false; this._plant(f, S, 0.4); }
+    }
+    const kickSide = this._kickSide;
     // empurrando contra algo sem sair do lugar (parede, boneco, caixa pesada): encerra o ciclo e deixa os
     // passos de acomodação trazerem os pés para baixo do corpo; senão o pé da frente ficava plantado ~1,2 m
     // adiante com a perna esticada no limite enquanto a cadência lenta não chegava ao balanço
@@ -183,6 +193,9 @@ export class MechAnimator {
     for (const f of Object.values(feet)) {
       const off = f.s > 0 ? 0 : 0.5;
       const u = (this.phase + off) % 1;
+      if (f.kick || f.ret) continue;
+      // pé de apoio durante o chute: não sai do chão; se estava no ar, termina o passo depressa
+      if (kickSide) { if (f.swing && !f.idleStep) { f.t = Math.min(1, f.t + dt / 0.06); this._target(f, S, 0, stanceDur, false); this._swingPose(f, f.t, sf); if (f.t >= 0.999) this._plant(f, S, sf); } continue; }
       if (this.moving) {
         const inSwing = u >= duty;
         if (!inSwing) f.skipSwing = false;
@@ -225,6 +238,29 @@ export class MechAnimator {
     // passos corretivos solicitados (equilíbrio)
     if (S.correctiveStep && !this.moving) { this._forceStep(S.correctiveStep, S); S.correctiveStep = null; }
   }
+  // chute desarmado: a perna sai do ciclo de passadas enquanto o golpe dura; ao terminar, procura novo apoio
+  _kickState(S) {
+    const st = S.strike;
+    const side = st && st.kind === 'kick' && S.grounded && S.mode === 'ground' ? (st.limb === 'lf' ? 'L' : 'R') : null;
+    if (side === this._kickSide) return;
+    if (this._kickSide) { // fim do chute: passo curto do ar até o chão, à frente do corpo
+      const f = this.feet[this._kickSide];
+      if (f.kick) {
+        f.kick = false; f.ret = true; f.swing = true; f.planted = false; f.idleStep = false; f.t = 0;
+        f.from.copy(f.pos); f.fromYaw = f.yaw; f.startHeel = 0;
+        const ahead = _v[0].copy(S.pos).addScaledVector(S.vel, 0.16);
+        this._idealFoot(ahead, S.yaw, f.s, f.to); this._ground(f.to, f); f.toYaw = S.yaw;
+        f.dur = 0.15 * (6.5 / (this.ch.gait.servoHz + 2.5)) * 1.5; f.lift = 0.03;
+      }
+    }
+    this._kickSide = side;
+    if (side) {
+      const f = this.feet[side];
+      f.kick = true; f.planted = false; f.swing = false; f.idleStep = false; f.ret = false;
+      this._ankleTarget(f, f.kickFrom || (f.kickFrom = new V3()));
+      this.events.push({ type: 'hydraulic', strength: 0.35 });
+    }
+  }
   _liftOff(f, S) {
     // destino renovado a cada passo: nunca reaproveita o alvo de um passo antigo (antes de dash/salto)
     f.planted = false; f.swing = true; f.t = 0; f.t0 = 0; f.fresh = true; f.from.copy(f.pos); f.to.copy(f.pos); f.fromYaw = f.yaw; f.lift = this.ch.gait.lift;
@@ -264,7 +300,7 @@ export class MechAnimator {
     const arc = Math.sin(Math.PI * Math.pow(t, 0.8)); // pico em ~42% do balanço
     f.pos.y = lerp(f.from.y, f.to.y, smooth(t * 1.25)) + (f.lift * (0.55 + 0.45 * Math.min(sf, 1)) + climb * 0.9) * Math.max(0, arc);
     // arco lateral para fora: o pé em balanço contorna o tornozelo de apoio (chassis largo)
-    if (!f.idleStep) {
+    if (!f.idleStep && !f.ret) {
       const out = Math.max(0, arc) * (g.swingOut ?? 0.035) * (1 - Math.min(sf, 1) * 0.4) * f.s;
       f.pos.x += Math.cos(f.toYaw) * out; f.pos.z -= Math.sin(f.toYaw) * out;
     }
@@ -298,7 +334,7 @@ export class MechAnimator {
       this._swingPose(f, Math.min(1, f.t), 0.2);
       if (f.t >= 1) this._plant(f, S, 0.2);
     }
-    if (feet.L.idleStep || feet.R.idleStep) return;
+    if (feet.L.idleStep || feet.R.idleStep || feet.L.kick || feet.R.kick || feet.L.ret || feet.R.ret) return;
     const width = S.defending ? 1.55 : S.braceFeet ? 1.6 : 1;
     let worst = null, worstScore = 0;
     for (const f of Object.values(feet)) {
@@ -388,11 +424,12 @@ export class MechAnimator {
     // microcorreções de servo em repouso: ajustes breves, sem tremor contínuo
     this.microT -= dt;
     if (this.microT <= 0) { this.microT = 1.8 + this.r() * 3.2; this.micro.set((this.r() - 0.5) * 0.04, (this.r() - 0.5) * 0.015, (this.r() - 0.5) * 0.03); if (!this.moving) this.events.push({ type: 'servo', strength: 0.25 }); }
-    this.pelvisShift.step(dt, _v[1].set(sway, 0, 0));
+    this.pelvisShift.step(dt, _v[1].set(sway + (S.actionSway || 0) * d.legLen, 0, 0));
     // limite de alcance: pelve nunca alta demais para os pés plantados
     if (grounded) {
       const L = (d.thigh + d.shin) * 0.985;
       for (const f of Object.values(this.feet)) {
+        if (f.kick || f.ret) continue;
         this._ankleTarget(f, _v[2]);
         const hip = _v[3].set(f.s * d.hipW, 0, 0).applyAxisAngle(UPV, yaw).add(S.pos);
         const dx = hip.x - _v[2].x, dz = hip.z - _v[2].z;
@@ -508,7 +545,20 @@ export class MechAnimator {
       const hip = thigh.getWorldPosition(_v[3]);
       let ankle = _v[4];
       let footQ = _q[0];
-      if (grounded || f.planted || f.swing) {
+      const st = S.strike;
+      if (f.kick && st && st.kind === 'kick') {
+        // tornozelo nos quadros do golpe (referencial do corpo a partir do quadril), saindo da posição real
+        const key = st.limb, af = st.af, L = d.legLen;
+        const o = sampleKeys(st.def[key], af, this._ko || (this._ko = [0, 0, 0]));
+        const hipW = b['thigh_' + S_].getWorldPosition(_v[7]);
+        ankle.set(o[0] * L, o[1] * L, o[2] * L).applyAxisAngle(UPV, yaw).add(hipW);
+        const k0 = smooth(clamp(af / 1.6, 0, 1));
+        if (k0 < 1 && f.kickFrom) ankle.lerpVectors(f.kickFrom, _v[8].copy(ankle), k0);
+        ankle.y = Math.max(ankle.y, S.pos.y + d.ankle * 0.9);
+        const fy = sampleKeys(st.def.fyaw || [[0, 0]], af), fp = sampleKeys(st.def.fpitch || [[0, 0]], af);
+        footQ.setFromAxisAngle(UPV, yaw + fy).multiply(_q[2].setFromAxisAngle(AX.left, fp));
+        f.pos.copy(ankle).addScaledVector(UPV, -d.ankle); f.air.copy(f.pos); f.yaw = yaw + fy; f.normal.set(0, 1, 0); f.heel = 0; f.pitch = 0;
+      } else if (grounded || f.planted || f.swing) {
         this._ankleTarget(f, ankle);
         const qf = this._footQuat(f, _q[1]);
         // rotação do pé: rolamento (calcanhar) / batida (pitch)
@@ -593,6 +643,17 @@ export class MechAnimator {
       const rest = toW([-0.15, -0.75, 0.25], shR, _v[5]);
       rightIK = { pos: rest.lerp(act.point, k).clone(), q: null, point: true };
     }
+    if (!rightIK && !W && S.unarmed && (S.guard || S.strike || S.strikeTail)) {
+      // desarmado: guarda com punhos fechados; o golpe atual comanda o seu membro, o anterior termina a
+      // recuperação local no outro; o resto fica em guarda (sem travar o corpo inteiro)
+      const st = S.strike, tl = S.strikeTail;
+      const hand = (key) => (st && st.def[key] ? sampleKeys(st.def[key], st.af) : tl && tl.def.limb === key ? sampleKeys(tl.def[key], tl.af) : GUARD[key]);
+      const runK = Math.min(this.sf || 0, 1) * (st ? 0.3 : 1);
+      const bobA = Math.sin(this.phase * Math.PI * 2) * 0.05 * runK;
+      const rh = hand('rh'), lh = hand('lh');
+      rightIK = { pos: toW([rh[0], rh[1] - bobA, rh[2] - 0.06 * runK], shR, new V3()), q: null, fist: true };
+      leftIK = { pos: toW([lh[0], lh[1] + bobA, lh[2] - 0.06 * runK], shL, new V3()), q: null, fist: true };
+    }
     if (!rightIK && W) {
       // empunhadura normal da arma (pronta/mira), com recuo
       const kind = W.def.kind;
@@ -648,7 +709,7 @@ export class MechAnimator {
     if (leftIK === 'grip' && W) leftIK = this._leftGrip(W);
     if (leftIK) this._armIK('L', leftIK, dt);
     else this._armFK('L', dt, S);
-    this._holding = { R: !!W, L: leftIK && leftIK.grip, openR: rightIK && (rightIK.open || rightIK.point), openL: leftIK && leftIK.open, pointR: rightIK && rightIK.point };
+    this._holding = { R: !!W, L: leftIK && leftIK.grip, openR: rightIK && (rightIK.open || rightIK.point), openL: leftIK && leftIK.open, pointR: rightIK && rightIK.point, fistR: rightIK && rightIK.fist, fistL: leftIK && leftIK.fist };
   }
   _handFromWeapon(W, wpos, wq, side) {
     // mão = arma * inverso do encaixe; punho = ponto de empunhadura - offset do soquete
@@ -677,7 +738,7 @@ export class MechAnimator {
   _armIK(side, T, dt) {
     const b = this.rig.bones, d = this.d, s = side === 'L' ? 1 : -1;
     const spring = side === 'L' ? this.handL : this.handR;
-    if (!this['_ikInit' + side]) { spring.reset(T.pos); this['_ikInit' + side] = true; }
+    if (!this['_ikInit' + side]) { spring.reset(this['_fk' + side] ? b['hand_' + side].getWorldPosition(_v[11]) : T.pos); this['_ikInit' + side] = true; this['_fk' + side] = false; }
     const p = spring.step(dt, T.pos);
     this._armSolve(side, p, T.q);
     // mantém servos dos braços sincronizados para transições suaves
@@ -705,7 +766,7 @@ export class MechAnimator {
   _regripLeft(W) { const T = this._leftGrip(W); this._armSolve('L', T.pos, T.q); this.handL.reset(T.pos); }
   _armFK(side, dt, S) {
     const b = this.rig.bones, g = this.ch.gait, s = side === 'L' ? 1 : -1;
-    this['_ikInit' + side] = false; this._pinned[side] = false;
+    this['_ikInit' + side] = false; this._pinned[side] = false; this['_fk' + side] = true;
     const sf = Math.min(this.sf || 0, 1.2);
     // braço oposto à perna: direito avança junto com o pé esquerdo (diferença real entre os pés)
     const G = this._G || { stride: 0, w: 0 };
@@ -724,7 +785,7 @@ export class MechAnimator {
     const H = this._holding || {};
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
-      const target = H['open' + side] ? 0.05 : H[side] || (side === 'L' && H.L) ? 1.15 : S.defending ? 0.9 : 0.35;
+      const target = H['open' + side] ? 0.05 : H['fist' + side] ? 1.3 : H[side] || (side === 'L' && H.L) ? 1.15 : S.defending ? 0.9 : 0.35;
       const c = this.fingerCurl[side].step(dt, target);
       const fb = this.rig.fingerBones[side];
       for (let i = 0; i < fb.length; i++) {

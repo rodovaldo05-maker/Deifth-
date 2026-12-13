@@ -320,6 +320,34 @@ if (want('props')) {
   check('bloco pesado: empurrando parado, nenhuma perna esticada (afastamento < 1,1 m)', wall.maxOff < 1.1, wall);
 }
 
+// ---------- 4b) desarmado: combo de 6 golpes (Bíblia cap. 17) ----------
+if (want('unarmed')) {
+  log('cenário: desarmado');
+  await ready(1.5, 30);
+  await page.keyboard.press('Digit4'); await T(() => T.step(45));
+  const sw = await T(() => { const a = window.__game.player; return { wi: a.wi, unarmed: !!a.weapon.unarmed, inHand: a.weapons.filter((w) => w.inHand).length, act: a.act && a.act.kind }; });
+  await T(() => { const a = window.__game.player; window.__strikes = []; const o = a._startStrike.bind(a); a._startStrike = (d) => { window.__strikes.push([a.time, d.id]); o(d); }; });
+  await page.keyboard.down('KeyJ'); await T(() => T.step(70)); await page.keyboard.up('KeyJ'); await T(() => T.step(60));
+  const hold = await T(() => { const a = window.__game.player, A = a.anim, s = window.__strikes; return { strikes: s.map((x) => x[1]), gaps: s.slice(1).map((x, i) => Math.round((x[0] - s[i][0]) * 60)), feet: ['L', 'R'].map((k) => A.feet[k].planted && !A.feet[k].kick && !A.feet[k].ret), act: a.act && a.act.kind, mode: a.S.mode }; });
+  await T(() => { window.__strikes.length = 0; });
+  await joyHold(0, 1); await T(() => T.step(20));
+  await page.keyboard.down('KeyJ'); const walk = await T(() => T.run(90)); await page.keyboard.up('KeyJ');
+  walk.n = await T(() => window.__strikes.length);
+  await up(1); await T(() => T.step(60));
+  const walkEnd = await T(() => { const A = window.__game.player.anim; return ['L', 'R'].map((k) => A.feet[k].planted && !A.feet[k].kick && !A.feet[k].ret); });
+  // defesa cancela só a recuperação; volta para a lâmina
+  await page.keyboard.press('Digit1'); await T(() => T.step(60));
+  const back = await T(() => { const a = window.__game.player; return { wi: a.wi, def: a.weapon.def.id, inHand: a.weapon.inHand }; });
+  Rz.scenarios.unarmed = { sw, hold, walk, walkEnd, back };
+  check('desarmado: tecla 4 troca para punhos sem arma na mão', sw.wi === 3 && sw.unarmed && sw.inHand === 0 && !sw.act, sw);
+  check('desarmado: ordem do combo do Vanguard', hold.strikes.slice(0, 7).join() === 'soco_e,soco_d,chute_lat,cruzado,chute_fr,hidraulico,soco_e', hold.strikes);
+  check('desarmado: cadência 6+3 (7 a 9 ticks entre golpes)', hold.gaps.length >= 6 && hold.gaps.every((g) => g >= 7 && g <= 9), hold.gaps);
+  check('desarmado: após o combo os dois pés voltam a apoiar', hold.feet.every(Boolean) && !hold.act && hold.mode === 'ground', hold);
+  check('desarmado: anda enquanto golpeia (pernas não param)', walk.dist > 2 && walk.steps.L + walk.steps.R >= 3 && walk.n >= 6, { dist: walk.dist, steps: walk.steps, n: walk.n });
+  check('desarmado: pés apoiados depois de golpear andando', walkEnd.every(Boolean), walkEnd);
+  check('desarmado: volta para a lâmina (tecla 1)', back.wi === 0 && back.def === 'lamina' && back.inHand, back);
+}
+
 // ---------- 5) qualidade adaptativa ----------
 if (want('quality')) {
   log('cenário: qualidade adaptativa');

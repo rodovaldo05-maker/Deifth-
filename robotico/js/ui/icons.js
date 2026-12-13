@@ -12,6 +12,7 @@ export const ICON = {
   gauge: S('<path d="M10 44a22 22 0 1 1 44 0"/><path d="M32 44l12-14"/><circle cx="32" cy="44" r="3" fill="currentColor"/>'),
   jump: S('<circle cx="38" cy="10" r="5" fill="currentColor" stroke="none"/><path d="M34 18l-8 14 10 6-4 16M26 32l-12-4M36 22l12 6M46 46l6-6 6 6M46 56l6-6 6 6"/>'),
   dash: S('<circle cx="44" cy="12" r="5" fill="currentColor" stroke="none"/><path d="M40 20l-10 12 10 8-6 16M30 32H18M42 24l12 4M4 28h10M2 38h12M6 48h10"/>'),
+  fist: S('<path d="M18 28h28v18a8 8 0 0 1-8 8H26a8 8 0 0 1-8-8z" fill="currentColor" fill-opacity=".25"/><path d="M18 28V18a4 4 0 0 1 8 0v8M26 26V14a4 4 0 0 1 8 0v12M34 26V15a4 4 0 0 1 8 0v11M42 27v-8a4 4 0 0 1 8 0v15c0 11-6 20-16 20h-6c-6 0-10-4-10-10V28M30 40h10"/>'),
   sword: S('<path d="M52 6L24 34l6 6L58 12z" fill="currentColor" fill-opacity=".25"/><path d="M52 6l6 6-28 28-6-6zM18 34l12 12M14 50l8-8M10 54l4-4"/>'),
   rifle: S('<path d="M4 30h36l4-4h16v8H46l-4 4H30l-4 12h-8l3-12H4z" fill="currentColor" fill-opacity=".25"/><path d="M4 30h36l4-4h16v8H46l-4 4H30l-4 12h-8l3-12H4zM22 26v-4h12v4"/>'),
   cannon: S('<path d="M6 24h34l8-6h10v20H48l-8-6H30l-6 16h-8l4-16H6z" fill="currentColor" fill-opacity=".25"/><path d="M6 24h34l8-6h10v20H48l-8-6H30l-6 16h-8l4-16H6zM14 24v8M22 24v8"/>'),
@@ -28,7 +29,7 @@ export const ICON = {
   back: S('<path d="M40 12L20 32l20 20"/>'),
 };
 // ícone de ataque conforme a arma equipada (o botão de ataque usa a arma atual)
-export const weaponIcon = (kind) => (kind === 'melee' ? ICON.sword : kind === 'cannon' ? ICON.cannon : ICON.rifle);
+export const weaponIcon = (kind) => (kind === 'unarmed' ? ICON.fist : kind === 'melee' ? ICON.sword : kind === 'cannon' ? ICON.cannon : ICON.rifle);
 // emblema do núcleo pela forma
 export function coreIcon(shape, color = 'currentColor') {
   const c = color;

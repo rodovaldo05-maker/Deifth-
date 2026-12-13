@@ -4,7 +4,7 @@ const KEYS = {
   KeyW: ['mv', 0, 1], ArrowUp: ['mv', 0, 1], KeyS: ['mv', 0, -1], ArrowDown: ['mv', 0, -1],
   KeyA: ['mv', -1, 0], ArrowLeft: ['mv', -1, 0], KeyD: ['mv', 1, 0], ArrowRight: ['mv', 1, 0],
 };
-const PRESS = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'dash', KeyF: 'interact', KeyE: 'ability', KeyR: 'swap', KeyT: 'lock', Tab: 'lock', KeyJ: 'attack', KeyV: 'camera', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Escape: 'pause', KeyP: 'pause' };
+const PRESS = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'dash', KeyF: 'interact', KeyE: 'ability', KeyR: 'swap', KeyT: 'lock', Tab: 'lock', KeyJ: 'attack', KeyV: 'camera', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit0: 'w4', Escape: 'pause', KeyP: 'pause' };
 const HOLD = { KeyJ: 'attack', KeyK: 'aim', KeyC: 'defend', KeyX: 'walk' };
 
 // Trava do ponteiro tolerante: em iframes isolados (sandbox) o pedido pode ser recusado ou lançar exceção.
@@ -111,7 +111,7 @@ export class Input {
     if (this.touchMove.active) { x = this.touchMove.x; y = this.touchMove.y; }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
     const E = this.edges;
-    let swapTo = E.has('w1') ? 0 : E.has('w2') ? 1 : E.has('w3') ? 2 : null;
+    let swapTo = E.has('w1') ? 0 : E.has('w2') ? 1 : E.has('w3') ? 2 : E.has('w4') ? 3 : null;
     const out = {
       move: { x, y }, camYaw, aimPoint,
       attack: this.held.attack || this.mouse.l || this.touchHeld.attack || !!(gp && gp.attack),

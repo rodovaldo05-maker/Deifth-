@@ -45,6 +45,15 @@ const actor = new MechActor({ ch: CHASSIS_BY_ID[q.get('ch') || 'vanguard'], core
 actor.boot = null; combat.add(actor);
 const cam = new ThirdPersonCamera(R.camera, world, settings); cam.yaw = Math.PI;
 const ctx = { world, combat, interactables: [], openMaintenance: () => {} };
+// boneco de treino opcional (?alvo=1): esferas de dano à frente do robô, conta acertos sem reagir
+const dummy = { uid: 'boneco', team: 'enemy', alive: true, hits: [], center: new THREE.Vector3(0, 1.4, -1.5), hurt: [] };
+for (const [y, r, part] of [[0.7, 0.28, 'perna_L'], [1.35, 0.32, 'torso'], [1.9, 0.36, 'torso'], [2.45, 0.22, 'cabeca']]) dummy.hurt.push({ c: new THREE.Vector3(0, y, -(+(q.get('ad') || 1.1))), r, part });
+dummy.receiveHit = (h) => { dummy.hits.push({ kind: h.kind, dmg: +h.damage.toFixed(1), part: h.part, t: tick }); return { damage: h.damage, weak: 1 }; };
+if (q.get('alvo') === '1') {
+  combat.add(dummy);
+  const dm = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.7 });
+  for (const h of dummy.hurt) { const m = new THREE.Mesh(new THREE.SphereGeometry(h.r, 16, 12), dm); m.position.copy(h.c); m.castShadow = true; scene.add(m); }
+}
 
 // roteiros (s = segundos de simulação; move relativo à orientação inicial: y+ frente, x+ direita)
 const W = (t0, t1, mv, o = {}) => ({ t0, t1, move: mv, ...o });
@@ -61,6 +70,10 @@ const CLIPS = {
   dash_4:       [W(0.6, 0.65, [0, 1], { press: 'dashPressed' }), W(2.2, 2.25, [0, -1], { press: 'dashPressed' }), W(3.8, 3.85, [1, 0], { press: 'dashPressed' }), W(5.4, 5.45, [-1, 0], { press: 'dashPressed' })],
   defesa:       [W(0.5, 3, [0, 0], { defend: 1 }), W(3, 5, [0, 1], { defend: 1, walk: 1 })],
   idle:         [],
+  // desarmado (cap. 17): troca para punhos (tecla 4) e combo de 6 golpes, parado, andando e por toques
+  combo_parado: [W(0.3, 0.35, [0, 0], { set: { swapTo: 3 } }), W(1.2, 2.4, [0, 0], { attack: 1, set: { attackPressed: true } })],
+  combo_andando: [W(0.3, 0.35, [0, 0], { set: { swapTo: 3 } }), W(1.0, 3.2, [0, 1], { walk: 1 }), W(1.4, 2.6, [0, 1], { walk: 1, attack: 1, set: { attackPressed: true } })],
+  combo_toques: [W(0.3, 0.35, [0, 0], { set: { swapTo: 3 } }), ...[1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.6].map((t) => W(t, t + 0.02, [0, 0], { set: { attackPressed: true } }))],
 };
 let clip = q.get('clip') || 'andar', camMode = q.get('cam') || 'side', script = null, tick = 0, loopT = 0;
 const CAMS = { side: Math.PI / 2, front: 0, back: Math.PI, q34: Math.PI / 4 };
@@ -74,26 +87,27 @@ mkBtns('clips', Object.keys(CLIPS), start, clip);
 mkBtns('cams', Object.keys(CAMS), (n) => { camMode = n; for (const b of document.querySelectorAll('#cams button')) b.classList.toggle('on', b.textContent === n); }, camMode);
 function scripted(t) {
   const o = { move: { x: 0, y: 0 } };
-  for (const s of script) if (t >= s.t0 && t < s.t1) { o.move = { x: s.move[0], y: s.move[1] }; for (const k of ['aim', 'defend', 'walk', 'attack']) if (s[k]) o[k] = true; if (s.press && !s._done) { s._done = true; o[s.press] = true; } }
+  for (const s of script) if (t >= s.t0 && t < s.t1) { o.move = { x: s.move[0], y: s.move[1] }; for (const k of ['aim', 'defend', 'walk', 'attack']) if (s[k]) o[k] = true; if (s.press && !s._done) { s._done = true; o[s.press] = true; } if (s.set && !s._sd) { s._sd = true; Object.assign(o, s.set); } }
   return o;
 }
 const STEP = 1 / 60; let acc = 0, last = performance.now();
 const blank = { move: { x: 0, y: 0 }, camYaw: Math.PI };
-const stepLog = [];
+const stepLog = [], strikeLog = [];
 function fixed(dt) {
   tick++;
   const t = tick * dt;
   const sc = scripted(t);
   const inp = { ...blank, ...sc, camYaw: Math.PI, aimPoint: actor.S.pos.clone().add(new THREE.Vector3(0, 1.4, -20)) };
   world.step(dt); actor.tick(dt, inp, ctx); combat.step(dt);
-  for (const e of actor.events) if (e.type === 'step') stepLog.push([+t.toFixed(2), e.side]);
+  for (const e of actor.events) { if (e.type === 'step') stepLog.push([+t.toFixed(2), e.side]); if (e.type === 'strike' || e.type === 'strikeHit' || e.type === 'denied') strikeLog.push([tick, e.type, e.name || e.what]); }
   actor.events.length = 0; combat.events.length = 0;
   // repete o roteiro (validação em loop)
   const end = Math.max(2, ...script.map((s) => s.t1)) + 2.5;
   if (t > end && q.get('loop') !== '0') start(clip);
 }
+if (q.get('ui') === '0') document.getElementById('ui').style.display = 'none';
 start(clip);
-window.__anim = { actor, start, stepLog, get tick() { return tick; } };
+window.__anim = { actor, start, stepLog, strikeLog, dummy, get tick() { return tick; } };
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   acc += window.__fixedFrames ? STEP * window.__fixedFrames : dt; let n = 0;
@@ -101,7 +115,8 @@ function frame(now) {
   if (n === 8) acc = 0;
   actor.flushVisual(); actor.render(acc / STEP, dt);
   const S = actor.S, a = Math.PI + CAMS[camMode], dd = +(q.get('dist') || 5);
-  R.camera.position.set(S.pos.x + Math.sin(a) * dd, 1.3, S.pos.z + Math.cos(a) * dd); R.camera.lookAt(S.pos.x, 1.05, S.pos.z);
+  const cyy = +(q.get('cy') || 1.3);
+  R.camera.position.set(S.pos.x + Math.sin(a) * dd, cyy + 0.25, S.pos.z + Math.cos(a) * dd); R.camera.lookAt(S.pos.x, cyy, S.pos.z);
   key.position.set(S.pos.x + 6, 10, S.pos.z + 7); key.target.position.copy(S.pos);
   R.render();
   const an = actor.anim;

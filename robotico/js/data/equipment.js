@@ -69,6 +69,11 @@ export const WEAPONS = [
     bars: { dano: 10, velocidade: 2, alcance: 10, controle: 8 },
   },
 ];
+// Desarmado: sempre disponível no ciclo de troca (desarmado → lâmina → fuzil → canhão, cap. 16.3).
+// Valores por golpe são proposta de bancada a validar; cada golpe do combo aplica seus multiplicadores
+// (js/mech/unarmed.js). Custo de energia consumido no commit (início da janela de contato).
+export const UNARMED = { id: 'punhos', name: 'DESARMADO', kind: 'unarmed', color: 0xff6a1a, tag: 'Corpo a corpo · combo de 6 golpes',
+  range: 1.3, damage: 16, stability: 10, energy: 1, heat: 0.4, mass: 0, interval: 0 };
 export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
 // Orçamento comum: 6 pontos e até 3 módulos; cada módulo custa 2 ou 3 pontos. Sem empilhamento do mesmo módulo.

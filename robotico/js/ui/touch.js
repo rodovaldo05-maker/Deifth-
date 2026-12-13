@@ -30,7 +30,7 @@ export class TouchControls {
   _act(e, act) {
     e.preventDefault(); e.stopPropagation();
     if (this.editing) return;
-    if (act === 'swap') this.input.press('swap'); else if (/^w[123]$/.test(act)) this.input.press(act);
+    if (act === 'swap') this.input.press('swap'); else if (/^w[1234]$/.test(act)) this.input.press(act);
     this._vib(8);
   }
   _down(e, id) {

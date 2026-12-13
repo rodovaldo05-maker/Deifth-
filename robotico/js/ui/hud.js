@@ -55,7 +55,9 @@ export class HUD {
     wp.innerHTML = `<div class="wslots"></div>`;
     this.E.wslots = wp.querySelector('.wslots');
     const sw = el('button', 'rb swapbtn kit ia', `<span>TROCA<br>DE ARMAS</span>`); sw.style.setProperty('--img', `url(${UI('btn_trocar')})`); sw.style.position = 'relative'; sw.dataset.act = 'swap';
-    wp.appendChild(sw); this.E.swap = sw;
+    // desarmado (4º encaixe): chip compacto sob o botão de troca, fora da área do joystick
+    const col = el('div', 'wcol'); col.appendChild(sw); const fist = el('div', 'wfist'); col.appendChild(fist);
+    wp.appendChild(col); this.E.swap = sw; this.E.wfist = fist;
     R.appendChild(wp);
     // topo direito
     const tr = el('div', 'topr');
@@ -142,16 +144,18 @@ export class HUD {
   setLoadout(actor, core) {
     this.E.tag.textContent = actor.ch.name;
     this.setPortrait(PORTRAIT(actor.ch.id));
-    const ws = this.E.wslots; ws.innerHTML = '';
+    const ws = this.E.wslots; ws.innerHTML = ''; this.E.wfist.innerHTML = '';
     // placas 06_Armas: o número do encaixe vem desenhado na arte (1 lâmina, 2 fuzil, 3 arma longa)
     const plate = { melee: 'arma_1', rifle: 'arma_2', cannon: 'arma_3' };
     actor.weapons.forEach((w, i) => {
       const kitOk = plate[w.def.kind] === 'arma_' + (i + 1);
       const b = el('button', 'wslot ia' + (kitOk ? ' kit' : ''), kitOk ? `<i class="cd"></i>` : `${weaponIcon(w.def.kind)}<span class="n">${i + 1}</span><i class="cd"></i>`);
       if (kitOk) b.style.backgroundImage = `url(${UI(plate[w.def.kind])})`;
-      b.title = w.def.name; b.dataset.act = 'w' + (i + 1); ws.appendChild(b);
+      b.title = w.def.name; b.dataset.act = 'w' + (i + 1);
+      if (w.unarmed) { b.className = 'wslot fist ia'; b.innerHTML = `${weaponIcon('unarmed')}<span class="n">${i + 1}</span><i class="cd"></i>`; this.E.wfist.appendChild(b); }
+      else ws.appendChild(b);
     });
-    this.E.wslotEls = [...ws.children];
+    this.E.wslotEls = [...ws.children, ...this.E.wfist.children];
     this.C.ab.style.setProperty('--abc', hex(core.color));
     this.C.ab.style.setProperty('--img', `url(${UI('nuc_' + core.id)})`);
     const ico = this.C.ab.querySelector('svg'); if (ico) ico.remove();
@@ -212,7 +216,7 @@ export class HUD {
     set('aim', !!a.S.aiming, (v) => this.C.aim.classList.toggle('down', v));
     set('lock', !!h.lock, (v) => this.C.lock.classList.toggle('down', v));
     // mira central (armas de distância) e carga do canhão
-    const ranged = wk !== 'melee';
+    const ranged = wk !== 'melee' && wk !== 'unarmed';
     set('cross', ranged ? (a.S.aiming ? 2 : 1) : 0, (v) => { E.cross.classList.toggle('on', v > 0); E.cross.style.opacity = v === 2 ? 0.95 : v === 1 ? 0.35 : 0; });
     set('chg', ((h.charge || 0) * 100).toFixed(0), (v) => E.cross.querySelector('.chg').style.setProperty('--c', v + '%'));
     // retícula de travamento
