@@ -1,0 +1,353 @@
+// Teste de controles e animação no jogo completo (Chromium headless) com toques reais (CDP, multitoque),
+// teclado e qualidade adaptativa. Verifica: trava de mira + joystick para frente, pernas após dash (botão e gesto),
+// ações em movimento (pulo, ataque, defesa, mira, troca, habilidade) sem travar o movimento nem as pernas,
+// empurrar a pilha de caixas (física estável, sem afundar nem explodir) e a resolução adaptativa (cai com
+// quadros lentos e volta quando o desempenho volta).
+// Uso: node tools/controltest.mjs [saida_dir]   ·   ONLY=lock,dash,...  roda só os cenários listados
+import { chromium } from 'playwright';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = process.argv[2] || '/tmp/controltest';
+fs.mkdirSync(out, { recursive: true });
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' };
+const srv = http.createServer((req, res) => {
+  const f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); res.end(d); });
+}).listen(0);
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctxB = await browser.newContext({ viewport: { width: 1066, height: 600 }, hasTouch: true, isMobile: false });
+const page = await ctxB.newPage();
+const t0 = Date.now(); const errs = [];
+const log = (m) => console.error(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}`);
+page.on('pageerror', (e) => errs.push(e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
+page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+await page.addInitScript('window.__fixedFrames = 1;');
+await page.goto(`http://localhost:${srv.address().port}/index.html?test=1&q=baixo&grass=0&touch=1`);
+await page.waitForFunction(() => window.__ready === true || window.__bootError, null, { timeout: 180000 });
+const bootErr = await page.evaluate(() => window.__bootError || null);
+if (bootErr) { console.log(bootErr); process.exit(1); }
+const cdp = await ctxB.newCDPSession(page);
+
+// ===== auxiliares na página =====
+await page.evaluate(() => {
+  const g = window.__game, STEP = 1 / 60;
+  const V = g.player.S.pos.constructor;
+  window.T = {
+    // passo completo da simulação sem renderizar (mesma ordem de _frame): tick fixo, câmera, visual
+    step(n = 1, rec = null) {
+      for (let i = 0; i < n; i++) {
+        g._fixed(STEP, true);
+        const l = g.input.frameLook(STEP); g.cam.rotate(l.dx, l.dy);
+        const a = g.player; a.flushVisual(); a.render(1, STEP);
+        for (const e of g.enemies) e.render(1, STEP);
+        g.cam.update(STEP, a, { combat: g.combat, boss: g.boss });
+        if (rec) rec(i);
+      }
+    },
+    // grava estatísticas de locomoção: deslocamento, passos (início de balanço por pé), quadros "movendo"
+    run(n) {
+      const a = g.player, A = a.anim, S = a.S;
+      const p0 = S.pos.clone(); const camF = new V(Math.sin(g.cam.yaw), 0, Math.cos(g.cam.yaw)), camR = new V(-Math.cos(g.cam.yaw), 0, Math.sin(g.cam.yaw));
+      const st = { L: 0, R: 0 }, prev = { L: A.feet.L.swing, R: A.feet.R.swing };
+      let moving = 0, speed = 0, footTravel = 0, maxSpeed = 0;
+      const fb = { L: a.rig.bones.foot_L, R: a.rig.bones.foot_R }, fp = { L: new V(), R: new V() }, tmp = new V();
+      fb.L.getWorldPosition(fp.L); fb.R.getWorldPosition(fp.R);
+      // pé no referencial do corpo (frente): amplitude da passada e maior afastamento (perna presa = afastamento ~1,2+)
+      const rel = { L: [9, -9], R: [9, -9] }; let maxOff = 0;
+      // frente/lado acumulados quadro a quadro em relação à câmera daquele quadro (o que o jogador vê); com
+      // trava num alvo próximo a câmera gira enquanto o robô circula e a câmera inicial deixaria de valer
+      let fI = 0, sI = 0; const pp = S.pos.clone(), matT = {};
+      this.step(n, (i) => {
+        const dx = S.pos.x - pp.x, dz = S.pos.z - pp.z; pp.copy(S.pos);
+        const ky = Math.sin(g.cam.yaw), kc = Math.cos(g.cam.yaw); fI += dx * ky + dz * kc; sI += -dx * kc + dz * ky;
+        const sy = Math.sin(S.yaw), cy = Math.cos(S.yaw);
+        for (const s of ['L', 'R']) { fb[s].getWorldPosition(tmp); const o = (tmp.x - S.pos.x) * sy + (tmp.z - S.pos.z) * cy; if (i >= Math.min(20, n >> 2)) { rel[s][0] = Math.min(rel[s][0], o); rel[s][1] = Math.max(rel[s][1], o); maxOff = Math.max(maxOff, Math.abs(o)); } }
+        for (const s of ['L', 'R']) {
+          const f = A.feet[s]; if (f.swing && !prev[s]) st[s]++; prev[s] = f.swing;
+          fb[s].getWorldPosition(tmp); footTravel += Math.hypot(tmp.x - fp[s].x, tmp.z - fp[s].z) + Math.abs(tmp.y - fp[s].y); fp[s].copy(tmp);
+        }
+        if (A.moving) moving++; matT[a.groundMat || 'ar'] = (matT[a.groundMat || 'ar'] || 0) + 1;
+        const sp = Math.hypot(S.vel.x, S.vel.z); speed += sp; maxSpeed = Math.max(maxSpeed, sp);
+      });
+      const d = S.pos.clone().sub(p0);
+      const mats = {}; for (const k in matT) mats[k] = +(matT[k] / n).toFixed(2);
+      return { p0: [+p0.x.toFixed(1), +p0.z.toFixed(1)], p1: [+S.pos.x.toFixed(1), +S.pos.z.toFixed(1)], mats, n, dist: +Math.hypot(d.x, d.z).toFixed(2), fwd: +fI.toFixed(2), side: +sI.toFixed(2), fwd0: +(d.x * camF.x + d.z * camF.z).toFixed(2), side0: +(d.x * camR.x + d.z * camR.z).toFixed(2), steps: st, movingFrac: +(moving / n).toFixed(2),
+        avgSpeed: +(speed / n).toFixed(2), maxSpeed: +maxSpeed.toFixed(2), footTravel: +footTravel.toFixed(2), amp: { L: +(rel.L[1] - rel.L[0]).toFixed(2), R: +(rel.R[1] - rel.R[0]).toFixed(2) }, maxOff: +maxOff.toFixed(2), mode: S.mode, locked: S.locked, dash: !!a.dash, act: a.act && a.act.kind };
+    },
+    // prepara: jogador pronto, energia/calor cheios, posição e direção; câmera atrás
+    ready(x = 1.5, z = 30, yaw = Math.PI) {   // faixa x=1,5: livre de caixas, gelo e bonecos entre z 6 e 34
+      const a = g.player, S = a.S;
+      g.paused = true;                       // congela o laço automático: a simulação anda só por T.step
+      // sem drones atirando (isola controles); bonecos de treino continuam como alvos de trava
+      for (let i = g.enemies.length - 1; i >= 0; i--) { const e = g.enemies[i]; if (e.isDrone) { g.combat.remove(e); e.dispose(); g.enemies.splice(i, 1); } }
+      g.respawnQ = [];
+      if (a.boot) { a.boot.t = a.boot.dur; this.step(2); }
+      a.sys.restoreAll(); a.sys.pressure = 100; a.dead = false; a.alive = true; a.shutdown = null; a.dashCd = 0;
+      if (a.lock) { a.lock = null; a.lockAcq = 0; }
+      if (a.act) a._endAction(true); a.dash = null; S.dash = null; a.jump = null; S.jump = null;
+      S.pos.set(x, 0.02, z); S.vel.set(0, 0, 0); S.yaw = yaw; g.cam.yaw = yaw; g.cam.pitch = -0.12; g.cam.initialized = false;
+      a.anim.initialized = false;
+      g.input.clear(); g.touch.releaseAll();
+      this.step(20);
+    },
+    nearestEnemy() {
+      const a = g.player; let best = null, bd = 1e9;
+      for (const e of g.enemies) if (e.alive) { const d = e.center.distanceTo(a.S.pos); if (d < bd) { bd = d; best = e; } }
+      return best ? { d: +bd.toFixed(1), drone: !!best.isDrone, boss: !!best.isBoss, y: +best.center.y.toFixed(1) } : null;
+    },
+    btn(id) { const c = g.hud.C[id]._c; return { x: c.x, y: c.y, r: c.r }; },
+    st() { const a = g.player, S = a.S; return { pos: [+S.pos.x.toFixed(2), +S.pos.z.toFixed(2)], yaw: +S.yaw.toFixed(2), camYaw: +g.cam.yaw.toFixed(2), mode: S.mode, locked: S.locked, lock: !!a.lock, acq: +(a.lockAcq || 0).toFixed(2), move: g.input.touchMove, feet: { L: [a.anim.feet.L.planted, a.anim.feet.L.swing], R: [a.anim.feet.R.planted, a.anim.feet.R.swing] }, moving: a.anim.moving, ptr: g.touch.ptr.size }; },
+  };
+});
+
+// ===== toques reais (CDP): conjunto de dedos ativos =====
+const fingers = new Map();
+// um evento por dedo (como o Puppeteer): soltar um dedo não solta os outros
+const send1 = async (type, id, p) => {
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: p.x, y: p.y, id, radiusX: 4, radiusY: 4, force: 1 }] });
+  // eventos de toque são entregues alinhados ao quadro: espera 2 quadros (a simulação está congelada)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+};
+const down = async (id, x, y) => { fingers.set(id, { x, y }); await send1('touchStart', id, { x, y }); };
+const move = async (id, x, y) => { fingers.set(id, { x, y }); await send1('touchMove', id, { x, y }); };
+const up = async (id) => { const p = fingers.get(id); if (!p) return; fingers.delete(id); await send1('touchEnd', id, p); };
+const T = (fn, ...a) => page.evaluate(fn, ...a);
+const releaseAll = async () => { for (const id of [...fingers.keys()]) await up(id); };
+const ready = async (x = 1.5, z = 30, yaw = Math.PI) => { await releaseAll(); await T(([x, z, yaw]) => T.ready(x, z, yaw), [x, z, yaw]); };
+const joy = await T(() => T.btn('joy'));
+const R = joy.r * 0.62;
+// joystick: dedo 1 na direção (x direita, y para cima), magnitude 0..1
+const joyHold = async (x, y, m = 1) => { const px = joy.x + x * R * m * 1.2, py = joy.y - y * R * m * 1.2; if (fingers.has(1)) await move(1, px, py); else { await down(1, joy.x, joy.y); await move(1, px, py); } };
+const tap = async (id) => { const b = await T((id) => T.btn(id), id); await down(2, b.x, b.y); await T(() => T.step(2)); await up(2); };
+const shot = async (n) => { await page.evaluate(() => { const g = window.__game; g.hud.update(0.016, { actor: g.player, camera: g.R.camera, combat: g.combat, boss: g.boss, interactables: g.arena.interactables, camYaw: g.cam.yaw }); g.R.render(); }); await page.screenshot({ path: path.join(out, n) }); };
+
+const Rz = { scenarios: {}, checks: [], errors: errs };
+const check = (name, ok, info) => { Rz.checks.push({ name, ok: !!ok, info }); log(`${ok ? 'OK  ' : 'FALHA'} ${name} ${JSON.stringify(info)}`); };
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const want = (k) => !ONLY || ONLY.includes(k);
+
+log('treinamento');
+await T(() => window.__game.startMode('training'));
+await ready();
+
+// ---------- 1) trava de mira + joystick ----------
+if (want('lock')) {
+  log('cenário: trava + joystick');
+  const S = {};
+  // x=-0,5: a trava escolhe o boneco à frente (0, 4) e o caminho até ele não passa pelo gelo (x 4,5–11,5)
+  await ready(-0.5, 21);
+  await joyHold(0, 1);
+  S.free = await T(() => T.run(60));
+  await tap('lock'); await T(() => T.step(25));
+  S.lockInfo = await T(() => { const L = window.__game.player.lock; return { ...T.st(), target: T.nearestEnemy(), lockPos: L ? [+L.center.x.toFixed(1), +L.center.z.toFixed(1)] : null }; });
+  S.fwd = await T(() => T.run(60));
+  // cada direção: 20 quadros para inverter a inércia (o Vanguard leva ~0,3 s para parar e ~0,4 s para acelerar)
+  const dirRun = async (x, y) => { await joyHold(x, y); await T(() => T.step(20)); return T(() => T.run(45)); };
+  S.right = await dirRun(1, 0);
+  S.left = await dirRun(-1, 0);
+  S.back = await dirRun(0, -1);
+  S.diag = await dirRun(0.7, 0.7);
+  S.fwd2 = await dirRun(0, 1);
+  await shot('c_lock_fwd.png');
+  // encostado no alvo: ainda precisa conseguir recuar e circular
+  S.toContact = await T(() => T.run(240));
+  await joyHold(0, -1); S.backOff = await T(() => T.run(60));
+  await joyHold(1, 0); S.circle = await T(() => T.run(60));
+  S.lockAfter = await T(() => T.st());
+  check('trava escolhe o alvo à frente (boneco em 0, 4)', S.lockInfo.lockPos && Math.abs(S.lockInfo.lockPos[0]) < 1 && Math.abs(S.lockInfo.lockPos[1] - 4) < 1.5, S.lockInfo.lockPos);
+  Rz.scenarios.lock = S;
+  check('livre: joystick para frente move', S.free.fwd > 3, S.free);
+  check('trava ativa (botão TRAVA com o joystick seguro)', S.lockInfo.lock && S.lockInfo.locked && S.lockInfo.move.active, S.lockInfo);
+  check('travado: frente anda para frente', S.fwd.fwd > 3, S.fwd);
+  check('travado: pernas animam para frente', S.fwd.steps.L + S.fwd.steps.R >= 3, S.fwd.steps);
+  check('travado: direita anda para a direita', S.right.side > 2, S.right);
+  check('travado: esquerda anda para a esquerda', S.left.side < -2, S.left);
+  check('travado: trás anda para trás', S.back.fwd < -2, S.back);
+  check('travado: diagonal anda na diagonal', S.diag.fwd > 1 && S.diag.side > 1, S.diag);
+  check('travado: testes de direção fora do gelo', [S.fwd, S.right, S.left, S.back, S.diag, S.fwd2].every((r) => !r.mats.ice), [S.fwd, S.right, S.left, S.back, S.diag, S.fwd2].map((r) => r.mats));
+  check('travado: frente de novo', S.fwd2.fwd > 2.5, S.fwd2);
+  check('travado encostado no alvo: recua', S.backOff.fwd < -2, S.backOff);
+  check('travado encostado no alvo: circula', S.circle.dist > 2, S.circle);
+  // alvo voando acima (drone): a direção do alvo não pode substituir a do joystick
+  await ready();
+  await T(() => { const g = window.__game, a = g.player, d = g._spawnDrone(0); d.pos.set(a.S.pos.x, 4.2, a.S.pos.z - 5); d.prev.copy(d.pos); d.tick = () => { d.lockPoint.copy(d.pos); for (const h of d.hurt) h.c.copy(d.pos); }; d.lockPoint.copy(d.pos); window.__testDrone = d; });
+  await tap('lock'); await T(() => T.step(25));
+  S.droneLock = await T(() => ({ ...T.st(), drone: window.__game.player.lock === window.__testDrone }));
+  await joyHold(0, 1); S.droneFwd = await T(() => T.run(60));
+  await joyHold(1, 0); S.droneRight = await T(() => T.run(60));
+  await releaseAll(); await tap('lock');
+  await T(() => { const g = window.__game, d = window.__testDrone; g.combat.remove(d); d.dispose(); g.enemies.splice(g.enemies.indexOf(d), 1); window.__testDrone = null; });
+  check('drone acima travado', S.droneLock.drone, S.droneLock);
+  check('drone travado: frente anda', S.droneFwd.fwd > 3, S.droneFwd);
+  check('drone travado: direita anda', S.droneRight.side > 2, S.droneRight);
+  await releaseAll(); await T(() => { const a = window.__game.player; if (a.lock) { a.lock = null; a.lockAcq = 0; } });
+  // teclado: W + T
+  await ready();
+  await page.keyboard.down('KeyW'); await T(() => T.step(30)); await page.keyboard.press('KeyT');
+  S.kbLocked = await T(() => T.run(150)); await page.keyboard.up('KeyW');
+  check('teclado: W com trava move', S.kbLocked.dist > 3, S.kbLocked);
+  await page.keyboard.press('KeyT'); await T(() => T.step(2));
+}
+
+// ---------- 2) dash e pernas ----------
+if (want('dash')) {
+  log('cenário: dash');
+  const S = {};
+  // after: quadros medidos depois do dash (travado, o alvo fica a ~8 m e encostar nele encerra a passada de propósito)
+  const dashCase = async (label, how, afterN = 150) => {
+    await ready();
+    await joyHold(0, 1);
+    const before = await T(() => T.run(60));
+    await how();
+    const during = await T(() => T.run(28));
+    const after = await T((n) => T.run(n), afterN);
+    await up(1);
+    await T(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 77, pointerType: 'touch', bubbles: true })));
+    const settle = await T(() => T.run(60));
+    S[label] = { before, during, after, settle };
+    check(`${label}: corre antes`, before.steps.L + before.steps.R >= 2, before.steps);
+    check(`${label}: dash aconteceu`, during.maxSpeed > 9 || during.dist > 3, during);
+    const minSteps = afterN >= 150 ? 3 : 2;
+    check(`${label}: pernas voltam a andar após o dash`, after.steps.L >= minSteps && after.steps.R >= minSteps && after.movingFrac > 0.8, after);
+    check(`${label}: continua andando após o dash`, after.dist > afterN * 0.04, after);
+    check(`${label}: as duas pernas fazem passada completa (amplitude > 0,6 m)`, after.amp.L > 0.6 && after.amp.R > 0.6, after.amp);
+    check(`${label}: nenhum pé preso esticado (afastamento < 1,1 m)`, after.maxOff < 1.1, after.maxOff);
+    check(`${label}: pose de dash (pés não arrastados no limite)`, during.maxOff < 1.1, during.maxOff);
+    check(`${label}: para ao soltar`, settle.avgSpeed < 3 && settle.mode === 'ground', settle);
+  };
+  await dashCase('dash botão', async () => { await tap('dash'); });
+  await dashCase('dash gesto', async () => {
+    await releaseAll();
+    await T(([jx, jy, r]) => new Promise((res) => {
+      const g = window.__game, el = g.hud.C.joy, id = 77;
+      const ev = (t, x, y) => new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: true });
+      // na mesma tarefa: no navegador de teste (renderização por software) um setTimeout de 30 ms leva ~300 ms
+      el.dispatchEvent(ev('pointerdown', jx, jy));
+      window.dispatchEvent(ev('pointermove', jx, jy - r * 0.6));
+      window.dispatchEvent(ev('pointermove', jx, jy - r * 1.3)); res();
+    }), [joy.x, joy.y, R]);
+    S.gestureDash = await T(() => ({ pressed: !!window.__game.input.edges.has('dash'), dir: window.__game.input.dashDir }));
+  });
+  await dashCase('dash travado', async () => { await tap('lock'); await T(() => T.step(30)); await tap('dash'); }, 70);
+  await tap('lock'); await T(() => T.step(2));
+  // dash parado (para trás) e dashes seguidos
+  await ready();
+  await tap('dash'); S.backdash = await T(() => T.run(40));
+  S.backdashAfter = await T(() => T.run(60));
+  check('dash parado: volta a ficar de pé com pés plantados', S.backdashAfter.mode === 'ground' && S.backdashAfter.avgSpeed < 2, S.backdashAfter);
+  await ready(1.5, 34);
+  await joyHold(0, 1);
+  for (let i = 0; i < 3; i++) { await tap('dash'); await T(() => T.step(40)); }
+  S.multiAfter = await T(() => T.run(120));
+  check('3 dashes seguidos: pernas andam depois', S.multiAfter.steps.L >= 2 && S.multiAfter.steps.R >= 2 && S.multiAfter.dist > 5, S.multiAfter);
+  // dash no ar
+  await ready(1.5, 30);
+  await joyHold(0, 1); await T(() => T.step(30));
+  await tap('jump'); await T(() => T.step(14)); S.airState = await T(() => T.st()); await tap('dash'); await T(() => T.step(60));
+  S.airAfter = await T(() => T.run(120));
+  check('dash no ar: pernas andam depois de aterrissar', S.airAfter.steps.L >= 2 && S.airAfter.steps.R >= 2 && S.airAfter.dist > 5, S.airAfter);
+  await up(1);
+  // teclado: Shift
+  await ready();
+  await page.keyboard.down('KeyW'); await T(() => T.step(40)); await page.keyboard.press('ShiftLeft'); await T(() => T.step(28));
+  S.kbAfter = await T(() => T.run(120)); await page.keyboard.up('KeyW');
+  check('teclado: pernas andam após Shift', S.kbAfter.steps.L >= 3 && S.kbAfter.steps.R >= 3, S.kbAfter);
+  await shot('c_dash_after.png');
+  Rz.scenarios.dash = S;
+}
+
+// ---------- 3) ações em movimento ----------
+if (want('actions')) {
+  log('cenário: ações em movimento');
+  const S = {};
+  const act = async (label, how, settleTicks = 70) => {
+    await ready();
+    await joyHold(0, 1); await T(() => T.step(40));
+    await how();
+    await T((n) => T.step(n), settleTicks);
+    const after = await T(() => T.run(120));
+    S[label] = after;
+    check(`${label}: anda e pernas animam depois`, after.dist > 4 && after.steps.L >= 2 && after.steps.R >= 2 && after.amp.L > 0.5 && after.amp.R > 0.5 && after.maxOff < 1.1, after);
+  };
+  await act('pulo', async () => { await tap('jump'); }, 80);
+  await act('ataque leve', async () => { await tap('atk'); });
+  await act('combo 3 ataques', async () => { for (let i = 0; i < 3; i++) { await tap('atk'); await T(() => T.step(14)); } }, 80);
+  await act('ataque pesado (segurar)', async () => { const b = await T(() => T.btn('atk')); await down(2, b.x, b.y); await T(() => T.step(50)); await up(2); }, 90);
+  await act('defesa (segurar/soltar)', async () => { const b = await T(() => T.btn('def')); await down(2, b.x, b.y); await T(() => T.step(40)); await up(2); });
+  await act('mira liga/desliga', async () => { await tap('aim'); await T(() => T.step(40)); await tap('aim'); });
+  await act('troca de arma', async () => { await T(() => window.__game.input.press('swap')); }, 80);
+  await act('troca de volta', async () => { await T(() => window.__game.input.press('w1')); }, 80);
+  await act('habilidade', async () => { await tap('ab'); }, 90);
+  // tiro com o fuzil enquanto anda e trava
+  await act('fuzil + trava + tiro', async () => { await T(() => window.__game.input.press('w2')); await T(() => T.step(60)); await tap('lock'); const b = await T(() => T.btn('atk')); await down(2, b.x, b.y); await T(() => T.step(40)); await up(2); await tap('lock'); await T(() => window.__game.input.press('w1')); }, 80);
+  await up(1);
+  Rz.scenarios.actions = S;
+}
+
+// ---------- 4) empurrar caixas ----------
+if (want('props')) {
+  log('cenário: empurrar a pilha de caixas');
+  const crates = () => T(() => window.__game.world.bodies.filter((b) => b.matName === 'wood').map((b) => ({ x: +b.pos.x.toFixed(3), y: +b.pos.y.toFixed(3), z: +b.pos.z.toFixed(3), v: +b.vel.length().toFixed(2), sl: b.sleeping, ok: [b.pos.x, b.pos.y, b.pos.z].every(Number.isFinite) })));
+  await ready(-3.85, 28.5);
+  const c0 = await crates();
+  await joyHold(0, 1);
+  let vmax = 0;
+  const push = await T(() => { let vm = 0; const r = T.run(200); for (const b of window.__game.world.bodies) vm = Math.max(vm, b.vel.length()); return { ...r, vm }; });
+  vmax = push.vm;
+  await up(1); await joyHold(0, -1); const back = await T(() => T.run(60)); await up(1);
+  await T(() => T.step(300));
+  const c1 = await crates();
+  const moved = Math.max(...c1.map((c, i) => Math.hypot(c.x - c0[i].x, c.z - c0[i].z)));
+  Rz.scenarios.props = { c0, c1, push, back, moved };
+  check('caixas: pilha parada fica de pé (de cima em y≈1,5)', c0.filter((c) => c.y > 1.4).length === 3 && c0.every((c) => c.ok), c0);
+  check('caixas: robô empurra a pilha', moved > 0.2, { moved: +moved.toFixed(2) });
+  check('caixas: pernas andam enquanto empurra', push.steps.L >= 2 && push.steps.R >= 2, push.steps);
+  check('caixas: sem explosão de velocidade', vmax < 15, { vmax: +vmax.toFixed(2) });
+  check('caixas: nenhuma afunda no chão ou em outra', c1.every((c) => c.ok && c.y > 0.45) && c1.every((a, i) => c1.every((b, j) => i === j || Math.abs(a.x - b.x) > 0.9 || Math.abs(a.y - b.y) > 0.9 || Math.abs(a.z - b.z) > 0.9)), c1);
+  check('caixas: param e dormem depois', c1.every((c) => c.sl || c.v < 0.2), c1.map((c) => c.v));
+  check('caixas: robô recua depois de empurrar', back.fwd < -1.5, back);
+  // bloco de pedra de 1400 kg (não se move com 9 kN): andar contra ele não pode deixar perna esticada
+  await ready(-6, 36.2);
+  const blk0 = await T(() => { const b = window.__game.world.bodies.find((b) => b.mass === 1400); return [b.pos.x, b.pos.z]; });
+  await joyHold(0, 1);
+  const wall = await T(() => T.run(150));
+  await up(1);
+  const blk1 = await T(() => { const b = window.__game.world.bodies.find((b) => b.mass === 1400); return [b.pos.x, b.pos.z]; });
+  Rz.scenarios.props.wall = wall;
+  check('bloco pesado: robô para contra ele', wall.dist < 3 && Math.hypot(blk1[0] - blk0[0], blk1[1] - blk0[1]) < 0.6, { dist: wall.dist, blk0, blk1 });
+  check('bloco pesado: empurrando parado, nenhuma perna esticada (afastamento < 1,1 m)', wall.maxOff < 1.1, wall);
+}
+
+// ---------- 5) qualidade adaptativa ----------
+if (want('quality')) {
+  log('cenário: qualidade adaptativa');
+  const S = await T(() => {
+    const g = window.__game, Rr = g.R, s = Rr.settings, prevQ = s.quality;
+    s.quality = 'auto'; Rr.adapt = { t: 0, frames: 0, acc: 0, scale: 1, cooldown: 0 };
+    const feed = (sec, ms) => { const n = Math.round(sec * 1000 / ms); for (let i = 0; i < n; i++) Rr.adaptFrame(ms / 1000); return +Rr.adapt.scale.toFixed(2); };
+    const r = {};
+    r.steady60 = feed(20, 16.7);                        // 60 FPS estáveis: não deve reduzir
+    r.hitch = (() => { for (let k = 0; k < 6; k++) { feed(1.5, 16.7); Rr.adaptFrame(0.1); Rr.adaptFrame(0.1); } return +Rr.adapt.scale.toFixed(2); })(); // engasgos isolados
+    r.slow = feed(12, 28);                              // ~36 FPS sustentados: deve reduzir
+    r.minScale = r.slow;
+    r.recover = feed(60, 16.7);                         // desempenho volta (tela 60 Hz): deve voltar
+    r.slow120 = (feed(12, 28), +Rr.adapt.scale.toFixed(2));
+    r.recover120 = feed(60, 8.4);                        // tela 120 Hz
+    s.quality = prevQ; Rr.adapt.scale = 1; Rr.resize();
+    return r;
+  });
+  Rz.scenarios.quality = S;
+  check('qualidade: 60 FPS estáveis não reduz', S.steady60 === 1, S);
+  check('qualidade: engasgos isolados não reduzem', S.hitch === 1, S);
+  check('qualidade: quadros lentos sustentados reduzem', S.slow < 1, S);
+  check('qualidade: piso de resolução ≥ 0,7', S.minScale >= 0.7, S);
+  check('qualidade: volta ao normal quando o desempenho volta (60 Hz)', S.recover === 1, S);
+  check('qualidade: volta ao normal (120 Hz)', S.recover120 === 1, S);
+}
+
+Rz.passed = Rz.checks.filter((c) => c.ok).length; Rz.failed = Rz.checks.filter((c) => !c.ok).map((c) => c.name);
+console.log(JSON.stringify(Rz, null, 1));
+await browser.close(); srv.close();
+process.exit(Rz.failed.length || errs.length ? 2 : 0);

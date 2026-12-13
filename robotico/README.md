@@ -92,7 +92,7 @@ tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de
 ## Testes
 
 ```bash
-# testes de unidade (matemática da autocolisão)
+# testes de unidade (matemática da autocolisão; física de corpos: repouso sem deriva, pilha de caixas, atrito, tombamento)
 node --import ./tests/three-loader.mjs --test tests/*.test.mjs
 # autocolisão no navegador (Playwright + Chromium): sequência com todas as ações, correção ligada (1) ou desligada (0)
 node tools/selfcol_test.mjs 1
@@ -103,6 +103,10 @@ node tools/smoke.mjs /tmp/robotico_smoke --touch
 # Titã Invokar: força os 10 ataques (com o jogador na área e na rota de fuga), fases, desestabilização,
 # superaquecimento, morte/resultados e 60 s de IA; JSON no stdout e capturas no diretório
 node tools/bosstest.mjs /tmp/robotico_boss
+# controles e animação no jogo completo com toques reais (CDP multitoque) e teclado: trava de mira + joystick
+# (frente/lados/trás, encostado no alvo, drone acima), pernas após dash (botão, gesto, travado, no ar, seguidos),
+# ações em movimento, empurrar a pilha de caixas e resolução adaptativa. ONLY=lock,dash,actions,props,quality
+node tools/controltest.mjs /tmp/robotico_controles
 # visualizador do modelo do boss (vistas e poses): tools/bossview.html?grid=1  ·  ?pose=open|roar|rear|claw|walk
 ```
 

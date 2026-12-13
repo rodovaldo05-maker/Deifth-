@@ -70,16 +70,30 @@ export class Renderer {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.dpr = dpr;
   }
-  // qualidade adaptativa: reduz resolução se o quadro passar do orçamento de forma sustentada
+  // qualidade adaptativa (só no modo "auto"): reduz a resolução quando o quadro passa do orçamento de forma
+  // sustentada e VOLTA quando o desempenho volta. Mediana por janela de 2 s (engasgos isolados não contam);
+  // reduz após 2 janelas lentas seguidas e sobe após 2 janelas na taxa da tela (60/120 Hz); piso 0,7.
+  // Se subir e logo precisar descer de novo, segura um teto por 60 s (sem alternar sem parar).
   adaptFrame(dt) {
     if (this.settings.quality !== 'auto') return;
-    const A = this.adapt; A.t += dt; A.frames++; A.acc += dt; A.cooldown -= dt;
+    const A = this.adapt;
+    if (!A.ft) Object.assign(A, { ft: [], t: 0, slowW: 0, fastW: 0, cooldown: Math.max(0, A.cooldown || 0), ceil: 1, ceilT: 0, upT: -1e9, clock: 0 });
+    A.clock += dt; A.cooldown -= dt; A.ceilT -= dt;
+    if (dt <= 0 || dt > 0.25) { A.ft.length = 0; A.t = 0; return; }   // aba oculta, pausa longa: descarta a janela
+    A.ft.push(dt); A.t += dt;
     if (A.t < 2) return;
-    const avg = A.acc / A.frames; A.t = 0; A.frames = 0; A.acc = 0;
-    const budget = (this.settings.fps === 30 ? 1 / 30 : 1 / 60) * 1.2;
+    const ft = A.ft.sort((a, b) => a - b), med = ft[ft.length >> 1];
+    A.ft = []; A.t = 0; A.med = med;
+    const target = this.settings.fps === 30 ? 1 / 30 : 1 / 60;
+    if (med > target * 1.25) { A.slowW++; A.fastW = 0; } else if (med <= target * 1.08) { A.fastW++; A.slowW = 0; } else { A.slowW = 0; A.fastW = 0; }
+    if (A.ceilT <= 0) A.ceil = 1;
     if (A.cooldown > 0) return;
-    if (avg > budget && A.scale > 0.55) { A.scale = Math.max(0.55, A.scale - 0.1); this.resize(); A.cooldown = 3; }
-    else if (avg < budget * 0.7 && A.scale < 1) { A.scale = Math.min(1, A.scale + 0.05); this.resize(); A.cooldown = 5; }
+    if (A.slowW >= 2 && A.scale > 0.7 + 1e-6) {
+      if (A.clock - A.upT < 8) { A.ceil = A.scale - 0.1; A.ceilT = 60; }      // subiu e não aguentou
+      A.scale = Math.max(0.7, +(A.scale - 0.1).toFixed(2)); A.slowW = 0; A.cooldown = 3.5; this.resize();
+    } else if (A.fastW >= 2 && A.scale < Math.min(1, A.ceil) - 1e-6) {
+      A.scale = Math.min(1, A.ceil, +(A.scale + 0.1).toFixed(2)); A.fastW = 0; A.cooldown = 3.5; A.upT = A.clock; this.resize();
+    }
   }
   render() { this.composer.render(); }
 }

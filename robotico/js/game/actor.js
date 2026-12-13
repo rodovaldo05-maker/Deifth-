@@ -17,6 +17,9 @@ import { newHitId } from './combat.js';
 
 const UPV = new V3(0, 1, 0);
 const _v = Array.from({ length: 14 }, () => new V3());
+// vetores exclusivos do controle (direção do joystick e da mira): funções auxiliares chamadas no meio do tick
+// (trava de alvo, ações) usam _v e não podem sobrescrever a direção desejada
+const _wish = new V3(), _chest = new V3(), _aimDir = new V3(), _lk = [new V3(), new V3()];
 const _q = new Q();
 // guarda das armas: soquete e transformação local (arma: +Z frente, +Y dorso)
 // dir: para onde aponta a arma (+Z); up: dorso da arma (+Y). Lado fino da arma voltado para o corpo.
@@ -178,15 +181,15 @@ export class MechActor {
     const mx = inp.move ? inp.move.x : 0, my = inp.move ? inp.move.y : 0;
     let mag = Math.min(1, Math.hypot(mx, my));
     if (mag < 0.12) mag = 0;
-    const wish = _v[0].set(sy * my - cy * mx, 0, cy * my + sy * mx);
+    const wish = _wish.set(sy * my - cy * mx, 0, cy * my + sy * mx);
     if (wish.lengthSq() > 1e-6) wish.normalize(); else wish.set(0, 0, 0);
     if (inp.walk) mag = Math.min(mag, ch.gait.walkFrac + 0.05);
     // ---- mira / travamento ----
     if (inp.aimPoint) this.aimPoint.copy(inp.aimPoint);
     if (inp.lockPressed) this._toggleLock(ctx, inp);
     this._updateLock(dt, ctx);
-    const chest = this.rig.bones.chest.getWorldPosition(_v[1]);
-    const aimDir = _v[2];
+    const chest = this.rig.bones.chest.getWorldPosition(_chest);
+    const aimDir = _aimDir;
     if (this.lock && this.lockAcq >= 1) aimDir.subVectors(this.lock.lockPoint, chest);
     else aimDir.subVectors(this.aimPoint, chest);
     if (aimDir.lengthSq() < 0.01) this.forward(aimDir);
@@ -225,6 +228,7 @@ export class MechActor {
     const align = strafe ? 1 : 0.3 + 0.7 * Math.max(0, Math.cos(angleDiff(S.yaw, faceYaw)));
     const curve = mag > 0 ? Math.pow(mag, 1.15) : 0;
     const target = _v[3].copy(wish).multiplyScalar(speed * curve * align * moveScale);
+    (this.driveVel || (this.driveVel = new V3())).copy(target); // intenção de movimento (para empurrar props)
     const hv = _v[4].set(S.vel.x, 0, S.vel.z);
     const mu = this.world && this.groundCol ? this.groundCol.material.friction : 0.9;
     const grip = clamp(mu / 0.6, 0.08, 1);
@@ -643,13 +647,17 @@ export class MechActor {
     const n = c.normal; // aponta da caixa para o robô
     const push = _v[9].set(-n.x, 0, -n.z); if (push.lengthSq() < 1e-4) return; push.normalize();
     const vrel = (S.vel.x - b.vel.x) * push.x + (S.vel.z - b.vel.z) * push.z;
-    if (vrel <= 0) return;
+    // empurra pela intenção (joystick), não só pela velocidade que sobrou: o contato zera a velocidade do robô
+    // contra a caixa a cada passo e sobrava ~800 N, menos que o atrito de duas caixas empilhadas
+    const dv = this.driveVel ? this.driveVel.x * push.x + this.driveVel.z * push.z : 0;
+    const vpush = Math.max(vrel, dv - (b.vel.x * push.x + b.vel.z * push.z));
+    if (vpush <= 0) return;
     const Fmax = 9000 * this.sys.forceMul;          // força limitada
-    const J = Math.min(Fmax * dt, vrel * Math.min(b.mass, this.mass) * 0.6);
+    const J = Math.min(Fmax * dt, vpush * Math.min(b.mass, this.mass) * 0.6);
     b.applyImpulse(push.clone().multiplyScalar(J), c.point);
     // resistência: corpo pesado freia o robô
     const k = clamp(b.mass / (b.mass + this.mass), 0, 0.9);
-    S.vel.x -= push.x * vrel * k * 0.5; S.vel.z -= push.z * vrel * k * 0.5;
+    if (vrel > 0) { S.vel.x -= push.x * vrel * k * 0.5; S.vel.z -= push.z * vrel * k * 0.5; }
   }
 
   // ---------- pós-pose: varredura da lâmina, disparo pela boca real, volumes de dano ----------
@@ -696,11 +704,11 @@ export class MechActor {
   // ---------- travamento de alvo (assistência) ----------
   _toggleLock(ctx, inp) {
     if (this.lock) { this.lock = null; this.lockAcq = 0; this.events.push({ type: 'lock', on: false }); return; }
-    const camF = _v[0].set(Math.sin(inp.camYaw || 0), 0, Math.cos(inp.camYaw || 0));
+    const camF = _lk[0].set(Math.sin(inp.camYaw || 0), 0, Math.cos(inp.camYaw || 0));
     let best = null, bs = -Infinity;
     const range = 42 * this.sys.aimMul;
     for (const e of ctx.combat.enemiesOf(this.team)) {
-      const to = _v[1].subVectors(e.lockPoint || e.center, this.S.pos); const d = to.length(); if (d > range) continue;
+      const to = _lk[1].subVectors(e.lockPoint || e.center, this.S.pos); const d = to.length(); if (d > range) continue;
       to.y = 0; to.normalize();
       const s = to.dot(camF) * 2 - d / range + (e.isBoss ? 0.4 : 0);
       if (to.dot(camF) < 0.2) continue;
@@ -716,7 +724,7 @@ export class MechActor {
     this.lockAcq = Math.min(1, this.lockAcq + dt / (0.35 / (1 + (this.mods.lockSpeed || 0))) * this.sys.aimMul);
     const p = L.lockPoint || L.center;
     const d = p.distanceTo(this.center);
-    const dir = _v[0].subVectors(p, this.center).normalize();
+    const dir = _lk[0].subVectors(p, this.center).normalize();
     const occl = this.world.raycast(this.center, dir, d - 0.5, { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'boss' });
     if (occl || d > 50) this.lockLost += dt; else this.lockLost = 0;
     if (this.lockLost > 1.5) { this.lock = null; this.events.push({ type: 'lock', on: false }); }

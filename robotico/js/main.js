@@ -469,6 +469,9 @@ class Game {
       }
     }
     this.combat.events.length = 0;
+    // impactos de props (caixas caindo, tombando): som e poeira; antes a fila nunca era consumida e só crescia
+    for (const e of this.world.events) { const k = clamp(e.speed / 9, 0.15, 0.8); V.dust(e.point, e.material, e.speed > 4 ? 5 : 2, 0.35, 0.45); A.impact(e.point, e.material, k); }
+    this.world.events.length = 0;
   }
   _abilityFx(a, e) {
     const V = this.vfx, A = this.audio, def = a.coreDef, p = e.pos;

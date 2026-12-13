@@ -38,7 +38,9 @@ export class TouchControls {
     e.preventDefault(); e.stopPropagation();
     const el = id === 'look' ? this.pad : this.hud.C[id];
     try { el.setPointerCapture(e.pointerId); } catch { /* ponteiro já liberado */ }
-    const p = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), el };
+    // horário do próprio evento (não o de processamento): eventos de toque chegam alinhados ao quadro
+    const ts = e.timeStamp || performance.now();
+    const p = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: ts, ts, el };
     this.ptr.set(e.pointerId, p);
     if (this.editing) { if (id !== 'look') { p.drag = true; el.classList.add('down'); } return; }
     if (id !== 'look') { el.classList.add('down'); this._vib(id === 'atk' ? 12 : 8); }
@@ -59,7 +61,7 @@ export class TouchControls {
   _move(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     e.preventDefault();
-    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.ts = e.timeStamp || performance.now();
     if (this.editing) { if (p.drag) this._dragTo(p); return; }
     if (p.id === 'joy') this._joy(p);
     // arrastar em área livre, no ataque ou na mira gira a câmera (mirar enquanto ataca)
@@ -68,7 +70,7 @@ export class TouchControls {
       this.input.addLook(dx * k, dy * k * (this.settings.invertY ? -1 : 1));
     }
   }
-  _up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); this._release(p); }
+  _up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; p.ts = e.timeStamp || performance.now(); this.ptr.delete(e.pointerId); this._release(p); }
   _release(p) {
     if (p.el && p.id !== 'look') p.el.classList.remove('down');
     if (this.editing) { if (p.drag) this._saveLayout(p); return; }
@@ -76,7 +78,7 @@ export class TouchControls {
     if (p.id === 'joy') { I.setTouchMove(0, 0, false); const k = this.hud.C.joy.querySelector('.knob'); k.style.transform = ''; this.hud.C.joy.classList.remove('run'); this._jprev = null; }
     else if (p.id === 'atk') I.setTouchHeld('attack', false);
     else if (p.id === 'def') I.setTouchHeld('defend', false);
-    else if (p.id === 'aim' && performance.now() - p.t0 > 450 && Math.hypot(p.x - p.x0, p.y - p.y0) > 30) { this.aimToggle = false; I.setTouchHeld('aim', false); } // segurar+arrastar = mira momentânea
+    else if (p.id === 'aim' && (p.ts || performance.now()) - p.t0 > 450 && Math.hypot(p.x - p.x0, p.y - p.y0) > 30) { this.aimToggle = false; I.setTouchHeld('aim', false); } // segurar+arrastar = mira momentânea
   }
   _joy(p) {
     const c = this.hud.C.joy._c; if (!c) return;
@@ -87,11 +89,11 @@ export class TouchControls {
     if (mag < 0.12) { x = 0; y = 0; } else { const k = (mag - 0.12) / 0.88 / mag; x *= k; y *= k; }
     this.input.setTouchMove(x, y, true);
     this.hud.C.joy.classList.toggle('run', mag > 0.9);
-    // gesto de dash: empurrão rápido do centro até a borda
-    const now = performance.now();
+    // gesto de dash: empurrão rápido do centro até a borda (janela de 150 ms entre os eventos de toque)
+    const now = p.ts || performance.now();
     if (this.settings.dashGesture) {
       if (!this._jprev || mag < 0.3) this._jprev = { t: now, m: mag };
-      else if (mag > 0.97 && this._jprev.m < 0.3 + 1e-6 && now - this._jprev.t < 110) { this.input.dashDir = { x, y }; this.input.press('dash'); this._jprev = { t: now, m: 1 }; this._vib(15); }
+      else if (mag > 0.97 && this._jprev.m < 0.3 + 1e-6 && now - this._jprev.t < 150) { this.input.dashDir = { x, y }; this.input.press('dash'); this._jprev = { t: now, m: 1 }; this._vib(15); }
     }
   }
   // ===== edição de layout =====

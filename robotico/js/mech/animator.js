@@ -68,7 +68,7 @@ export class MechAnimator {
     for (const f of Object.values(this.feet)) {
       const p = this._idealFoot(S.pos, S.yaw, f.s, _v[0]);
       this._ground(p, f);
-      f.pos.copy(p); f.yaw = S.yaw; f.planted = true; f.swing = false; f.idleStep = false; f.heel = 0; f.pitch = 0;
+      f.pos.copy(p); f.air.copy(p); f.yaw = S.yaw; f.planted = true; f.swing = false; f.idleStep = false; f.heel = 0; f.pitch = 0;
       f.normal.copy(f.toNormal);
     }
     this.prevYaw = S.yaw; this.moving = false; this.initialized = true;
@@ -103,7 +103,10 @@ export class MechAnimator {
     rig.root.quaternion.setFromAxisAngle(UPV, S.yaw);
     rig.root.updateMatrixWorld();
 
-    if (S.mode === 'ragdoll') { this.mode = 'ragdoll'; this.initialized = false; return this._snapshot(); }
+    if (S.mode === 'ragdoll') { this.mode = 'ragdoll'; this.initialized = false; this.prevMode = S.mode; return this._snapshot(); }
+    // entrada/saída do dash: mistura curta a partir da pose atual (pernas não estalam entre corrida e impulso)
+    if ((S.mode === 'dash') !== (this.prevMode === 'dash') && this.initialized && !(this.blendFrom && this.blendDur > 0.15)) this.beginBlend(0.12);
+    this.prevMode = S.mode;
     if (S.mode === 'recover') { this._recover(dt, S); this.selfCol.resolve(this, S); return this._snapshot(); }
     this.mode = 'loco';
 
@@ -136,11 +139,17 @@ export class MechAnimator {
     }
     // aterrissagem: planta os pés no chão real
     for (const f of Object.values(feet)) if (!f.planted && !f.swing) {
-      f.pos.copy(f.air); this._ground(f.pos, f); f.normal.copy(f.toNormal); f.planted = true; f.yaw = S.yaw; f.heel = 0;
+      const ideal = this._idealFoot(S.pos, S.yaw, f.s, _v[9]);
+      const far = Math.hypot(f.air.x - ideal.x, f.air.z - ideal.z) > d.legLen * 0.9;
+      f.pos.copy(far ? ideal : f.air); this._ground(f.pos, f); f.normal.copy(f.toNormal); f.planted = true; f.yaw = S.yaw; f.heel = 0;
       f.local.copy(f.pos); if (f.collider) f.collider.toLocal(f.pos, f.local);
       this.events.push({ type: 'step', side: f.side, pos: f.pos.clone(), mat: f.matName, strength: 1.4 });
     }
-    const wantMove = (hs > 0.3 || S.moveMag > 0.15) && !S.braceFeet;
+    // empurrando contra algo sem sair do lugar (parede, boneco, caixa pesada): encerra o ciclo e deixa os
+    // passos de acomodação trazerem os pés para baixo do corpo; senão o pé da frente ficava plantado ~1,2 m
+    // adiante com a perna esticada no limite enquanto a cadência lenta não chegava ao balanço
+    this.blockT = S.moveMag > 0.15 && hs < 0.4 ? (this.blockT || 0) + dt : 0;
+    const wantMove = (hs > 0.3 || (S.moveMag > 0.15 && this.blockT < 0.25)) && !S.braceFeet;
     // "passadas/s" do guia = ciclos completos (esq.+dir.) por segundo na corrida; cadência cai ao andar
     const fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2));
     const duty = lerp(0.64, 0.4, smooth(sf));
@@ -168,18 +177,29 @@ export class MechAnimator {
       const u = (this.phase + off) % 1;
       if (this.moving) {
         const inSwing = u >= duty;
-        if (inSwing && f.planted && !f.idleStep) {
+        if (!inSwing) f.skipSwing = false;
+        if (inSwing && f.planted && !f.idleStep && !f.skipSwing) {
           // só levanta se necessário quando está parando
           const ideal = this._idealFoot(S.pos, S.yaw, f.s, _v[3]);
           const need = wantMove || f.pos.distanceTo(ideal) > 0.12;
-          if (need) this._liftOff(f, S);
+          // retomada em velocidade (fim do dash, aterrissagem correndo): se a janela de balanço já passou da
+          // metade, o pé espera o próximo ciclo em vez de "teleportar" para o fim do passo
+          const t0 = (u - duty) / (1 - duty);
+          if (need && t0 > 0.5) f.skipSwing = true;
+          else if (need) { this._liftOff(f, S); f.t0 = t0 > 0.08 ? t0 : 0; f.t = t0; }
         }
         if (f.swing && !f.idleStep) {
-          f.t = inSwing ? (u - duty) / (1 - duty) : 1;
+          // o tempo do balanço só avança e com velocidade limitada: a janela de balanço depende da velocidade
+          // (duty 0,40 correndo → 0,64 parado) e uma parada brusca (colisão, fim do dash) a deslocava sob o pé,
+          // que era plantado no mesmo quadro no alvo de corrida (~1,6 m adiante, "teletransporte")
+          const tw = inSwing ? (u - duty) / (1 - duty) : 1;
+          f.t = clamp(tw, f.t, f.t + dt / 0.16);
+          // balanço iniciado no meio da janela: tempo reescalado para 0..1 (trajetória completa, mais rápida)
+          const tt = f.t0 ? clamp((f.t - f.t0) / (1 - f.t0), 0, 1) : f.t;
           const remaining = (1 - f.t) * swingDur;
           this._target(f, S, remaining, stanceDur, wantMove);
-          this._swingPose(f, f.t, sf);
-          if (!inSwing || f.t >= 0.999) this._plant(f, S, sf);
+          this._swingPose(f, tt, sf);
+          if (f.t >= 0.999) { f.t0 = 0; this._plant(f, S, sf); }
         } else if (f.planted) {
           // rolamento do pé no fim do apoio (calcanhar sobe, ponta fica)
           const st = u < duty ? u / duty : 1;
@@ -193,7 +213,8 @@ export class MechAnimator {
     if (S.correctiveStep && !this.moving) { this._forceStep(S.correctiveStep, S); S.correctiveStep = null; }
   }
   _liftOff(f, S) {
-    f.planted = false; f.swing = true; f.t = 0; f.from.copy(f.pos); f.fromYaw = f.yaw; f.lift = this.ch.gait.lift;
+    // destino renovado a cada passo: nunca reaproveita o alvo de um passo antigo (antes de dash/salto)
+    f.planted = false; f.swing = true; f.t = 0; f.t0 = 0; f.fresh = true; f.from.copy(f.pos); f.to.copy(f.pos); f.fromYaw = f.yaw; f.lift = this.ch.gait.lift;
     f.startHeel = f.heel;
   }
   _target(f, S, remaining, stanceDur, wantMove) {
@@ -217,7 +238,7 @@ export class MechAnimator {
     this._ground(tgt, f);
     // degrau alto demais: mantém altura atual
     if (tgt.y - S.pos.y > 0.55) tgt.y = S.pos.y;
-    f.to.lerp(tgt, f.t < 0.05 ? 1 : 0.35);
+    f.to.lerp(tgt, f.fresh || f.t < 0.05 ? 1 : 0.35); f.fresh = false;
     f.to.y = tgt.y;
     f.toYaw = yawP;
   }
@@ -421,7 +442,8 @@ export class MechAnimator {
   }
   _legs(dt, S) {
     const b = this.rig.bones, d = this.d;
-    const grounded = S.grounded && S.mode !== 'air';
+    // mesma regra de _gait: no dash os pés saem do apoio e assumem a pose de impulso
+    const grounded = S.grounded && S.mode !== 'air' && S.mode !== 'dash';
     const yaw = S.yaw;
     const fwd = _v[0].set(Math.sin(yaw), 0, Math.cos(yaw));
     const left = _v[1].set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -440,8 +462,10 @@ export class MechAnimator {
         footQ.copy(qf).multiply(pitchQ);
       } else {
         // ar: pernas recolhidas; pré-contato estende os pés em direção ao chão estimado
-        const tuck = S.airTuck ?? 0.5;
-        const pre = S.preContact ?? 0;
+        // dash rente ao chão: pernas quase estendidas (passada longa), sem recolher como num salto
+        const groundDash = S.mode === 'dash' && S.grounded;
+        const tuck = groundDash ? 0.22 : S.airTuck ?? 0.5;
+        const pre = groundDash ? 0 : S.preContact ?? 0;
         const air = _v[5].set(f.s * d.hipW * 1.1, 0, 0.05 + (f.s > 0 ? 0.08 : -0.04) * tuck);
         air.applyAxisAngle(UPV, yaw);
         const legDrop = d.legLen * lerp(lerp(0.92, 0.62, tuck * this.ch.jump.tuck), 0.97, pre);
@@ -840,7 +864,8 @@ export class MechAnimator {
     if (this.blendPelvisPos) this.rig.bones.pelvis.position.lerpVectors(this.blendPelvisPos, this.rig.bones.pelvis.position.clone(), k);
     for (let i = 0; i < this.bonesList.length; i++) {
       const bn = this.bonesList[i];
-      bn.quaternion.copy(this.blendFrom[i]).slerp(_q[7].copy(bn.quaternion), k);
+      const cur = _q[7].copy(bn.quaternion);          // pose nova (antes de sobrescrever com a antiga)
+      bn.quaternion.copy(this.blendFrom[i]).slerp(cur, k);
     }
     this.rig.root.updateMatrixWorld(true);
   }
