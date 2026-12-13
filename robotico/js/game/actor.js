@@ -14,14 +14,14 @@ import { derive } from '../data/chassis.js';
 import { WEAPON_BY_ID, UNARMED, moduleEffects } from '../data/equipment.js';
 import { comboFor, authFrame, CONTACT, UNARMED_TIMING, COMBO_RESET, BUFFER_TICKS } from '../mech/unarmed.js';
 import { EMOTES, IDLES, IDLE_START, IDLE_REPEAT } from '../mech/emotes.js';
-import { FINISHERS } from '../mech/finisher.js';
+import { FINISHERS, FINISHERS_SPECIAL } from '../mech/finisher.js';
 import { PERFECT, parryable, COUNTER_RANGE, REVERSAO, REVERSAO_ESP, BLADE_COUNTER, RIFLE_COUNTER, CANNON_COUNTER } from '../mech/counter.js';
 import { InternalSystems, PART_GROUPS, conditionBand } from './systems.js';
 import { CoreController } from './cores.js';
 import { newHitId } from './combat.js';
 
 const UPV = new V3(0, 1, 0);
-const _v = Array.from({ length: 14 }, () => new V3());
+const _v = Array.from({ length: 18 }, () => new V3());
 // vetores exclusivos do controle (direção do joystick e da mira): funções auxiliares chamadas no meio do tick
 // (trava de alvo, ações) usam _v e não podem sobrescrever a direção desejada
 const _wish = new V3(), _chest = new V3(), _aimDir = new V3(), _lk = [new V3(), new V3()];
@@ -242,7 +242,7 @@ export class MechActor {
     let faceYaw = S.yaw;
     if (act && act.kind === 'blade') { if (S.locked && act.frame < 12) faceYaw = yawFromDir(aimDir); else if (mag > 0 && act.frame < 6) faceYaw = yawFromDir(wish); }
     else if (act && act.kind === 'strike') { if (S.locked) faceYaw = yawFromDir(aimDir); else if (mag > 0) faceYaw = yawFromDir(wish); }
-    if (act && act.kind === 'finisher') faceYaw = act.committed ? S.yaw : yawFromDir(_v[9].subVectors(act.target.base || act.target.center, S.pos).setY(0));   // finalização: alvo reservado
+    if (act && act.kind === 'finisher') faceYaw = act.committed ? S.yaw : yawFromDir(_v[9].subVectors(act.F.face && act.target.finisherFace ? act.target.finisherFace(act.F.face(act.frame), _v[15]) : act.target.base || act.target.center, S.pos).setY(0));   // finalização: alvo reservado
     else if (act && (act.kind === 'counter' || act.counter) && act.target.alive) faceYaw = yawFromDir(_v[9].subVectors(act.target.lockPoint || act.target.center, S.pos).setY(0));   // contra: alvo reservado
     else if (strafe) faceYaw = yawFromDir(aimDir);
     else if (mag > 0) faceYaw = yawFromDir(wish);
@@ -643,18 +643,24 @@ export class MechActor {
     }
   }
   // ---------- finalização cinematográfica (cap. 21; ficha G) ----------
-  _finishDef() { return FINISHERS[this.ch.id] || FINISHERS.vanguard; }
+  _finishDef(tg) {
+    const sp = tg && tg.finisherKind && (FINISHERS_SPECIAL[this.ch.id] || FINISHERS_SPECIAL.vanguard);
+    return (sp && sp[tg.finisherKind]) || FINISHERS[this.ch.id] || FINISHERS.vanguard;
+  }
   _finishCandidate(ctx) {
-    const S = this.S, F = this._finishDef();
+    const S = this.S;
     if (!ctx || !ctx.combat || S.mode !== 'ground' || !S.grounded || this.dash || this.jump || this.dead) return null;
     if (this.act && this.act.kind === 'finisher') return null;
     let best = null, bd = Infinity;
     for (const e of ctx.combat.enemiesOf(this.team)) {
-      if (!e.finishable || !e.finishable(this, F.hpFrac)) continue;
-      const d = this._targetDist(e); if (d > F.range || d >= bd) continue;
+      if (!e.finishable) continue;
+      const F = this._finishDef(e);
+      if (!e.finishable(this, F.hpFrac)) continue;
+      // chefes informam a distância até a posição de apoio (Infinity sem rota livre)
+      const d = e.finisherDist ? e.finisherDist(this) : this._targetDist(e); if (d > F.range || d >= bd) continue;
       // trajetória livre entre os corpos (sem parede/obstáculo no caminho)
       const to = _v[12].subVectors(e.center, this.center); const L = to.length();
-      if (L > 0.3 && this.world.raycast(this.center, to.divideScalar(L), Math.max(0, L - 0.7), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' || c.tag === 'boss' })) continue;
+      if (!e.finisherDist && L > 0.3 && this.world.raycast(this.center, to.divideScalar(L), Math.max(0, L - 0.7), { bodies: false, ignore: (c) => c.tag === 'actor' || c.tag === 'dummy' || c.tag === 'boss' })) continue;
       best = e; bd = d;
     }
     return best;
@@ -664,7 +670,7 @@ export class MechActor {
     if (this.dash || this.jump || !S.grounded || S.mode !== 'ground') return false;
     if (this.act && !this._cancelable()) return false;
     if (!tg.finisherReserve(this)) return false;   // reservado por outro jogador
-    const F = this._finishDef();
+    const F = this._finishDef(tg);
     if (this.act) this._endAction(true);
     this.strikeTail = null; this.cannon = null; S.charge = 0; this.counterTok = null;
     const w = this.weapon;
@@ -676,6 +682,13 @@ export class MechActor {
   // aproximação por passadas até a distância ideal (sem teleporte) e passo curto de recuo no fim
   _finisherVel(a, out) {
     const F = a.F, S = this.S, tg = a.target, f = a.frame;
+    if (F.moves) {   // posições de apoio informadas pelo alvo (chefes): passos até cada uma na sua janela
+      out.set(0, 0, 0);
+      const m = F.moves.find((m) => f >= m[0] && f < m[1]); if (!m || !tg.finisherStand) return;
+      const p = tg.finisherStand(m[2], this, _v[13]); const dir = _v[14].set(p.x - S.pos.x, 0, p.z - S.pos.z); const d = dir.length();
+      if (d > 0.04) out.copy(dir.divideScalar(d)).multiplyScalar(clamp(d * 5.5, 0, 3.4) * smooth(clamp((f - m[0]) / 4, 0, 1)));
+      return;
+    }
     if (f < F.approach) {
       const b = tg.base || tg.feet || tg.center;
       const dir = _v[13].set(b.x - S.pos.x, 0, b.z - S.pos.z); const d = dir.length(); if (d < 1e-4) return;
@@ -714,8 +727,11 @@ export class MechActor {
     const live = !!tg.finisherSocket && (tg.alive || a.committed);
     const toT = _v[10].subVectors(tg.center, this.center).setY(0).normalize();
     fin.lh.w = live ? clamp(sampleKeys(F.aimL, f), 0, 1) : 0; fin.rh.w = live ? clamp(sampleKeys(F.aimR, f), 0, 1) : 0;
-    if (fin.lh.w > 0) { const sk = F.sockL(f); tg.finisherSocket(sk, fin.lh.pos).addScaledVector(toT, -dm.hand * (sk === 'plate' ? 0.35 : 0.75)); }
-    if (fin.rh.w > 0) { const sk = F.sockR(f); tg.finisherSocket(sk, fin.rh.pos).addScaledVector(toT, -dm.hand * (sk === 'core' ? 0.45 : 0.75)); }
+    // o punho/palma fica no ponto: o punho (alvo do IK) recua ao longo da direção ombro -> ponto
+    const back = (sk) => dm.hand * (sk.startsWith('plate') ? 0.35 : sk === 'core' ? 0.45 : sk === 'brace' ? 0.2 : 0.75);
+    const place = (sk, P, sh) => { tg.finisherSocket(sk, P.pos); const d = _v[11].subVectors(P.pos, this.rig.bones[sh].getWorldPosition(_v[16])); if (d.lengthSq() > 1e-6) P.pos.addScaledVector(d.normalize(), -back(sk)); };
+    if (fin.lh.w > 0) place(F.sockL(f), fin.lh, 'upperArm_L');
+    if (fin.rh.w > 0) place(F.sockR(f), fin.rh, 'upperArm_R');
     const kw = live ? clamp(sampleKeys(F.aimF, f), 0, 1) : 0;
     if (kickOn && kw > 0) { const p = tg.finisherSocket('kick', new V3()).addScaledVector(toT, -dm.foot * 0.5); p.y -= dm.ankle * 0.3; S.strike.aimF = { pos: p, w: kw }; }
     // eventos da coreografia (uma vez cada)

@@ -87,6 +87,9 @@ export class Invokar {
     this.slow = 0; this.slowT = 0; this.rage = 0; this.shockGate = 0;
     this.state = o.skipIntro ? 'idle' : 'intro'; this.st = 0; this.atk = null; this.queue = null; this.gap = 1.5; this.cds = {}; this.hist = [];
     this.pendingPhase = 0; this.pendingStagger = false; this.defeatedT = 0; this.transitioning = false;
+    // finalização especial (cap. 22): evento de vulnerabilidade final, reserva, pata atingida e alavanca da pétala
+    this.finisherKind = 'titan'; this.finisherBy = null; this.pendingFinal = false; this.finalDone = false; this.finLeg = 'L';
+    this.leverK = 0; this.finKill = false; this.legLift = 0;
     this.log = []; this.weakHits = 0; this.dealt = 0;
     this.eyes = o.skipIntro ? 1 : 0; this.coreK = o.skipIntro ? 1 : 0; this.charge = 0; this.emitK = 0; this.glowK = 1;
     // perigos e efeitos
@@ -127,6 +130,8 @@ export class Invokar {
     const L = PHASES[this.phase].label;
     if (this.state === 'dead') return 'DESTRUÍDO';
     if (this.state === 'stagger') return L + ' · DESESTABILIZADO';
+    if (this.state === 'final') return L + ' · NÚCLEO VULNERÁVEL';
+    if (this.state === 'held') return L + ' · PROTOCOLO COLOSSAL';
     if (this.state === 'vent') return L + ' · SUPERAQUECIDO';
     return L;
   }
@@ -157,6 +162,7 @@ export class Invokar {
     if (this.state === 'intro') return { damage: 0, blocked: true, weak: 1 };
     const mul = hit.weakMul || 1;
     const kind = this.hurt.find((h) => h.part === hit.part)?.kind || 'body';
+    const fin = hit.finisher && this.finisherBy && this.finisherBy === hit.owner ? hit.finisher : null;
     let dmg = hit.damage * mul;
     if (this.state === 'transition') dmg *= 0.15;
     // calor: golpes do Ignis aquecem a blindagem
@@ -166,13 +172,18 @@ export class Invokar {
     const thr = this.phase === 1 ? 0.7 : this.phase === 2 ? 0.35 : 0;
     let hp = this.hp - dmg;
     if (thr > 0 && hp <= thr * this.maxHp) { hp = thr * this.maxHp; if (!this.pendingPhase && this.state !== 'transition') this.pendingPhase = this.phase + 1; }
+    // reservado pela finalização: só o commit destrói (HP mínimo 1); o commit derruba a potência de uma vez
+    if (this.finisherBy) hp = fin && fin.commit ? 0 : Math.max(Math.min(this.hp, 1), hp);
     const applied = this.hp - Math.max(0, hp);
     this.hp = Math.max(0, hp); this.dealt += applied;
+    if (fin) this._finReact(fin);
+    // evento de vulnerabilidade final: fase 3 com integridade crítica (uma vez; depois só ao desestabilizar)
+    if (this.phase === 3 && this.hp > 0 && this.hp <= this.maxHp * 0.12 && !this.finalDone && !this.finisherBy) this.pendingFinal = true;
     // estabilidade
     const stabMul = { core: 1.5, head: 1.3, leg: 1.4, rad: 1.0, body: 0.8, tail: 0.5 }[kind] ?? 1;
     this.stabilityDamage((hit.stab || 0) * stabMul, hit.kind);
     if (mul > 1.2) this.weakHits++;
-    if (this.hp <= 0 && this.phase === 3) this._die();
+    if (this.hp <= 0 && this.phase === 3) { if (fin) this.finKill = true; this._die(); }
     return { damage: applied, blocked: false, weak: mul };
   }
   // defesa perfeita do jogador (cap. 19): só o golpe de garras tem recuperação real perto do alvo (quadros 35–55);
@@ -184,7 +195,7 @@ export class Invokar {
   counterOpen(tok) { return this.alive && ((this.atk === tok.ref && this.atk.f < 55) || this.state === 'stagger'); }
   onParried(by, hit) { if (hit.parry === 'melee') this.stabilityDamage(30, 'aparo'); }
   stabilityDamage(amount, src) {
-    if (!this.alive || this.state === 'stagger' || this.state === 'intro' || this.state === 'transition') return;
+    if (!this.alive || this.state === 'stagger' || this.state === 'intro' || this.state === 'transition' || this.state === 'final' || this.state === 'held') return;
     this.poise -= amount; this.poiseT = 0;
     if (this.poise <= 0) { this.poise = 0; this.pendingStagger = true; }
     void src;
@@ -232,13 +243,16 @@ export class Invokar {
       this.temp = Math.max(15, this.temp - P0.cool * dt * (this.state === 'vent' ? 0 : 1));
       this.poiseT += dt; if (this.poiseT > 2.5 && this.state !== 'stagger') this.poise = Math.min(this.poiseMax, this.poise + 30 * dt);
       // transições pendentes (fora de estados de controle)
-      if (this.pendingPhase && this.state !== 'transition' && this.state !== 'intro') { if (this.atk) this._endAttack(true); this.phase = this.pendingPhase; this.pendingPhase = 0; this.state = 'transition'; this.st = 0; this._onPhase(); }
+      if (this.pendingFinal && this.state !== 'transition' && this.state !== 'intro' && this.state !== 'held' && this.state !== 'final' && !this.pendingPhase) { this.pendingFinal = false; this.finalDone = true; this.pendingStagger = false; if (this.atk) this._endAttack(true); this.state = 'final'; this.st = 0; this._onFinal(); }
+      else if (this.pendingPhase && this.state !== 'transition' && this.state !== 'intro' && this.state !== 'held') { if (this.atk) this._endAttack(true); this.phase = this.pendingPhase; this.pendingPhase = 0; this.state = 'transition'; this.st = 0; this._onPhase(); }
       else if (this.pendingStagger && (this.state === 'idle' || this.state === 'attack' || this.state === 'vent')) { this.pendingStagger = false; if (this.atk) this._endAttack(true); this.state = 'stagger'; this.st = 0; this._onStagger(); }
     }
     switch (this.state) {
       case 'intro': this._intro(dt); break;
       case 'transition': this._transition(dt); break;
       case 'stagger': this._stagger(dt); break;
+      case 'final': this._final(dt); break;
+      case 'held': this._held(dt); break;
       case 'vent': this._vent(dt); break;
       case 'attack': this._attackTick(dt); break;
       case 'dead': this._dead(dt); break;
@@ -444,7 +458,7 @@ export class Invokar {
       if (o.w > 0) P.feet[k].copy(f).lerp(o.p, o.w); else P.feet[k].copy(f);
     }
     P.pos.copy(this.pos); P.pos.y += this.lift; P.yaw = this.yaw;
-    this.rig.apply(P);
+    this.rig.apply(P); this._lever();
     if (this.feetCur.FL) for (const k of LEGS) this.feetCur[k].copy(P.feet[k]);
     // hitboxes
     const ph = this.phase, stg = this.state === 'stagger';
@@ -539,14 +553,131 @@ export class Invokar {
     if (s >= 3.5) { this.state = 'idle'; this.temp = 30; this.gap = 0.6; }
   }
   _dead(dt) {
-    this.st += dt; this.defeatedT = this.st; const s = this.st, T = this.T;
-    const u = smooth(s / 2.6);
-    T.h = -1.9 * u; T.neckPitch = 0.7 * u; T.headPitch = 0.3 * u; T.jaw = 0.4 * u; T.petals = 1; T.radiators = 1; T.plates = 0.6;
+    this.st += dt; this.defeatedT = this.st; const T = this.T;
+    // finalização: primeiro a perda de potência (olhos, núcleo e linhas de energia, da frente para o dorso), depois o colapso
+    const D = this.finKill ? 1.4 : 0, s = Math.max(0, this.st - D), u = smooth(s / 2.6);
+    if (this.finKill) {
+      const p = this.st; this.eyes = Math.max(0, 1 - p / 0.6); this.coreK = Math.max(0, 1 - Math.max(0, p - 0.3) / 0.9); this.glowK = Math.max(0, 1 - Math.max(0, p - 0.8) / 1.4);
+      for (const k of LEGS) this.ov[k].w = Math.max(0, this.ov[k].w - dt * 1.5);
+      if (p < D) { T.h = -2.05; T.neckPitch = 0.7; T.headPitch = 0.3; T.petals = 1; T.radiators = 1; return; }
+    }
+    T.h = this.finKill ? -2.05 - 0.3 * u : -1.9 * u; T.neckPitch = 0.7 * u; T.headPitch = 0.3 * u; T.jaw = 0.4 * u; T.petals = 1; T.radiators = 1; T.plates = 0.6;
     T.roll = s < 2.6 ? Math.sin(s * 9) * 0.04 * (1 - u) : 0.05; this.tailLift = -0.4 * u;
-    this.eyes = Math.max(0, 1 - s / 3.5); this.coreK = Math.max(0, 1 - s / 4.2);
+    if (!this.finKill) { this.eyes = Math.max(0, 1 - s / 3.5); this.coreK = Math.max(0, 1 - s / 4.2); }
     const V = this.fx && this.fx.vfx, A = this.fx && this.fx.audio;
     for (const tt of [0.3, 0.8, 1.3, 1.7, 2.1, 2.5]) if (s - dt < tt && s >= tt && V) { const h = this.hurt[(this.r() * this.hurt.length) | 0]; V.explosion(h.c, 1.6, 0xff6a20); A.explosion(h.c, 0.7); this._shake(0.3); }
     if (s - dt < 3.2 && s >= 3.2 && V) { const c = this._corePos(_v[8]); V.explosion(c, 5, 0xff3010); V.ring(_v[9].set(c.x, GROUND, c.z), 0xff5020, 1, 14, 0.8); A.explosion(c, 2.2); this._shake(0.8); }
+  }
+
+  // ---------- vulnerabilidade final e Protocolo Colossal (cap. 22) ----------
+  _onFinal() {
+    this._warn('stg', 'TITÃ INVOKAR · NÚCLEO VULNERÁVEL · FINALIZAR', 'ok', 3.4);
+    this.events.push({ type: 'bossFinal' });
+    if (this.fx) { this.fx.audio.hydraulic(this.center, 2.4); this.fx.audio.impact(this.center, 'metal', 2.2); }
+    this._shake(0.55);
+  }
+  _kneel(T, k) { T.h = -1.45 * k; T.neckPitch = 0.6 * k; T.headPitch = 0.25 * k; T.petals = 1; T.jaw = 0.25 * k; T.plates = 0.3; this.tailLift = -0.3 * k; }
+  _final(dt) {   // ajoelhado com o núcleo exposto por até 10 s; depois se reergue
+    this.st += dt; const s = this.st, T = this.T;
+    const k = s < 0.5 ? smooth(s / 0.5) : s < 9.2 ? 1 : 1 - smooth((s - 9.2) / 0.8);
+    this._kneel(T, k); T.roll = Math.sin(s * 2.3) * 0.025 * k; this.fast.h = s < 0.5 ? 3 : 0;
+    if (s < 0.5 && s + dt >= 0.5) { this._shake(0.45); if (this.fx) { this.fx.vfx.dust(this.legs.FL.planted, 'stone', 20, 2, 0.8); this.fx.vfx.dust(this.legs.FR.planted, 'stone', 20, 2, 0.8); } }
+    if (this.fx && Math.random() < dt * 5) { const h = this.hurt[(Math.random() * 8) | 0]; this.fx.vfx.sparksAt(h.c, UPV, 8, 0xffc070, 6); }
+    if (s >= 10) { this.state = 'idle'; this.poise = this.poiseMax; this.gap = 0.8; }
+  }
+  // reservado: a pose segue o quadro da coreografia do atacante (sem ataques, sem IA)
+  _held(dt) {
+    const by = this.finisherBy, a = by && by.act;
+    if (!a || a.kind !== 'finisher' || a.target !== this) { this.finisherRelease(by, true); return; }
+    const f = a.frame, T = this.T, s = this.finLeg === 'L' ? 1 : -1, leg = 'F' + this.finLeg;
+    this._kneel(T, 1);
+    // pata atingida perde apoio: o peso passa às outras três (pata sobe um pouco, tronco inclina para o outro lado)
+    const lift = this.legLift = damp(this.legLift, f >= 118 ? 1 : 0, 3, dt);
+    if (lift > 0.01) { const L = this.legs[leg]; this._ov(leg, _v[10].copy(L.planted).add(_v[11].set(0, 0.38 * lift, 0)), lift); T.roll = -s * 0.05 * lift; }
+    // recuo da compressão: o peito desce
+    const low = smooth(clamp01((f - 161) / 60)); T.h = lerp(-1.45, -2.05, low); T.neckPitch = lerp(0.6, 0.72, low);
+    // alavanca limitada da pétala destravada (com as duas mãos do atacante)
+    this.leverK = smooth(clamp01((f - 280) / 45));
+    if (f > 344 && f < 400) this.glowK = 1 + 0.35 * Math.sin(this.t * 40);   // conexão do núcleo instável sob a carga
+    else this.glowK = 1;
+  }
+  _finReact(fin) {
+    const P = this.B.bones['paw_' + this.finLeg].getWorldPosition(_v[12]);
+    if (fin.react === 'junta' || fin.react === 'juntaDupla') {
+      this.events.push({ type: 'hydraulic', pos: P.clone() });
+      if (this.fx) { this.fx.vfx.sparksAt(P, UPV, fin.react === 'juntaDupla' ? 22 : 10, 0xffc070, 7); this.fx.audio.impact(P, 'metal', fin.react === 'juntaDupla' ? 1.8 : 1.1); }
+      this._shake(fin.react === 'juntaDupla' ? 0.25 : 0.12, P);
+    }
+  }
+  _lever() {
+    const i = this._petalIdx(); if (i < 0 || this.leverK <= 0) return;
+    this.A.petals[i].rotation.x -= this.leverK * 0.5;   // alavanca limitada (a dobradiça não arranca)
+  }
+  _petalIdx() { return this.A.petals.length >= 4 ? (this.finLeg === 'L' ? 3 : 2) : -1; }   // pétala inferior do lado do atacante
+  _nearLeg(by) {
+    const pL = this.B.bones.paw_L.getWorldPosition(_v[13]), pR = this.B.bones.paw_R.getWorldPosition(_v[14]);
+    return Math.hypot(pL.x - by.S.pos.x, pL.z - by.S.pos.z) <= Math.hypot(pR.x - by.S.pos.x, pR.z - by.S.pos.z) ? 'L' : 'R';
+  }
+  finishable(by, frac = 0.12) {
+    return this.alive && (this.state === 'final' || (this.state === 'stagger' && this.phase === 3)) && this.hp <= this.maxHp * frac + 1e-6 && (!this.finisherBy || this.finisherBy === by);
+  }
+  // distância até a posição de apoio da pata dianteira mais próxima; Infinity sem rota livre (corpo/patas no caminho)
+  finisherDist(by) {
+    if (!this.finisherBy) this.finLeg = this._nearLeg(by);
+    const st = this.finisherStand('joint', by, _v[15]), o = _v[16].set(by.S.pos.x, by.S.pos.y + 1.0, by.S.pos.z);
+    const d = _v[17].set(st.x - o.x, 0, st.z - o.z), L = d.length();
+    if (L > 1.2 && this.world.raycast(o, d.divideScalar(L), L - 1.0, { bodies: false, ignore: (c) => c.tag === 'actor' })) return Infinity;   // o trecho final encosta na própria pata
+    return L;
+  }
+  finisherReserve(by) {
+    if (this.finisherBy && this.finisherBy !== by) return false;
+    if (!this.finisherBy) this.finLeg = this._nearLeg(by);
+    this.finisherBy = by; this.state = 'held'; this.st = 0; this.legLift = 0; this.leverK = 0; this.pendingStagger = false;
+    if (this.atk) this._endAttack(true);
+    return true;
+  }
+  finisherRelease(by, aborted) {
+    if (!by || this.finisherBy !== by) return;
+    this.finisherBy = null; this.leverK = 0; this.legLift = 0; this.ov['F' + this.finLeg].w = 0; this.glowK = 1;
+    if (aborted && this.alive) { this.state = 'stagger'; this.st = 3.2; }   // levanta-se com o HP real
+  }
+  _side(out, k) { return out.set(Math.cos(this.yaw) * k, 0, -Math.sin(this.yaw) * k); }   // eixo lateral local (+X = esquerda)
+  finisherStand(name, by, out) {
+    const s = this.finLeg === 'L' ? 1 : -1, c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+    const ofw = (lx, lz, k) => _v[18].set((lx * c + lz * sn) * k, 0, (-lx * sn + lz * c) * k);   // direção local -> mundo
+    if (name === 'joint') {
+      const J = this.B.bones['paw_' + this.finLeg].getWorldPosition(out);
+      const n = Math.hypot(0.55, 0.84); return J.add(ofw(s * 0.55 / n, 0.84 / n, 1.3)).setY(GROUND);
+    }
+    // diante do peito, ao lado da cabeça baixa; back1: recuado (acompanha o abaixamento); back2: afastado da queda
+    const cl = this._w2l(this.A.coreSphere.getWorldPosition(_v[19]), _v[19]);
+    if (name === 'plate') return this._l2w(s * 0.9, GROUND, cl.z + 0.95, out);   // diante da pétala inferior
+    this._l2w(s * 0.95, GROUND, cl.z + 0.55, out);
+    if (name === 'back1') out.add(ofw(s * 0.6, 0.8, 0.9));
+    if (name === 'back2') out.add(ofw(s * 0.6, 0.8, 1.6));
+    return out;
+  }
+  finisherFace(name, out) {
+    if (name === 'joint') return this.B.bones['paw_' + this.finLeg].getWorldPosition(out);
+    if (name === 'plate') return this.finisherSocket('plateL', out).add(this.finisherSocket('plateR', _v[11])).multiplyScalar(0.5);
+    return this.A.coreSphere.getWorldPosition(out);
+  }
+  finisherSocket(name, out) {
+    const s = this.finLeg === 'L' ? 1 : -1, by = this.finisherBy;
+    if (name === 'joint') return this.B.bones['paw_' + this.finLeg].getWorldPosition(out);
+    if (name === 'core') return this.A.coreSphere.getWorldPosition(out);
+    if (name === 'brace') return this.A.coreSphere.getWorldPosition(out).add(this._side(_v[12], s * 0.95)).add(_v[13].set(0, 0.35, 0));
+    // pétala: dois pontos na borda; a mão esquerda do atacante fica com o ponto mais à esquerda dele
+    const h = this.A.petals[Math.max(0, this._petalIdx())];
+    h.updateMatrixWorld(true);
+    const a = h.localToWorld(_v[12].set(0.19, -0.6, 0.1)), b = h.localToWorld(_v[13].set(-0.19, -0.6, 0.1));
+    const lx = by ? Math.cos(by.S.yaw) : 1, lz = by ? -Math.sin(by.S.yaw) : 0;
+    const aLeft = a.x * lx + a.z * lz > b.x * lx + b.z * lz;
+    return out.copy((name === 'plateL') === aLeft ? a : b);
+  }
+  finisherEvent(ev, by) {
+    if (this.finisherBy !== by) return;
+    if ((ev === 'grip' || ev === 'tear') && this.fx) { const p = this.finisherSocket('plateL', _v[12]); this.fx.audio.impact(p, 'metal', ev === 'tear' ? 1.3 : 0.8); this.fx.vfx.sparksAt(p, UPV, ev === 'tear' ? 12 : 4, 0xffc070, 5); }
   }
 
   // ---------- efeitos compartilhados ----------
@@ -1006,7 +1137,7 @@ export class Invokar {
     P.pos.lerpVectors(this.prevPos, this.pos, alpha); P.pos.y += lerp(this.prevLift, this.lift, alpha);
     P.yaw = this.prevYaw + angleDiff(this.prevYaw, this.yaw) * alpha;
     for (const k of LEGS) P.feet[k].lerpVectors(this.feetPrev[k], this.feetCur[k], alpha);
-    this.rig.apply(P);
+    this.rig.apply(P); this._lever();
     // emissivos: núcleo, olhos, linhas de energia (fase), carga
     const M = this.M, A = this.A, t = this.t, ck = this.coreK, ex = clamp01(P.petals);
     const heat = clamp01((this.temp - 60) / 40);

@@ -407,8 +407,8 @@ class Game {
         case 'parry': if (S) S.parries = (S.parries || 0) + 1; A.impact(e.point, 'metal', e.heavy ? 1.5 : 1.1); A.swapLock(a.center, 'trava'); V.sparksAt(e.point, _v[0].set(0, 1, 0), e.heavy ? 26 : 18, 0xbfe6ff, 9); V.light(e.point, 0x9fd8ff, e.heavy ? 9 : 6, 0.1); cam.addTrauma((e.heavy ? 0.22 : 0.12) * this.settings.shake); this.hitStop = 0.06; H.warn('parry', 'DEFESA PERFEITA', 'ok', 0.9); break;
         case 'counterReady': A.ui('lock'); H.warn('ctr', this.isTouch ? 'CONTRA-ATAQUE · ATAQUE' : 'CONTRA-ATAQUE · ATAQUE (J / CLIQUE)', 'ok', Math.max(0.35, e.t)); break;
         case 'counter': if (S) S.counters = (S.counters || 0) + 1; A.hydraulic(a.S.pos, 1.1); A.servo(a.center, 0.9); break;
-        case 'finisher': A.ui('lock'); A.servo(a.center, 0.9); H.warn('fin', 'PROTOCOLO DE DESATIVAÇÃO', 'ok', 1.4); break;
-        case 'finisherCommit': if (S) S.finishers = (S.finishers || 0) + 1; A.impact(e.point, 'metal', 1.9); A.hydraulic(a.S.pos, 1.4); V.sparksAt(e.point, _v[0].set(0, 1, 0), 34, 0xffc070, 12); V.light(e.point, 0xffa040, 14, 0.18); cam.addTrauma(0.32 * this.settings.shake); this.hitStop = 0.09; H.warn('fin', 'ALVO DESATIVADO', 'ok', 1.6); break;
+        case 'finisher': A.ui('lock'); A.servo(a.center, 0.9); H.warn('fin', e.name === 'protocolo_colossal' ? 'PROTOCOLO COLOSSAL' : 'PROTOCOLO DE DESATIVAÇÃO', 'ok', 1.6); break;
+        case 'finisherCommit': if (S) S.finishers = (S.finishers || 0) + 1; A.impact(e.point, 'metal', 1.9); A.hydraulic(a.S.pos, 1.4); V.sparksAt(e.point, _v[0].set(0, 1, 0), 34, 0xffc070, 12); V.light(e.point, 0xffa040, 14, 0.18); cam.addTrauma(0.32 * this.settings.shake); this.hitStop = 0.09; H.warn('fin', e.name === 'protocolo_colossal' ? 'CONEXÃO DO NÚCLEO ROMPIDA' : 'ALVO DESATIVADO', 'ok', 1.8); break;
         case 'finisherAbort': if (e.why !== 'fim') H.warn('fin', 'FINALIZAÇÃO INTERROMPIDA', '', 1.2); break;
         case 'corePulse': A.charge(a.center, 0.35, 40); break;
         case 'clank': A.impact(e.pos, 'metal', 0.9); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 4, 0xffc070, 3); break;
@@ -467,6 +467,7 @@ class Game {
           case 'clank': A.impact(e.pos, 'metal', 0.7); break;
           case 'bossPhase': if (S) S.phase = e.phase; break;
           case 'bossStagger': if (S) S.staggers++; break;
+          case 'bossFinal': if (S) S.staggers++; A.ui('lock'); break;
           case 'bossVent': if (S) S.vents++; break;
           case 'bossDefeated': A.ui('confirm'); cam.addTrauma(0.6 * this.settings.shake); break;
           default: break;

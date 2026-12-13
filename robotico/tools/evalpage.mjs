@@ -17,6 +17,6 @@ await page.addInitScript(`window.__fixedFrames = ${process.env.FF || 2};`);
 await page.goto(`http://localhost:${srv.address().port}/${rel}`);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 });
 await page.evaluate((k) => new Promise((r) => { let i = 0; const f = () => (++i >= k ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), +pre);
-try { console.log(JSON.stringify(await page.evaluate(fs.readFileSync(file, 'utf8')), null, 1)); } catch (e) { console.log('eval error', e.message); }
+try { console.log(JSON.stringify(await page.evaluate(fs.readFileSync(file, "utf8")), null, process.env.COMPACT ? 0 : 1)); } catch (e) { console.log('eval error', e.message); }
 if (errs.length) console.log('page errors:', errs.slice(0, 5));
 await browser.close(); srv.close();

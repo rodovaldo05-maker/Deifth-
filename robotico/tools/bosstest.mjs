@@ -156,6 +156,58 @@ R.ai = await page.evaluate(() => {
   return { attacks: L, distinct: [...new Set(L)].length, immediateRepeats: repeats, seconds: t / 60, msPerTick: T.sim(60) };
 });
 await shot('b_ai.png');
+// ---------- Protocolo Colossal (finalização especial, cap. 22): vulnerabilidade final -> FINALIZAR -> commit F400 ----------
+log('protocolo colossal');
+const colSetup = () => page.evaluate(() => {
+  const g = __game, b = g.boss, p = g.player, V = THREE_V;
+  window.CS = (n) => { for (let i = 0; i < n; i++) { g._fixed(1 / 60, true); p.flushVisual && p.flushVisual(); p.render(1, 1 / 60); b.render(1, 1 / 60); g.cam.update(1 / 60, p, { combat: g.combat, boss: b }); } };
+  // perigos da seção da IA (mísseis, pilares) terminam e o jogador volta ao chão antes do teste
+  T.reset(); T.waitGround(900); CS(300); T.waitGround(900); T.heal();
+  b.teleport(new V(0, 0, -6), 0); b.phase = 3; b.hp = b.maxHp * 0.125; b.finalDone = false; b.state = 'idle';
+  b.receiveHit({ damage: b.maxHp * 0.01, stab: 0, kind: 'soco', hitId: 'col' + Math.random(), dir: new V(0, 0, 1), part: 'torax', owner: null });
+  CS(40);
+  b.finLeg = 'L'; const st = b.finisherStand('joint', p, new V()), c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  p.S.pos.set(st.x + (c + 0.6 * s) * 2.2, 0.02, st.z + (-s + 0.6 * c) * 2.2); p.S.vel.set(0, 0, 0); p.S.yaw = Math.atan2(st.x - p.S.pos.x, st.z - p.S.pos.z); g.cam.yaw = p.S.yaw; g.cam.initialized = false;
+  CS(30);
+  window.__ce = []; if (!p.__colHook) { p.__colHook = true; const o = p.events.push.bind(p.events); p.events.push = (...e) => { for (const x of e) if (/finisher|strikeHit/.test(x.type)) window.__ce.push([p.act ? Math.round(p.act.frame) : -1, x.type, x.why || x.name || '']); return o(...e); }; }
+  return { state: b.state, hp: Math.round(b.hp), cand: !!p.finishTarget, int: p.hud().interact, dbg: { mode: p.S.mode, gr: p.S.grounded, dash: !!p.dash, jump: !!p.jump, dead: p.dead, act: p.act && p.act.kind, fin: b.finishable(p), dist: b.finisherDist(p), pos: [p.S.pos.x, p.S.pos.y, p.S.pos.z].map((v) => +v.toFixed(2)) } };
+});
+const col = { pre: await colSetup() };
+await page.evaluate(() => { __game.input.press('interact'); CS(1); });
+col.start = await page.evaluate(() => ({ act: __game.player.act && __game.player.act.name, bstate: __game.boss.state }));
+const colF = {};
+await page.evaluate(() => { const w = document.querySelector('.warns'); if (w) w.style.visibility = 'hidden'; });   // avisos acumulados do teste não cobrem a validação visual
+for (const fr of [40, 98, 138, 200, 300, 330, 398, 460, 530]) {
+  const r = await page.evaluate((fr) => {
+    const g = __game, p = g.player, b = g.boss, V = THREE_V; let n = 0;
+    while (p.act && p.act.kind === 'finisher' && p.act.frame < fr && n < 600) { CS(1); n++; }
+    const d = (bone, sk) => +p.rig.bones[bone].getWorldPosition(new V()).distanceTo(b.finisherSocket(sk, new V())).toFixed(2);
+    const o = { f: p.act ? Math.round(p.act.frame) : null, bstate: b.state };
+    if (fr === 98) o.punchL = d('hand_L', 'joint');
+    if (fr === 200) { o.legLift = +b.legLift.toFixed(2); o.h = +b.P.h.toFixed(2); }
+    if (fr === 300) { o.gripL = d('hand_L', 'plateL'); o.gripR = d('hand_R', 'plateR'); }
+    if (fr === 330) o.lever = +b.leverK.toFixed(2);
+    if (fr === 398) o.core = d('hand_R', 'core');
+    return o;
+  }, fr);
+  colF[fr] = r; await shot(`col_${String(fr).padStart(3, '0')}.png`);
+}
+await page.evaluate(() => { const w = document.querySelector('.warns'); if (w) w.style.visibility = ''; });
+col.run = await page.evaluate(() => { const g = __game, p = g.player, b = g.boss; let n = 0; while (p.act && n < 200) { CS(1); n++; } CS(150); return { ev: window.__ce.slice(), act: p.act && p.act.kind, alive: b.alive, state: b.state, finKill: b.finKill, eyes: +b.eyes.toFixed(2), coreK: +b.coreK.toFixed(2), res: !!b.finisherBy, pmode: p.S.mode }; });
+col.frames = colF;
+const colHits = col.run.ev.filter((e) => e[1] === 'strikeHit').length;
+col.ok = {
+  vulneravel_e_finalizar: col.pre.state === 'final' && col.pre.cand && col.pre.int === 'FINALIZAR',
+  inicia_e_reserva: col.start.act === 'protocolo_colossal' && col.start.bstate === 'held',
+  junta_e_commit_por_contato: colHits >= 4 && col.run.ev.filter((e) => e[1] === 'finisherCommit').length === 1,
+  pata_alivia_e_peito_desce: colF[200].legLift > 0.8 && colF[200].h < -1.6,
+  maos_na_petala_e_alavanca: colF[300].gripL < 0.15 && colF[300].gripR < 0.15 && colF[330].lever > 0.9,
+  perda_de_potencia_e_colapso: !col.run.alive && col.run.state === 'dead' && col.run.finKill && col.run.eyes === 0 && col.run.coreK === 0,
+  termina_em_guarda: col.run.act == null && col.run.pmode === 'ground' && !col.run.res,
+};
+log('  ' + JSON.stringify(col.ok));
+R.colossal = col;
 R.errors = errs;
+for (const [k, v] of Object.entries(col.ok)) if (!v) errs.push('protocolo colossal: ' + k);
 console.log(JSON.stringify(R, null, 1));
 await browser.close(); srv.close();

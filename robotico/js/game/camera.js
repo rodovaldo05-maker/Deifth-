@@ -45,16 +45,25 @@ export class ThirdPersonCamera {
     const fa = actor.act && actor.act.kind === 'finisher' && actor.act.target ? actor.act : null;
     this.finK = damp(this.finK || 0, fa ? 1 : 0, fa ? 2.6 : 1.8, dt);
     if (fa) {
-      const tc = fa.target.center, f = fa.frame;
+      const f = fa.frame, big = (fa.target.radius || 0.5) > 2;
+      const fname = fa.F && fa.F.face ? fa.F.face(f) : null;
+      const tc = fname && fa.target.finisherFace ? fa.target.finisherFace(fname, this._fc || (this._fc = new V3())) : fa.target.center;
       const ty = Math.atan2(tc.x - S.pos.x, tc.z - S.pos.z);
+      // lado da diagonal: a câmera fica do lado oposto ao corpo do alvo (decidido ao iniciar e a cada novo ponto de foco)
+      const ang = big ? 0.8 : 1.1;
+      if (this.finAct !== fa || this.finFace !== fname) {
+        this.finAct = fa; this.finFace = fname; const bc = fa.target.center; let bs = -1;
+        for (const sg of [1, -1]) { const y = ty + ang * sg, cx = S.pos.x - Math.sin(y) * 4, cz = S.pos.z - Math.cos(y) * 4, sc = Math.hypot(cx - bc.x, cz - bc.z); if (sc > bs) { bs = sc; this.finSide = sg; } }
+      }
       this.finYaw = ty;
-      this.yaw += angleDiff(this.yaw, ty + 1.1 * this.side) * Math.min(1, dt * 2.2);
+      this.yaw += angleDiff(this.yaw, ty + ang * this.finSide) * Math.min(1, dt * 2.2);
       this.pitch = damp(this.pitch, -0.2, 2, dt);
       const cine = s.cineCam !== false;
-      const z = !cine ? 1.05 : f > 172 && f < 200 ? 0.7 : f >= 200 ? 1.2 : 0.92;
-      this.finZ = damp(this.finZ || 1, z, f > 172 && f < 200 ? 4 : 1.6, dt);
+      const C = fa.F && fa.F.cam || { close: [172, 200], after: 200 }, near = f > C.close[0] && f < C.close[1];
+      const z = (!cine ? 1.05 : near ? 0.7 : f >= C.after ? 1.2 : 0.92);
+      this.finZ = damp(this.finZ || 1, z, near ? 4 : 1.6, dt);
       if (!this.finMid) this.finMid = new V3();
-      this.finMid.copy(tc).add(S.pos).multiplyScalar(0.5);
+      this.finMid.copy(tc).add(S.pos).multiplyScalar(0.5); this.finBig = big;
       this.idleT = 0;
     } else this.finZ = damp(this.finZ || 1, 1, 1.6, dt);
     // acompanhamento automático suave: sem entrada de câmera, alinha atrás do movimento (não gira ao correr de frente)
@@ -88,7 +97,8 @@ export class ThirdPersonCamera {
     const back = _v[5].copy(fwd).negate();
     const hit = this.world.sphereCast(this.pivot, _v[6].copy(pivotS).sub(this.pivot).normalize(), 0.22, sh > 0 ? Math.abs(sh) : 0.01, { ignore: (c) => c.tag === 'actor' || !!c.body });
     if (hit) pivotS.copy(this.pivot).addScaledVector(_v[6], Math.max(0, hit.dist - 0.05));
-    const h2 = this.world.sphereCast(pivotS, back, 0.28, want, { ignore: (c) => c.tag === 'actor' || !!c.body || c.tag === 'boss' });
+    const finB = this.finK > 0.3;   // na finalização a câmera não entra no corpo do alvo
+    const h2 = this.world.sphereCast(pivotS, back, 0.28, want, { ignore: (c) => c.tag === 'actor' || !!c.body || (c.tag === 'boss' && !finB) });
     if (h2) d = Math.max(0.6, h2.dist - 0.1);
     this.curDist = d < this.curDist ? d : damp(this.curDist, d, 3, dt);
     this.pos.copy(pivotS).addScaledVector(back, this.curDist);
