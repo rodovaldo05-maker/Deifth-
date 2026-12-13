@@ -108,7 +108,7 @@ button { font: inherit; color: inherit; }
 .joy.run { border-color: #8ad4ff; }
 
 /* ---------- topo direito ---------- */
-.topr { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 8px; transform: scale(var(--hs)); transform-origin: 100% 0; }
+.topr { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); display: flex; flex-direction: row; align-items: flex-start; gap: 8px; transform: scale(var(--hs)); transform-origin: 100% 0; }
 .tbtns { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
 .hx { width: 62px; height: 46px; display: flex; align-items: center; justify-content: center; background: var(--panel); border: none; position: relative; cursor: pointer; clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%); }
 .hx::before { content: ""; position: absolute; inset: 0; clip-path: inherit; background: linear-gradient(160deg, var(--gold2), #7a4e0c); z-index: -1; }
@@ -221,7 +221,9 @@ button { font: inherit; color: inherit; }
   .rb.atk { --d: 128px; } .rb { --d: 78px; } .rb.ab { --d: 96px; }
   .joy { width: calc(172px * var(--bs)); height: calc(172px * var(--bs)); }
   .radar { width: 120px; height: 120px; }
-  .topr { flex-direction: row-reverse; align-items: flex-start; }
+  .topr { flex-direction: row; align-items: flex-start; }
+  /* telas baixas: encaixes de arma em linha sob o status (livram o joystick da folha 18) */
+  .wslots { flex-direction: row; gap: 4px; } .wslot.kit { width: 128px; height: 31px; }
   .hangar { grid-template-columns: 1fr 1fr; } .hangar .hmid { display: none; }
   .mbtn { min-width: 250px; padding: 10px 18px; font-size: 15px; }
 }
