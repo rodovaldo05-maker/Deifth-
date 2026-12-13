@@ -697,6 +697,54 @@ if (want('cores')) {
   check('nexoris: ancoragem só em piso metálico', N.anchorMetal.anchored && N.anchorMetal.knock < 1 && !N.anchorStone.anchored, { metal: N.anchorMetal, stone: N.anchorStone });
 }
 
+// ---------- mapa do Titã Invokar: portões, rampas, zonas em níveis, rota inferior, lacre no boss ----------
+if (want('mapa')) {
+  log('cenário: mapa do Titã');
+  const R = await page.evaluate(async () => {
+    const g = window.__game, a = g.player, S = a.S, I = g.input, V = S.pos.constructor;
+    const { ZONES, GATES } = await import('./js/render/zones.js');
+    const out = { colliders: g.world.colliders.length };
+    // caminha para a frente (joystick) por n quadros; devolve posição, altura, área e maior queda de y entre quadros
+    const walk = (x, z, yaw, n, y = 0.02) => {
+      T.ready(x, z, yaw); S.pos.set(x, y, z); S.vel.set(0, 0, 0); T.step(5);
+      I.setTouchMove(0, 1, true); let minY = 1e9, stuck = 0, last = S.pos.clone(), zones = new Set();
+      for (let i = 0; i < n; i++) { T.step(1); minY = Math.min(minY, S.pos.y); if (i % 30 === 29) { if (S.pos.distanceTo(last) < 0.3) stuck++; last.copy(S.pos); const zn = g.arena.zones.zoneAt(S.pos); if (zn) zones.add(zn); } }
+      I.setTouchMove(0, 0, false); T.step(20);
+      return { p: [+S.pos.x.toFixed(1), +S.pos.y.toFixed(2), +S.pos.z.toFixed(1)], r: +Math.hypot(S.pos.x, S.pos.z).toFixed(1), zone: g.arena.zones.zoneAt(S.pos), minY: +minY.toFixed(2), stuck, mode: S.mode, grounded: S.grounded, zones: [...zones] };
+    };
+    out.gates = {};
+    for (const G of GATES) {
+      const Z = ZONES.find((z) => z.id === G.zone);
+      const r = walk(Math.sin(G.a) * 72, Math.cos(G.a) * 72, G.a, G.id === 'S' ? 1150 : 520);
+      out.gates[G.id] = { ...r, want: G.id === 'S' ? 'ARENAS ABERTAS' : Z.name, wantY: G.id === 'S' ? -3 : Z.y };
+    }
+    // rota inferior: do terraço para o leito do cânion
+    out.lower = walk(45, 158, Math.PI, 700, -2.98);
+    // ponte: andar de lado não cai (parapeitos)
+    out.bridgeSide = walk(0, 125, Math.PI / 2, 200, -2.98);
+    // chão de cada zona sob o centro (raio para baixo)
+    out.floors = {};
+    for (const Z of ZONES) { const c = new V(Math.sin(Z.a) * Z.rC, Z.y + 8, Math.cos(Z.a) * Z.rC); if (Z.id === 'nucleo' || Z.id === 'resfriamento') c.addScaledVector(new V(Math.sin(Z.a), 0, Math.cos(Z.a)), -12); if (Z.id === 'manutencao') c.addScaledVector(new V(Math.sin(Z.a), 0, Math.cos(Z.a)), -12); const h = g.world.raycast(c, new V(0, -1, 0), 30, { bodies: false }); out.floors[Z.id] = h ? +(h.point.y - Z.y).toFixed(2) : null; }
+    // lacre do boss: com os portões fechados o robô não passa do anel
+    g.arena.zones.setGates(false);
+    out.sealed = walk(0, 72, 0, 300);
+    g.arena.zones.setGates(true);
+    // queda no vazio volta ao ponto de partida
+    T.ready(1.5, 30, Math.PI); S.pos.set(150, -10, 150); S.vel.set(0, 0, 0); let resp = false; for (let i = 0; i < 400 && !resp; i++) { T.step(1); if (Math.hypot(S.pos.x - a.spawn.x, S.pos.z - a.spawn.z) < 1 && S.pos.y > -1) resp = true; }
+    out.fallRespawn = resp;
+    T.ready();
+    return out;
+  });
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.mapa = R;
+  for (const [id, r] of Object.entries(R.gates)) check(`mapa: portão ${id} desce a rampa e chega em ${r.want}`, r.zone === r.want && Math.abs(r.p[1] - r.wantY) < 0.35 && r.stuck <= 3 && r.minY > r.wantY - 0.6, r);
+  check('mapa: rota inferior leva do terraço (−3) ao leito do cânion (−16)', R.lower.p[1] < -15.4 && R.lower.p[1] > -16.6 && /CÂNION/.test(R.lower.zone || ''), R.lower);
+  check('mapa: ponte com parapeitos (andar de lado não cai)', Math.abs(R.bridgeSide.p[0]) < 5.2 && Math.abs(R.bridgeSide.p[1] + 3) < 0.3, R.bridgeSide);
+  check('mapa: cada zona tem chão no nível previsto', Object.values(R.floors).every((d) => d != null && Math.abs(d) < 0.05), R.floors);
+  check('mapa: portões lacrados no combate contra o Titã (não sai da arena)', R.sealed.r < 81.6 && R.sealed.p[1] > -0.2, R.sealed);
+  check('mapa: queda no vazio volta ao ponto de partida', R.fallRespawn, R.fallRespawn);
+}
+
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------
 if (want('swapbtn')) {
   log('cenário: botão de troca');

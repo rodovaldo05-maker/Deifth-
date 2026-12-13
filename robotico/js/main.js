@@ -171,6 +171,8 @@ class Game {
       if (this.settings.trainingDrones) for (let i = 0; i < 2; i++) this._spawnDrone(i);
     }
     A.setDronePanel(mode === 'training', mode === 'training' && !!this.settings.trainingDrones);
+    A.zones.setGates(mode !== 'boss');   // no combate contra o Titã os portões da arena ficam lacrados
+    this._zone = { name: A.zones.zoneAt(this.player.S.pos), t: 0 };
     this.mode = mode;
     this.stats = { t: 0, drones: 0, dummies: 0, dealt: 0, taken: 0, deadT: 0, weak: 0, staggers: 0, vents: 0, phase: 1, winT: 0 };
     this.input.clear(); this.input.enabled = true;
@@ -275,6 +277,7 @@ class Game {
     this.vfx.update(dt, this.R.camera);
     this.audio.setListener(this.R.camera.position, this.cam.yaw);
     this._audioLoops(a, dt);
+    if (playing) this._zoneHud(a, dt);
     if (this.mode !== 'title') this.hud.update(dt, { actor: a, camera: this.R.camera, combat: this.combat, boss: this.boss, interactables: this.arena.interactables, camYaw: this.cam.yaw });
     if (this.pendingMaint && playing) { this.pendingMaint = null; this.pause('maintenance'); }
     this.R.adaptFrame(dt);
@@ -399,6 +402,13 @@ class Game {
       if (!this._field) { this._field = V.sprite(f.center, 0x22f0c8, 2.5, f.dur + 0.4, 'glow'); }
     } else this._field = null;
     this._hazeFx(a, cc);
+  }
+  // aviso ao entrar numa área do mapa do Titã (verificado a cada 0,4 s; sem repetir a mesma)
+  _zoneHud(a, dt) {
+    const Z = this._zone || (this._zone = { name: null, t: 0 });
+    Z.t -= dt; if (Z.t > 0) return; Z.t = 0.4;
+    const n = this.arena.zones.zoneAt(a.S.pos);
+    if (n && n !== Z.name) { Z.name = n; this.hud.warn('zone', n, 'info', 2.4); }
   }
   _audioLoops(a, dt) {
     this.audio.updateLoops({ fan: a.sys.fan, power: a._power, boost: a.coreCtl.boost, heat: clamp((a.sys.temperature - 40) / 80, 0, 1), core: a.coreCtl.id, coreActive: a.coreCtl.active > 0 ? 1 : 0, servo: this._servoLevel(a, dt), load: a.S.grounded ? clamp(a.S.vel.length() / 8, 0, 1) : 0.3, bossNear: this.boss && this.boss.alive ? clamp(1 - this.boss.center.distanceTo(a.S.pos) / 40, 0, 1) : 0 });

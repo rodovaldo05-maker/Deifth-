@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as G from './geo.js';
 import { terrainTexture, glowMaterial } from './materials.js';
 import { V3, Q, rng, clamp, lerp, smooth } from '../core/math.js';
+import { buildZones, occupied, GATES, GATE_HALF, PLATEAU_R } from './zones.js';
 
 const SUN_DIR = new V3(-0.45, 0.78, 0.42).normalize();
 
@@ -175,7 +176,7 @@ export function buildArena(renderer, o = {}) {
   grassTex.repeat.set(60, 60);
   // céu, luzes e neblina
   const sky = makeSky(); scene.add(sky);
-  scene.fog = new THREE.Fog(0xb4cde0, 90, 420);
+  scene.fog = new THREE.Fog(0xb4cde0, 90, 500);
   const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x4d5a2c, 0.75); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.1);
   sun.castShadow = true;
@@ -200,14 +201,22 @@ export function buildArena(renderer, o = {}) {
   };
 
   // ---- chão: grama, praça de pedra e bacia do lago ----
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 1, 1), M.grass);
+  // chão do platô central (mapa do Titã: a arena é o nível mais alto; em volta, falésias e as zonas)
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(PLATEAU_R, 96), M.grass);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   if (world) {
-    // chão físico com abertura para o lago (x -14..14, z -62..-48)
-    world.addBox(new V3(0, -1, 50), new V3(300, 1, 252), { material: 'grass' });           // z > -48... (sul)
-    world.addBox(new V3(0, -1, -181), new V3(300, 1, 119), { material: 'grass' });         // z < -62
-    world.addBox(new V3(-157, -1, -55), new V3(143, 1, 7), { material: 'grass' });
-    world.addBox(new V3(157, -1, -55), new V3(143, 1, 7), { material: 'grass' });
+    // chão físico em faixas recortadas no círculo do platô, com abertura para o lago (x -14..14, z -62..-48)
+    const edges = [];
+    for (let z = -PLATEAU_R; z < -64; z += 4) edges.push(z);
+    edges.push(-64, -62, -48);
+    for (let z = -44; z <= PLATEAU_R; z += 4) edges.push(z);
+    for (let i = 0; i < edges.length - 1; i++) {
+      const z0 = edges[i], z1 = edges[i + 1], near = Math.min(Math.abs(z0), Math.abs(z1)) * (z0 < 0 && z1 > 0 ? 0 : 1);
+      const hw = Math.sqrt(Math.max(0, PLATEAU_R * PLATEAU_R - near * near)), cz = (z0 + z1) / 2, hz = (z1 - z0) / 2;
+      if (z0 >= -62 && z1 <= -48) {
+        const w = (hw - 14) / 2; world.addBox(new V3(-14 - w, -1, cz), new V3(w, 1, hz), { material: 'grass' }); world.addBox(new V3(14 + w, -1, cz), new V3(w, 1, hz), { material: 'grass' });
+      } else world.addBox(new V3(0, -1, cz), new V3(hw, 1, hz), { material: 'grass' });
+    }
     world.addBox(new V3(0, -1.6, -55), new V3(14, 0.4, 7), { material: 'stone' });           // fundo do lago (y = -1.2)
     world.addCyl(new V3(0, -0.09, -2), 46, 0.2, { material: 'stone' });                       // praça (topo 0,01)
   }
@@ -272,16 +281,26 @@ export function buildArena(renderer, o = {}) {
       const R = 82 + rr() * 16;
       const x = Math.sin(a) * R, z = Math.cos(a) * R;
       if (Math.abs(a - Math.PI) < 0.09) continue;
+      if (GATES.some((g) => Math.abs(Math.atan2(Math.sin(a - g.a), Math.cos(a - g.a))) < 0.3) || occupied(x, z, 12)) continue;
       rockGeo.push(crag(x, z, 14 + rr() * 10, 16 + rr() * 22, 12 + rr() * 8, rr() * 3));
     }
     // falésia da cachoeira
     rockGeo.push(crag(-11, -70, 9, 30, 8, 0.3), crag(11, -70, 9, 31, 8, -0.4), crag(0, -76, 14, 34, 8, 0.1));
     // montanhas distantes
-    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; const R = 230 + rr() * 60; rockGeo.push(crag(Math.sin(a) * R, Math.cos(a) * R, 50 + rr() * 40, 50 + rr() * 70, 50 + rr() * 30, rr() * 3)); }
+    // (ficam além das zonas externas, que chegam a r≈205: borda interna ≥ 290)
+    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; const R = 410 + rr() * 60; rockGeo.push(crag(Math.sin(a) * R, Math.cos(a) * R, 70 + rr() * 50, 80 + rr() * 90, 60 + rr() * 40, rr() * 3)); }
     const m = new THREE.Mesh(G.merge(rockGeo), M.rock); m.receiveShadow = true; m.castShadow = false; scene.add(m);
     if (world) {
       // barreira física nas bordas (não sai da arena)
-      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; const R = 80; world.addBox(new V3(Math.sin(a) * R, 10, Math.cos(a) * R), new V3(12, 12, 2), { quat: new Q().setFromAxisAngle(new V3(0, 1, 0), a), material: 'stone' }); }
+      // barreira em arcos entre os portões (aberturas de 2×GATE_HALF para as rampas)
+      const R = 80, ga = GATES.map((g) => g.a).sort((p, q) => p - q), d = (GATE_HALF + 0.4) / R;
+      for (let i = 0; i < ga.length; i++) {
+        const a0 = ga[i] + d, a1 = (i + 1 < ga.length ? ga[i + 1] : ga[0] + Math.PI * 2) - d, n = Math.ceil((a1 - a0) * R / 18);
+        for (let k = 0; k < n; k++) {
+          const s0 = a0 + (a1 - a0) * k / n, s1 = a0 + (a1 - a0) * (k + 1) / n, am = (s0 + s1) / 2, hl = Math.sin((s1 - s0) / 2) * R + 0.4;
+          world.addBox(new V3(Math.sin(am) * R, 10, Math.cos(am) * R), new V3(hl, 12, 2), { quat: new Q().setFromAxisAngle(new V3(0, 1, 0), am), material: 'stone' });
+        }
+      }
     }
   }
 
@@ -330,6 +349,7 @@ export function buildArena(renderer, o = {}) {
   for (let i = 0; i < 20; i++) {
     const a = i / 20 * Math.PI * 2;
     if (Math.abs(((a + Math.PI) % (Math.PI * 2)) - Math.PI) > Math.PI - 0.32) continue; // abertura norte (cachoeira)
+    if (i === 7 || i === 12) { const h = 4 + r() * 6; r(); for (let k = Math.round(h / 1.4) * 2; k > 0; k--) r(); continue; }   // passagens para o Núcleo (NE) e o Resfriamento (NW); consome os sorteios do pilar para manter o resto do cenário igual
     const R = 60, x = Math.sin(a) * R, z = Math.cos(a) * R - 2;
     const kind = i % 5;
     if (kind === 0) arch(x, z, 7, 6 + r() * 2, a + Math.PI / 2);
@@ -465,6 +485,9 @@ export function buildArena(renderer, o = {}) {
     banners.push(bu);
   }
 
+  // zonas do mapa do Titã (portões, rampas, ponte, cânion, ruínas, manutenção, núcleo, resfriamento)
+  const zones = buildZones({ scene, world, M, addS, streak, waterMat });
+
   // mescla estáticos por material
   for (const [k, list] of Object.entries(statics)) {
     const m = new THREE.Mesh(G.merge(list), M[k]); m.castShadow = true; m.receiveShadow = true; scene.add(m);
@@ -520,6 +543,7 @@ export function buildArena(renderer, o = {}) {
     sky.material.uniforms.uTime.value = t;
     waterU.uTime.value = t;
     for (const b of banners) b.uTime.value = t;
+    zones.update(dt, t);
     if (grass) grass.uni.uTime.value = t;
     streak.offset.y = (streak.offset.y + dt * 1.7) % 1;
     if (fall2.material.map) fall2.material.map.offset.y = streak.offset.y;
@@ -553,7 +577,7 @@ export function buildArena(renderer, o = {}) {
   const setShadowSize = (n) => { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } };
 
   return {
-    scene, world, interactables, props, setDronePanel, dronePanel: dpState, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
+    scene, world, interactables, props, setDronePanel, zones, dronePanel: dpState, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
     spawn: new V3(0, 0.02, 30), spawnYaw: Math.PI, bossSpawn: new V3(0, 0.02, -14),
     dummySpots: [new V3(-6, 0.02, 8), new V3(0, 0.02, 4), new V3(6, 0.02, 8)],
     droneSpots: [new V3(-14, 4, -6), new V3(14, 4.5, -10), new V3(0, 5, -20)],

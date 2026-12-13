@@ -90,6 +90,12 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   energia vermelhas (ref. `refs/mapa_invokar.webp`), rocha basáltica, ruínas em arenito, grama.
 - Arena (ruínas, cachoeira, plataforma, elevador, estação de manutenção, objetos destrutíveis), renderização com pós-processamento,
   câmera de terceira pessoa com colisão, efeitos visuais em pool, áudio procedural.
+- Mapa do Titã Invokar em níveis (`js/render/zones.js`, ref. `refs/mapa_invokar.webp`): a arena fica num platô
+  (r 84 m) com 5 portões e rampas — Sul: Passagem Elevada (ponte com parapeitos) até as Arenas Abertas (−3 m), com rota
+  inferior descendo ao Setor Inferior/Cânion (−16 m, rio e cachoeiras); Leste: Setor de Manutenção (hangares, estação de
+  reparo); Nordeste: Núcleo de Energia (reator pulsante); Noroeste: Zona de Resfriamento (torres com ventoinhas,
+  cachoeiras azuis); Oeste: Ruínas Mecânicas (−5 m). O nome da área aparece ao entrar nela. No combate contra o Titã
+  os portões ficam lacrados por campos de energia. Cair no vazio devolve ao ponto de partida.
 - Cap. 12 (efeitos e áudio): distorção de calor/energia limitada a 4 fontes por quadro (saídas traseiras acima de 60 °C,
   núcleo em uso, carga do canhão, Invokar ventilando, explosões), desligada em "Baixo" e pela opção "Distorção de calor";
   servo contínuo cujo nível e afinação seguem a velocidade angular das articulações; timbre do reator por núcleo
@@ -139,7 +145,7 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 Seguir a ordem da Bíblia de animações (`docs/BIBLIA_ANIMACOES_v1.txt`, cap. 26), um chassi por vez: Vanguard
 (locomoção, combo desarmado, armas/recarga, defesa perfeita/contra, idle longo, emote e as finalizações
 "Protocolo de Desativação" e "Protocolo Colossal", e a recuperação contextual de queda — chão, parede, rampa,
-escada, destroços, perna danificada e rastejar sem apoio — estão em validação). Efeitos e áudio do cap. 12 entraram (ver acima); falta a referência de arte da arena para fechá-la; validação jogada à mão do equilíbrio do boss (os números de dano,
+escada, destroços, perna danificada e rastejar sem apoio — estão em validação). Efeitos e áudio do cap. 12 entraram (ver acima); o mapa multinível do Titã foi montado a partir da vista aérea (faltam vistas ao nível do chão para os detalhes); validação jogada à mão do equilíbrio do boss (os números de dano,
 tempos e velocidades são propostas iniciais). Os outros 7 chassis só depois de todo o conteúdo do guia.
 
 ## Testes
