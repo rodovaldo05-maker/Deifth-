@@ -22,6 +22,30 @@ export function partGroup(bone) {
   return 'torso';
 }
 
+// segmento do membro (unidade que pode ser danificada, arrancada ou trocada)
+export function segOfBone(bone) {
+  if (!bone) return null;
+  if (/^pelvis/.test(bone)) return 'pelve';
+  if (/^spine/.test(bone)) return 'abdomen';
+  if (/^chest/.test(bone)) return 'torax';
+  if (/^(neck|head)/.test(bone)) return 'cabeca';
+  if (/^clavicle/.test(bone)) return 'ombro';
+  if (/^upperArm/.test(bone)) return 'braco';
+  if (/^foreArm/.test(bone)) return 'antebraco';
+  if (/^(hand|grip|f_|t_)/.test(bone)) return 'mao';
+  if (/^thigh/.test(bone)) return 'coxa';
+  if (/^shin/.test(bone)) return 'canela';
+  if (/^(foot|toe)/.test(bone)) return 'pe';
+  return 'torax';
+}
+// cadeias de segmentos por membro (da raiz para a ponta): arrancar um segmento leva os seguintes
+export const LIMB_CHAINS = {
+  cabeca: ['cabeca'],
+  braco_L: ['ombro', 'braco', 'antebraco', 'mao'], braco_R: ['ombro', 'braco', 'antebraco', 'mao'],
+  perna_L: ['coxa', 'canela', 'pe'], perna_R: ['coxa', 'canela', 'pe'],
+  torso: ['pelve', 'abdomen', 'torax'],
+};
+
 const PI = Math.PI;
 export const FINGERS = 4;
 
@@ -52,6 +76,7 @@ function mirrorGeo(g) {
   return o;
 }
 const flipSide = (name) => name.replace(/_L(\b|_)/, '_R$1');
+const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; };
 
 export class MechRig {
   constructor(ch, core, opts = {}) {
@@ -180,7 +205,8 @@ export class MechRig {
       if (o.q) m.quaternion.copy(o.q); else if (rot) { m.rotation.order = o.order || 'YXZ'; m.rotation.set(rot[0], rot[1], rot[2]); }
       m.castShadow = o.shadow !== false; m.receiveShadow = true;
       parent.add(m);
-      this.parts.push({ name: nm, bone: parent === this.bones[bone] || o.parent ? bone : flipSide(bone), group: grp, mesh: m, mat: typeof mat === 'string' ? mat : 'custom' });
+      const pb = parent === this.bones[bone] || o.parent ? bone : flipSide(bone);
+      this.parts.push({ name: nm, bone: pb, group: grp, seg: segOfBone(pb), mesh: m, mat: typeof mat === 'string' ? mat : 'custom' });
       return m;
     };
     if (o.parent) {
@@ -194,10 +220,86 @@ export class MechRig {
   // filho de outra peça (coordenadas locais da peça-mãe); com sym, replica no gêmeo espelhado
   child(parentPart, name, mat, geo, pos = [0, 0, 0], rot = null, o = {}) {
     const m = this.part(name, null, mat, geo, pos, rot, { ...o, parent: parentPart, group: o.group || this._groupOf(parentPart) });
-    if (parentPart.userData.twin) { const t = this.part(flipSide(name), null, mat, geo, pos, rot, { ...o, parent: parentPart.userData.twin, group: this._groupOf(parentPart.userData.twin) }); m.userData.twin = t; t.userData.twin = m; }
+    this._inherit(m, parentPart);
+    if (parentPart.userData.twin) { const t = this.part(flipSide(name), null, mat, geo, pos, rot, { ...o, parent: parentPart.userData.twin, group: this._groupOf(parentPart.userData.twin) }); this._inherit(t, parentPart.userData.twin); m.userData.twin = t; t.userData.twin = m; }
     return m;
   }
-  _groupOf(mesh) { const e = this.parts.find((p) => p.mesh === mesh); return e ? e.group : 'torso'; }
+  _entry(mesh) { return this._entryMap?.get(mesh) || this.parts.find((p) => p.mesh === mesh); }
+  _groupOf(mesh) { const e = this._entry(mesh); return e ? e.group : 'torso'; }
+  _inherit(mesh, parentMesh) { const e = this._entry(mesh), pe = this._entry(parentMesh); if (e && pe) { e.bone = pe.bone; e.seg = pe.seg; e.parentPart = parentMesh; } }
+  groupOfBone(bone) { return partGroup(bone); }
+  segOf(bone) { return segOfBone(bone); }
+
+  // ================= membros: dano, arrancar e restaurar =================
+  // peças de um grupo (cabeca, braco_L, perna_R, torso), opcionalmente a partir de um segmento da cadeia
+  partsOf(group, fromSeg = null) {
+    const chain = LIMB_CHAINS[group] || [];
+    const i0 = fromSeg ? Math.max(0, chain.indexOf(fromSeg)) : 0, segs = new Set(chain.slice(i0));
+    return this.parts.filter((p) => p.group === group && (!fromSeg || segs.has(p.seg)));
+  }
+  // Arranca o membro a partir de um segmento: as peças originais somem do robô e cópias (mesma
+  // geometria/material) são devolvidas em coordenadas de mundo, agrupadas por segmento, para virar
+  // destroços físicos. this.missing guarda o que foi arrancado (para restaurar na manutenção).
+  detachSegment(group, fromSeg = null) {
+    this.root.updateMatrixWorld(true);
+    const list = this.partsOf(group, fromSeg).filter((p) => p.mesh.visible && !p.mesh.userData.detached);
+    const bySeg = {};
+    for (const p of list) {
+      const m = p.mesh, c = new THREE.Mesh(m.geometry, m.material);
+      m.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+      c.castShadow = true; c.name = p.name;
+      (bySeg[p.seg] ||= []).push(c);
+      m.visible = false; m.userData.detached = true;
+    }
+    (this.missing ||= new Set()).add(group + ':' + (fromSeg || '*'));
+    return bySeg;
+  }
+  // Dano visual por grupo (0 intacto … 1 destruído): placas chamuscadas, placas tortas e, no fim,
+  // placas de blindagem soltas (devolvidas como cópias para virar destroços). Determinístico por nome.
+  setDamage(group, level) {
+    const key = Math.round(Math.min(1, Math.max(0, level)) * 4);
+    this._dmg ||= {};
+    if (this._dmg[group] === key) return [];
+    this._dmg[group] = key;
+    const loose = [];
+    this.root.updateMatrixWorld(true);
+    for (const p of this.parts) {
+      if (p.group !== group || p.mesh.userData.detached) continue;
+      const m = p.mesh, armor = p.mat === 'main' || p.mat === 'sec' || p.mat === 'gray';
+      if (!armor) continue;
+      const h = hash(p.name);
+      if (!m.userData.dmg0) m.userData.dmg0 = { mat: m.material, q: m.quaternion.clone(), p: m.position.clone() };
+      const o = m.userData.dmg0;
+      m.material = key >= 2 && h < 0.45 ? this._burnt(p.mat) : o.mat;
+      m.quaternion.copy(o.q); m.position.copy(o.p);
+      if (key >= 3 && h > 0.7) { m.rotateX((h - 0.85) * 0.5); m.rotateZ((h - 0.8) * 0.4); }
+      const shed = key >= 4 && h > 0.78 && !p.parentPart && p.mat !== 'gray';
+      if (shed && m.visible) { const c = new THREE.Mesh(m.geometry, m.material); m.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.castShadow = true; loose.push(c); m.visible = false; m.userData.shed = true; }
+      else if (!shed && m.userData.shed) { m.visible = true; m.userData.shed = false; }
+    }
+    return loose;
+  }
+  _burnt(mat) {
+    this._burntMats ||= {};
+    if (!this._burntMats[mat]) {
+      const src = this.mats[mat], b = src.clone();
+      b.onBeforeCompile = src.onBeforeCompile; b.customProgramCacheKey = src.customProgramCacheKey;
+      b.color = src.color.clone().multiplyScalar(0.32).lerp(new THREE.Color(0x241a14), 0.35);
+      b.roughness = Math.min(1, (src.roughness ?? 0.5) + 0.35); b.metalness = (src.metalness ?? 0.3) * 0.6;
+      this._burntMats[mat] = b;
+    }
+    return this._burntMats[mat];
+  }
+  // restaura tudo (manutenção): membros arrancados voltam, dano visual zera
+  restoreLimbs() {
+    for (const p of this.parts) {
+      const m = p.mesh, o = m.userData.dmg0;
+      if (o) { m.material = o.mat; m.quaternion.copy(o.q); m.position.copy(o.p); }
+      if (m.userData.detached || m.userData.shed) { m.visible = true; m.userData.detached = false; m.userData.shed = false; }
+    }
+    this._dmg = {}; this.missing = new Set();
+  }
+  isMissing(group, seg) { if (!this.missing) return false; const chain = LIMB_CHAINS[group] || []; for (const k of this.missing) { const [g, s] = k.split(':'); if (g !== group) continue; if (s === '*' || chain.indexOf(seg) >= chain.indexOf(s)) return true; } return false; }
   // nó de articulação para placas intermediárias (MidPlate) / pivôs: origem em coordenadas do modelo
   jointGroup(name, side = 1) { const g = new THREE.Group(); g.name = name; if (side < 0) g.scale.x = -1; return g; }
 

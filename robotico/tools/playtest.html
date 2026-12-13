@@ -69,6 +69,13 @@ function frame(now) {
   const l = input.frameLook(dt); cam.rotate(l.dx, l.dy);
   actor.flushVisual(); actor.render(acc / STEP, dt);
   cam.update(dt, actor, { combat });
+  if (q.get('fixcam')) {
+    // câmera de revisão de animação presa ao robô: side|front|back|q (3/4), distância camdist
+    const S = actor.S, v = q.get('fixcam'), dd = +(q.get('camdist') || 4.5);
+    const a = S.yaw + ({ side: Math.PI / 2, front: 0, back: Math.PI, q: Math.PI / 4 }[v] ?? Math.PI / 2);
+    R.camera.position.set(S.pos.x + Math.sin(a) * dd, S.pos.y + 1.25, S.pos.z + Math.cos(a) * dd);
+    R.camera.lookAt(S.pos.x, S.pos.y + 1.05, S.pos.z);
+  }
   arena.update(dt); arena.followShadow(actor.S.pos);
   for (const b of world.bodies) if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); }
   R.render();

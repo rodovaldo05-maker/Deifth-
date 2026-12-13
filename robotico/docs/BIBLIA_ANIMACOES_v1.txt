@@ -1,0 +1,604 @@
+PROJETO ROBÓTICO — BÍBLIA INDIVIDUAL DE ANIMAÇÕES
+Complemento do Guia Mestre AAA V3 | Revisão 1 | Destinatário: Claude Opus 5.5 (designação fornecida pelo usuário)
+OITO CHASSIS JOGÁVEIS + TITÃ INVOKAR
+
+OBJETIVO: implementar animações e subanimações completas, individualizadas, interativas e verificáveis. Este TXT reorganiza o guia V3 por personagem, detalha locomoção e recuperação por chassis e incorpora a reformulação tecnológica posterior dos cinco núcleos. Não é código executável nem certificação de qualidade AAA.
+
+REGRA SUPREMA: MOVIMENTAÇÃO EXTREMAMENTE FLUIDA, RESPONSIVA, DETALHADA E LEVEMENTE MECÂNICA. FLUIDEZ NÃO SIGNIFICA MOVIMENTO ORGÂNICO. MECÂNICO NÃO SIGNIFICA TRAVADO. Nenhuma peça rígida pode deformar como músculo; nenhuma junta gira sem limite; nenhum movimento deve ser artificialmente lento por causa da aparência robótica. As animações devem ser reconhecíveis pela silhueta e pelo ritmo mesmo sem efeitos e sem cor.
+
+REFERÊNCIAS: Claude implementa, o usuário gera artes no Gemini. Solicitar somente a imagem aprovada da área em execução (corpo, frente/costas/3/4/T, arma, núcleo, módulo, boss, cenário, UI). Se a arte já estiver disponível e suficiente, reutilizar. Se faltar uma vista, pedir essa vista; só usar proxy explicitamente provisório. Não gerar ou substituir arte definitiva. Implementar UM CHASSIS POR VEZ: Vanguard, Razor, Bastion, Ravager, Specter, Glacier, Aerion, Atlas; validar antes do próximo. Boss após estrutura dos jogadores. Não apagar o projeto atual ou substituir motor sem necessidade.
+
+LEITURA: f = tick de simulação em 60 Hz. E/D = esquerda/direita do próprio robô. Quadros são poses-chave e eventos, não fotos/sprites. Renderizar por interpolação. Os valores novos de duração são propostas, a ajustar após testes; janelas de dano dependem de colisão real. A nomenclatura das habilidades mais recente, abaixo, substitui a versão antiga do capítulo 08 do V3. Restante das regras do V3 permanece aplicável.
+
+03. MODELAGEM MECÂNICA E RIG
+Hierarquia: root físico -> pelve -> coluna segmentada -> tórax -> pescoço -> cabeça; clavículas -> ombros -> braços -> cotovelos -> antebraços -> punhos -> dedos; quadris -> coxas -> joelhos -> canelas -> tornozelos -> pés segmentados. Separar placas, pistões, hastes, cabos, ventiladores, engrenagens, propulsores, radiadores, sensores, núcleo e suportes de arma. Não deformar metal rígido como tecido. Cabos flexíveis podem usar curvas com limites de comprimento. Cada peça tem pivô correto, eixo local, limites, massa, colisor simplificado, pontos de fixação e estado de dano. Pistão orienta-se entre dois pontos de ancoragem; haste acompanha distância real sem desconectar. Engrenagens respeitam relação de rotação. Placas deslizam para liberar articulações sem atravessar outras peças. Usar encaixes padronizados para núcleo, armas e módulos, adaptados à geometria de cada chassis. Exportar modelos com escala consistente, nomes estáveis e materiais separados. Pose T para humanoides; pose neutra quadrúpede para Invokar.
+
+04. ANIMAÇÃO — SISTEMA CENTRAL DO PROJETO
+================================================================
+FLUIDEZ NÃO SIGNIFICA MOVIMENTO ORGÂNICO. MECÂNICO NÃO SIGNIFICA TRAVADO.
+Usar aceleração e desaceleração contínuas, antecipação breve, transferência de peso, resistência de motores, amortecimento e assentamento final. A mecânica aparece em microcorreções, travas, compressão hidráulica, placas e servos, não em pausas artificiais a cada articulação. Evitar exagerar tremores, atrasos de comando e ruídos. Não usar respiração humana, músculos ou animações de dor orgânica. Idle: sensores varrem ambiente, núcleo pulsa, ventilação varia, servos corrigem postura.
+
+Motor híbrido: animações autorais FK + IK de mãos/pés + ajuste corporal completo + motion warping + blending + ragdoll ativo. Simulação fixa a 60 Hz como meta inicial, render interpolado; limitar subpassos e evitar espiral de atraso. Cada tick: entrada -> percepção de contatos -> seleção de estado e pose-alvo -> IK e ajuste de trajetória -> aplicação de forças/motores -> resolução física -> leitura da pose resultante -> peças secundárias -> eventos de áudio/VFX. Não aplicar correções visuais que invalidem contatos físicos. Usar interpolação de quaternion, limites articulares, curvas de velocidade e amortecimento dependente de massa. Animações não devem depender do FPS de renderização.
+Estados: idle, andar, correr, arrancar, frear, virar, strafe, recuar, salto, subida, ápice, queda, aterrissagem, dash, mira, ataque, defesa, interação, desequilíbrio, ragdoll, recuperação, falha, desligamento. Camadas independentes: locomoção inferior, mira superior, mãos/arma, cabeça/sensores, mecanismos secundários. Ataques pesados podem assumir controle do corpo inteiro; preservar janelas de cancelamento e resposta. Não reiniciar clipe a cada atualização de joystick. Sincronizar pés na transição de ciclos. Root motion apenas quando necessário, reconciliado com colisões.
+
+GUIA QUADRO A QUADRO (60 FPS; intervalos são poses-chave iniciais, interpoladas e adaptadas ao ambiente):
+Arranque 0–5: sensores e tronco orientam; 6–12: centro de massa desloca, pé de apoio trava, pistões comprimem; 13–22: extensão e primeira passada; 23–36: entra no ciclo de corrida. Responder ao comando desde o primeiro tick.
+Caminhada/corrida: fase de contato do calcanhar ou sola conforme chassis; transferência de carga; apoio central; extensão de tornozelo; desprendimento; avanço da perna; novo contato. IK mantém pé plantado, ajusta altura e normal do solo; quadril compensa. Braços contrabalançam, cabeça estabiliza. Ritmo e amplitude variam por chassis, velocidade e carga.
+Frenagem 0–5: reduz torque; 6–15: pé avança e trava, tronco inclina para trás; 16–28: pistões amortecem e estabilizam. Em piso liso, escorregamento real limitado pelo atrito; não deslizar em piso aderente sem força correspondente.
+Giro 0–6: cabeça e sensores orientam; 7–14: quadril e pé externo pivotam; 15–24: tronco acompanha e base se reorganiza. Giro de 180 graus exige reposicionamento dos pés, não rotação instantânea do modelo. Strafe: pernas cruzam apenas se geometria permitir; mira permanece no alvo.
+Salto 0–6: compressão de joelhos e quadril; 7–12: extensão e impulso; fase aérea: pernas recolhem, braços e propulsores estabilizam; ápice: transição suave; pré-contato: sensores estimam chão e pés alinham; contato 0–5: compressão; 6–15: amortecimento; 16–24: retorno ao controle pleno. Altura e duração derivam da física, não do clipe.
+Dash 0–3: direcionamento; 4–8: impulso; 9–16: deslocamento com varredura de colisão; 17–25: frenagem e ajuste de pés. Dashes frontal, traseiro e laterais/diagonais com poses distintas; sem atravessar paredes.
+Combate básico desarmado: padrão 6 ticks de ataque e 3 de recuperação local; seis golpes exclusivos por chassis (cap. 17). Armado: cadência contínua sem recuperação corporal obrigatória por golpe; recarga estilizada ao esgotar cargas (cap. 18). Contra-ataques, finalizações e reações possuem tempos próprios (cap. 19–23). Usar varredura do volume da arma entre ticks, identificar cada alvo atingido por golpe e impedir dano duplicado involuntário.
+Defesa 0–8: membros cobrem regiões vulneráveis; 9–14: base alarga; sustentação: motores resistem ao impacto; saída: placas e braços retornam. Impacto recebido altera pose e pressão. Mira: cabeça detecta, tórax gira dentro de limites, braços alinham arma; pés reposicionam se alvo exceder arco. Troca de arma: destravar, recolher/encaixar, confirmar trava, preparar mira; não materializar arma sem efeito mecânico justificado.
+
+05. RECUPERAÇÃO CONTEXTUAL E FÍSICA INTERATIVA
+Detectar postura caída, contatos, inclinação, velocidade residual, danos e apoios próximos. Gerar candidatos de apoio via raycasts/sweeps; avaliar alcance, resistência, atrito, normal, espaço para dedos e estabilidade. Escolher sequência com menor risco e custo. Fixar mão/pé em coordenadas locais do objeto móvel. Se apoio quebra, escorrega ou sai do alcance, soltar e replanejar. Nunca levantar apoiando-se no ar.
+Chão livre, de costas: 0–12 sensores orientam; 13–28 gira tronco e pelve; 29–45 apoia palma e joelho; 46–70 transfere peso; 71–84 estende pernas; 85–95 estabiliza. De bruços: duas mãos empurram chão, joelhos avançam. De lado: braço inferior apoia, quadril gira. Parede: 0–6 classificar queda; 7–15 localizar superfície; 16–26 estender braço; 27–35 palma e dedos firmam; 36–45 pistões carregam; 46–60 pé se posiciona; 61–75 extensão; 76–85 verticalização; 86–95 soltar apoio. Destroços: testar resistência de cada apoio, distribuir peso. Escada: mãos e pés em degraus distintos. Inclinação: compensar centro de massa e risco de escorregar. Braço danificado: usar braço funcional; perna danificada: apoio alternativo; propulsores funcionais: recuperação assistida. Se não houver apoio viável, rastejar/reorientar ou aguardar recuperação de energia, sem travar o jogo indefinidamente.
+Interações: empurrar e arrastar objetos com força limitada; levantar conforme massa e alavanca; abrir portas com mão fixada; usar terminais com dedos; passar por espaço estreito girando ombros; escalar com três pontos de apoio quando possível; agarrar bordas; amortecer colisão com parede; caminhar sobre objetos móveis; atravessar água com arrasto, flutuação coerente e dissipação térmica conforme vedação. Cada superfície possui material, atrito, resistência, massa, capacidade de apoio e destrutibilidade. Não tornar tudo destrutível por padrão.
+Equilíbrio: estimar centro de massa e sua velocidade, polígono de apoio e ponto de captura. Fora da base, tentar passo corretivo, apoio manual ou propulsão. Se força exceder torque e apoio disponíveis, cair. Impactos leves geram reação localizada; médios deslocam tronco; pesados causam recuo/desequilíbrio; ascendentes lançam; descendentes comprimem; explosões aplicam impulso radial com oclusão. Ragdoll ativo mantém rigidez e limites; colapso total apenas quando necessário. Reativar motores gradualmente ao recuperar. Evitar aplicar dano repetido por contato persistente sem intervalo definido.
+
+16.2. SUBANIMAÇÕES COMUNS A TODAS AS AÇÕES
+Cabeça e pescoço: antecipam a intenção de movimento, sensores focam no alvo, pescoço respeita limites; em impacto a correção óptica ocorre depois da oscilação física.
+Ombro/clavícula: deslizam para liberar extensão de braço; a blindagem não atravessa o tórax; o ombro oposto contrabalança.
+Cotovelos/punhos: cilindros acompanham os pontos de fixação; punho se alinha ao vetor de força; amortecer recuo sem deslocar a arma de seus encaixes.
+Mãos: dedos fecham da base à ponta para socos, abrem antes de contato com parede/objeto, se acomodam individualmente em empunhaduras. Não animar dedos atravessando o carregador ou a palma.
+Cintura/coluna: rotação segmentada, distribuição de torque, inclinação e contrapeso; placas deslizam com folga física. Não girar infinitamente uma junta com cabos limitados.
+Quadril/pernas: passo de apoio, compressão de joelho, extensão, ajuste de tornozelo e bloqueio do pé durante contato; solas se adaptam à normal do piso.
+Pistões: orientar corpo do cilindro entre os pontos A e B, ajustar a haste pela distância real, respeitar curso mínimo/máximo; se curso excedido, corrigir pose, não separar haste. Servos/engrenagens: rotação conforme deslocamento angular e relação de transmissão; som proporcional à carga e velocidade.
+Blindagem: abertura de folga antes de dobrar junta; retorno amortecido; travas em defesa, recarga e finalização apenas quando necessárias; evitar interpenetração e jitter.
+Núcleo/circuitos: brilho de repouso, pulso direcional para membros ativos, redução por energia baixa; cor conforme núcleo equipado. Não mudar forma nem forçar o núcleo associado ao chassis.
+Propulsão: orientar bocais pelo vetor de força, abrir comportas, ignição, impulso, redução e fechamento; partículas atrás do vetor, sem gerar força visual desconectada.
+Refrigeração: ventoinhas, bombas, fluido, radiadores e comportas respondem à temperatura local real; vapor só quando apropriado ao fluido e condição. Não conceder resfriamento gratuito em emote.
+Impacto: contato real -> compressão localizada -> transmissão de impulso -> reação do tronco/apoios -> correção ou queda -> assentamento. Faíscas, som, marcas e partículas no ponto efetivo de colisão, com material correspondente.
+Armas e acessórios: rig próprio, travas, pentes, câmaras, encaixes, gatilho, conduítes e emissores animados. Mãos seguem sockets, não o contrário durante troca; transferir ownership no evento de encaixe.
+Áudio: passos, motores, pistões, cliques, contato e reator em camadas; não reproduzir todos os sons a cada tick. Câmera: impacto moderado, opção de reduzir tremor, preservar visibilidade e comando.
+
+16.3. ARQUITETURA DE AÇÕES E PRIORIDADES
+Separar estado de locomoção (idle, andar, correr, strafe, ar, queda, levantar) de ação (desarmado, ataque armado, recarga, defesa, contra-ataque, troca, interação, habilidade, emote, idle longo, finalização). Separar máscara de braço esquerdo/direito, pernas, tronco, cabeça e subpeças. Usar trava de membro e não do corpo inteiro para ataques normais. Ações que realmente exigem corpo inteiro (queda, levantar, finalização, certos golpes de apoio) têm prioridade temporária e transições explícitas. Ordem geral: desativação > impacto incapacitante/queda > finalização confirmada > defesa perfeita/contra válido > ações de combate > interação > emote/idle. Não usar esta ordem para conceder invulnerabilidade; dano e interrupções continuam definidos por regra de cada estado.
+Entrada: joystick analógico sempre atualizado; buffer proposto 9 ticks para ataque, sem repetir o mesmo evento. Botão ATAQUE pressionado inicia golpe; mantido repete em cadência; soltar encerra após o golpe já comprometido. DEFESA ao pressionar registra timestamp e abre janela perfeita; mantida vira guarda normal. Durante oportunidade de contra, ATAQUE tem prioridade sobre ataque normal e recarga. Quando a arma está vazia, ATAQUE vira RECARREGAR. INTERAGIR vira FINALIZAR apenas com alvo válido. Troca percorre desarmado, Lâmina Vórtex, Fuzil Pulso e Canhão Orbital (ordem proposta); munição é preservada individualmente. HABILIDADE executa núcleo. Emote em botão discreto acima do joystick. Sem botão separado de disparo e sem hotbar inferior. Manter mira, pulo, defesa, troca e interação conforme HUD aprovado. Dash pelo controle definido no guia base.
+O alvo do contra/finisher é reservado por ID e validado a cada tick. Não redirecionar golpe para outro alvo sem autorização da lógica. Se ação falhar, liberar travas, IK e câmera; retornar a estado coerente sem travar os controles. Usar actionId, hitId, alvo, tick, evento de commit; deduplicar dano, consumo de recurso e munição. Não emitir eventos em frames atravessados duas vezes por render ou rollback. Manter a origem do jogador estável em transições de clipes, sem teletransporte.
+
+17. COMBATE DESARMADO — OITO COMBOS DE SEIS GOLPES
+Cada chassis possui uma sequência própria de SEIS golpes de socos e chutes. Padrão solicitado: SEIS frames de ataque e normalmente TRÊS frames de recuperação do membro, sem impedir locomoção. A recuperação é da mão/braço ou perna que executou a ação; pernas continuam andando durante socos. Durante chutes, a perna de apoio sustenta o peso, o controlador adapta o passo e os propulsores auxiliam se disponíveis. A velocidade pode ser ajustada fisicamente por alguns ticks, mas não impor parada artificial. Nenhum agarramento complexo integra o combo básico. Cada golpe deve ter trajetória diferente, sem reusar a mesma animação com outra velocidade.
+F1 prepara junta; F2 acumula torque e desloca apoio; F3 acelera membro; F4 contato principal possível; F5 acompanha vetor do impacto; F6 finaliza extensão e fecha janela de dano; R1 retrai; R2 amortiza/alinha; R3 fica disponível para novo ataque. O contato pode acontecer entre F3 e F5 por varredura real, sem dano automático por tempo. Se outro membro estiver livre, preparar o próximo golpe durante a recuperação local, sem sobrepor dois danos do mesmo golpe ou ignorar cadência. O combo reinicia no golpe 1 após fim do sexto ou pausa proposta de 0,65s; ataques errados não precisam reiniciar imediatamente. Não permitir que segurar o botão produza ataques duplicados entre ticks. Defesa e dash cancelam apenas a recuperação autorizada; não apagar um impacto já comprometido. Queda e dano incapacitante interrompem e limpam a sequência.
+Referência temporal inicial: Vanguard 6+3; Razor 5+2; Bastion 7+4; Ravager 7+3; Specter 6+2; Glacier 6+3; Aerion 5+3; Atlas 6+3. São propostas de variação, não obrigação de abandonar o padrão de 6+3; validar primeiro a cadência comum e aplicar diferenças somente se a fluidez e o balanceamento melhorarem. Mapear as seis fases abaixo proporcionalmente aos ticks efetivos preservando janela de contato e recuperação mínima. Os golpes de giro são giros curtos de tronco/quadril, não rotações completas impossíveis em 100 ms; se a trajetória completa exigir mais tempo, prolongar a preparação/transição local sem bloquear locomoção e validar visualmente. Chute duplo e martelada dupla são ações compactas com contatos separados apenas se configurados; não duplicar dano total por dois membros.
+
+18. COMBATE ARMADO — CADÊNCIA, CARGAS E RECARGA ESTILIZADA
+O jogador ataca continuamente enquanto houver cargas/munição. Não existe recuperação corporal obrigatória após cada ataque armado; recuo, retorno de lâmina e alimentação interna existem como SUBANIMAÇÕES durante a cadência. A recarga completa é a pausa principal de ataque, e não impede locomoção básica. Armas preservam munição ao trocar. Ataque normal consome uma carga no evento de commit (contato de lâmina iniciado ou emissão de projétil). Se cancelado antes, não consumir; se errar após commit, consumir normalmente. Não confundir intervalo entre ataques com tempo de imobilização. Superaquecimento e danos continuam válidos e podem limitar ações sem adicionar uma recuperação artificial por disparo.
+Lâmina Vórtex: 12 cargas; 0,15s (9 ticks) entre cortes; recarga 1,2s (72 ticks). Curto alcance nominal 2,2m. Alternar corte horizontal E/D, corte diagonal, corte ascendente e estocada curta; trilha acompanha lâmina; mão livre contrabalança; impacto depende de varredura. Entre cortes, inverter trajetória sem parar as pernas. Quando carga acaba, lâmina reduz brilho; botão ATAQUE vira RECARREGAR. Sem dano residual de lâmina desenergizada, usar troca para desarmado.
+Fuzil Pulso: 24 disparos; 0,22s nominal (13,2 ticks, acumular tempo para média correta); recarga 1,8s (108 ticks). Alcance médio nominal 20m. Boca da arma, câmara e recuo animados a cada tiro; mira e braço de apoio acompanham alvo; perna e quadril compensam. Não congelar o root. Disparo durante caminhada/corrida/strafe com dispersão coerente.
+Canhão Orbital: 4 cargas; 0,9s (54 ticks) entre tiros; recarga 2,8s (168 ticks). Longo alcance nominal 45m. Ciclo: 1–12 câmara alinha e indicador acende; 13–26 carga visual; 27 emissão; 28–38 recuo e compressão; 39–54 ventilação e alimentação. A preparação do próximo tiro pode começar dentro da cadência; não impor uma segunda espera. Passos ficam mais firmes por peso, sem travar arbitrariamente. Em voo, estabilizadores compensam dentro da força disponível.
+Os valores de dano/energia da v2 foram concebidos para cadências mais lentas. NÃO combinar diretamente os danos antigos com as novas cadências. Proposta de bancada, a validar: dano por carga 18/24/95, UE por carga 1/1,5/8, calor +1,5/+1,2/+18°C respectivamente. Pressão, precisão, alcance, dano de estabilidade e tempo efetivo de recarga diferenciam os estilos. Munição de reserva: protótipo com células regeneráveis a partir do sistema interno, recarga sem estoque consumível externo; custo energético da recarga opcional só após teste e aprovação. Não criar munição infinita por troca; preservar quantidade e estágio de recarga. Ajustar DPS de ciclo completo com alvo móvel e calor, não apenas multiplicar dano por frequência.
+
+18.1. RECARGA DA LÂMINA VÓRTEX (72 TICKS)
+1–10: mão dominante gira empunhadura para fora da linha do corpo; mão livre aproxima-se; punho ajusta e emissor reduz brilho. 11–22: lâmina se retrai da ponta à base, travas laterais abrem e anéis internos ficam expostos. 23–48: mão livre conecta interface/cabo ao antebraço se previsto na arte; condutores pulsam, câmaras energizam em sequência, anéis giram. 49–60: fecha travas e desconecta cabo, confirmação do encaixe; lâmina cresce da base à ponta. 61–72: giro curto e controlado da arma, alinhamento do punho e postura de combate. Evento READY no tick 72, restaurar 12 cargas uma vez. Sons: clique de trava, rotação, carregamento e ignição. Evitar lâmina passando pelo próprio torso.
+
+18.2. RECARGA DO FUZIL PULSO (108 TICKS)
+1–12: aproxima fuzil do tórax e inclina; mão de apoio solta guarda e dedos abrem. 13–30: trava do carregador abre, célula descarregada sai; mão segura ou ejeta conforme arte e física; câmara indica vazia. 31–72: mão livre alcança compartimento corporal, abre tampa, pega célula nova, insere na guia, confirma encaixe; tampa se fecha sem cortar dedos. 73–96: mecanismo interno alimenta câmara, placa se fecha, pulso percorre condutores até cano; mão volta à guarda. 97–108: mira se realinha e visor indica pronto. READY no tick 108 restaura 24 disparos uma única vez. Não duplicar objeto ao passar da cintura para mão e arma.
+
+18.3. RECARGA DO CANHÃO ORBITAL (168 TICKS)
+1–20: aproxima corpo da arma, amplia base móvel, alinha suportes; mão livre alcança mecanismo. 21–48: trava principal abre; blindagem longitudinal desliza em trilhos; cilindros internos emergem; pressão residual ventila. 49–108: remove/ejetam-se células esgotadas, novas células são retiradas do compartimento aprovado e inseridas na sequência; anéis magnéticos alinham e começam a girar. 109–144: cilindros recuam, placas fecham progressivamente, travas confirmam; conduítes violetas energizam. 145–168: estabilizadores ajustam, descarga visual breve sinaliza arma pronta, mira volta. READY no tick 168 restaura 4 cargas. Sem explosão de dano durante recarga, salvo regra específica de falha previamente aprovada.
+
+18.4. INTERRUPÇÕES, ESTADO FÍSICO E 24 VARIAÇÕES DE RECARGA
+Andar, correr, strafe e pular continuam permitidos; dash pode interromper; defesa e troca interrompem. Manter fases: EMPTY, OPEN, CELL_REMOVED, CELL_INSERTED, SEALED, READY. Guardar também localização da célula e estado das travas. Se interromper com célula na mão, usar transição curta de guarda/armazenamento e retomar da fase válida; nunca duplicar a célula. Se a arma precisar estar fechada para guardar, fechar sem restaurar cargas. Se recarga não chegou a READY, não permitir disparo, mesmo com célula inserida. Troca não reinicia magicamente munição. Se levar impacto leve, adaptar IK; se cair, pausar e retomar após levantar. Se arma for destruída, cancelar e liberar mãos. Botão mostra progresso e estado; recarga não cria um botão separado.
+
+19. DEFESA PERFEITA E CONTRA-ATAQUE MANUAL
+A defesa normal ocorre enquanto DEFESA estiver sustentada; defesa perfeita exige nova pressão do botão imediatamente antes de um impacto defensável. Janela inicial proposta de 4 ticks (67 ms) anteriores ao tick de impacto, inclusive conforme política de input do motor. Não usar tempo de render. Validar direção, energia, estado dos membros, tipo de golpe e alvo. Ataques indefensáveis precisam de sinalização clara. Manter defesa pressionada não gera parry a cada impacto. Nova tentativa exige soltar e pressionar, com regra antispam ajustada por testes. Não exigir reflexo impossível em ataques não telegrafados; opção de acessibilidade pode ampliar janela em modo solo sem alterar PvP competitivo.
+No sucesso: bloquear/mitigar o golpe conforme tipo, emitir faísca de contato e compressão do antebraço, registrar token de oportunidade vinculado ao atacante e ao estado de recuperação dele. O botão ATAQUE recebe brilho e texto de CONTRA-ATAQUE. Não executar automaticamente. O token expira no fim da recuperação do atacante, se alvo sai de alcance, se jogador cai ou se oportunidade é consumida; nunca prolongar arbitrariamente a vulnerabilidade. A ação pode terminar depois da janela se iniciada validamente, mas o dano só ocorre por contato real. Se adversário cancelar recuperação legalmente ou escapar, o contra pode errar. Oportunidade usa recuperação REAL do inimigo; não supor que cada inimigo armado tem recuperação por disparo. Ataques armados podem ter abertura após defesa perfeita apenas se houver reação explícita de interrupção/postura ou recarga defensável definida pelo atacante. Contra de alvo distante usa arma se alcance permitir, não teleportar ao alvo.
+Defesa perfeita: D1–D2 mão/arma intercepta, D3 contato real e compressão localizada, D4 estabiliza; janela de contra aberta no evento. Guarda normal: reduzir impacto conforme atributos, gastar energia sob carga e perder estabilidade se exceder capacidade. Saída devolve braço à postura anterior sem congelar pernas. Contra usa custo uma vez no commit; energia insuficiente gera golpe normal/indisponível conforme HUD, sem custo invisível. Se armado mas sem cargas, permitir contra desarmado por membro livre e manter arma em encaixe seguro; se nenhum membro viável, oportunidade não pode ser usada até existir trajetória válida.
+
+19.2. CONTRA-ATAQUES ARMADOS — 24 VARIAÇÕES
+Lâmina Vórtex: interceptação/desvio com lâmina ou antebraço, giro curto do punho, corte cruzado único, retorno de lâmina ao arco seguinte. F1–4 desvio, F5–10 corte, F11–15 alinhamento. Consome uma carga no commit; não acrescentar recarga após o corte se houver carga restante.
+Fuzil Pulso: defesa com parte reforçada da arma, redireciona cano para longe do próprio corpo, realinha sensor, dispara uma vez. F1–5 afastamento, F6–9 mira, F10 emissão, F11–16 compensação. Uma carga. Sem disparar atravessando o alvo ou parede.
+Canhão Orbital: antebraço/suporte absorve golpe, base móvel amplia, estabilizadores abrem, câmara já pronta emite disparo concentrado. F1–6 absorve, F7–15 alinha, F16–20 confirma carga, F21 emissão, F22–30 recuo amortecido. Uma carga. Se arma ainda em cadência ou sem carga, usar alternativa desarmada compatível, não ignorar limite.
+
+20. IDLE AVANÇADO — OITO ANIMAÇÕES DE INATIVIDADE EXCLUSIVAS
+Idle base 0–4s: microcorreções, sensores, núcleo, ventoinhas. Idle médio 4–8s: ajustes de postura e leitura de ambiente, sem comando automático. Idle longo: iniciar entre 8 e 14s sem input, com pequena variação de tempo; depois repetir variantes com intervalo mínimo de 14s, evitando loop mecânico idêntico. Não confundir com emote manual. Só iniciar em situação segura: corpo estável, não mirando/defendendo/recarregando/caído, sem risco imediato detectado. Cancelar no primeiro tick de comando de movimento, ataque, defesa, pulo, mira, troca, interação, habilidade ou dano. Blend visual curto (3–8 ticks) preservando controle imediato. Se houver peça aberta, fechar em camada secundária sem atrasar ação. Idle não concede ataque, energia grátis, invulnerabilidade ou deslocamento real relevante.
+
+21. FINALIZAÇÕES CINEMATOGRÁFICAS — OITO COREOGRAFIAS NORMAIS
+Requisitos propostos: alvo hostil com HP <= 12% e estabilidade crítica, distância compatível (referência 2m para humanoides), trajetória livre, não invulnerável, não reservado por outro jogador. Chefes exigem evento de vulnerabilidade final específico. INTERAGIR exibe FINALIZAR enquanto candidato válido; confirmar manualmente. Não finalizar inimigo saudável nem conceder dano a outros alvos durante coreografia. Validar dimensões, membros, massa e apoios antes de selecionar variante. Reservar atacante/alvo por ID, alinhar por motion warping limitado e passos visíveis; não teleportar nenhum dos dois. IK bilateral fixa mãos em placas/sockets, solas no piso e contatos mútuos. Reações do alvo sincronizadas, mas adaptadas à massa. Se faltar membro ou espaço, usar variante compacta/sem agarrar/sem levantar; manter identidade do chassis. Câmera em terceira pessoa cinematográfica com colisão, enquadramento dos dois corpos, opção de reduzir zoom e tremor. Não congelar cenário inteiro. Em solo, proposta: resistência à interrupção limitada, não invulnerabilidade; impacto incapacitante pode abortar antes do commit. No PvP, finalizar apenas alvo já derrotado ou em estado de execução formal definido e aprovado; evitar retirar controle de adversário saudável. Se abortar antes do commit, manter HP pré-execução menos danos reais já autorizados; liberar reservas e contatos. Após commit da destruição, alvo não retorna à vida se animação for interrompida. A destruição ocorre UMA vez; desativação segue estado real do núcleo e motores. As coreografias abaixo são para robôs, com faíscas, placas e circuitos; nenhum efeito orgânico.
+
+22. FINALIZAÇÕES EXCLUSIVAS CONTRA O TITÃ INVOKAR
+O Invokar mantém visual definitivo quadrúpede e escala aprovada. Condição: fase final, integridade crítica, núcleo ou conexão principal exposta, estabilidade vulnerável e evento específico autorizado pela IA. Não reutilizar finalização de humanoide. A máquina colossal não é levantada pelo jogador. As sequências de 8–12s propostas abaixo possuem caminhos de aproximação, apoios e pontos de contato próprios. Validar sockets de patas, flancos, dorso e núcleo conforme arte aprovada; se uma vista estiver ausente, pedir ao usuário antes de finalizar a coreografia. A queda/desativação final deve respeitar massa, espaço e posição do jogador. Desativar hitboxes ofensivas do boss somente após commit de execução, ou durante estado vulnerável explicitamente definido. Cancelar sequência se elegibilidade perdida antes do commit. Não matar outros alvos por destroço cinematográfico sem regra aprovada.
+
+23. EMOTE DE PROVOCAÇÃO — 5 SEGUNDOS, EXCLUSIVO POR CHASSIS
+Emote é animação corporal manual, não apenas emoji flutuante. Duração padrão: 300 ticks (5s a 60 Hz). Botão pequeno com ícone de rosto robótico acima do joystick; pedir referência do HUD antes da arte definitiva. Pressionar inicia somente se estado permitir; pode cancelar imediatamente com qualquer comando de combate/movimento ou impacto incapacitante. Sem invulnerabilidade, sem dano, sem alterar munição e sem recarregar energia/temperatura gratuitamente. Não criar hitbox de ataque durante gesto. Recarga proposta: 15s contados a partir da ativação; cancelar não reinicia nem remove recarga. PvE: alcance nominal de atração 20m, respeitando percepção, linha de visão e alcance de navegação; bônus de ameaça +250% (3,5x da ameaça-base configurada do gesto, não multiplicar infinitamente tabela atual). Emitir evento único após começo válido, no tick 90 proposto; cancelamento antes do evento não atrai. Inimigo pode priorizar outros alvos por objetivo, dano recente ou imunidade; não puxar inimigos através de paredes nem forçar o boss a interromper padrões. PvP: somente visual e sonoro, sem perda de controle ou penalidade no outro jogador. Limitar volume e spam; opção para silenciar emotes de terceiros. Se houver multiplayer, servidor autoriza ação e ameaça; clientes reproduzem por tick sincronizado, sem falsificar dano ou recarga.
+
+MATRIZ OBRIGATÓRIA DE LOCOMOÇÃO: por personagem, criar idle base/médio/longo, andar e correr frente/trás/laterais/diagonais, giro 90/180, strafe, aceleração, frenagem, passo corretivo, sprint se previsto, subida/descida, escada, salto, fase aérea, aterrissagem leve/pesada, dash nas oito direções e aéreo se disponível, reação de parede, queda de costas/bruços/lado, recuperação no chão/parede/coluna/destroços/escada/rampa, membros danificados, escalada, transposição, interação com terminal/porta, empurrar/puxar e manutenção. Água apenas quando ambiente e vedação forem aprovados. Não usar todos os clipes em todas as situações: cada ação tem condição de entrada, cancelamento, recuperação e fallback. As descrições individuais detalham como adaptar este catálogo completo; não são uma autorização para adicionar ações de gameplay não previstas.
+
+CLIPES DE LOCOMOÇÃO: os números abaixo são propostas de poses-chave por ação. O tempo de contato depende de física. Passada = um passo (não um ciclo completo de duas pernas). Para um passo de N ticks: 1–20% contato/amortecimento; 21–45% transferência de peso; 46–65% extensão e desprendimento; 66–90% avanço da perna livre; 91–100% preparação de novo contato. As fases dos membros se sobrepõem; ajustar IK continuamente. Em salto, tempo de preparação e de aterrissagem não incluem voo. Dash: dividir em orientação, impulso, deslocamento e frenagem; respeitar velocidade/distância/recarga de gameplay. A recuperação-base após queda moderada é nominal, não temporizador que levanta sozinho. Usar a lógica de apoio real mesmo se exceder o tempo previsto.
+
+QUEDA CONTEXTUAL: no início detectar normal do chão, pose real, velocidade residual, parede/coluna ao alcance, braços e pernas funcionais. Apoio manual só após contato validado (HAND_CONTACT), manter em coordenadas locais da superfície. Usar sequência normalizada: 0–15% detectar/orientar; 16–35% rolar ou preparar contato; 36–55% fixar mão/joelho/pé; 56–80% transferir massa e estender; 81–100% soltar apoio e voltar à guarda. Se apoio falhar, replanejar; se não houver mão válida, usar cotovelo/joelho ou propulsão disponível. Chão de costas: girar pelve e apoiar cotovelo; de bruços: empurrar com palmas; de lado: girar sobre apoio inferior. Escada e rampa: contatos em alturas distintas. Não aplicar a mesma pose em todo cenário.
+
+============================================================================
+01. VANGUARD — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+VANGUARD
+Atributos: 6,6,6,6,6,6,6. Corrida: 6 m/s; passadas/s: 2,6; recuperação-base: 1,4s.
+Corpo: Equilibrado, armadura branca/preta/vermelha, proporções médias.
+Movimentação exclusiva: Passadas firmes, giro controlado, recuperação com mão e joelho.
+Vantagem e desvantagem: Barramento universal; versátil, sem especialidade dominante.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 36f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Entrada equilibrada: pé externo inicia o passo, quadril segue o vetor do joystick e tórax contrabalança sem torcer demais.
+Passada de corrida (~23f por passo): Contato de calcanhar, sola inteira, transferência uniforme, desprendimento do antepé. Braços alternam em oposição às pernas. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 24f), pivô, recuo e strafe: Ao mirar, manter cabeça e peito no alvo enquanto quadril e pés fazem strafe. Frear com um passo à frente, não travar joelhos. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~12f; aterrissagem leve ~24f, queda pesada pode exigir mais. Comprimir simetricamente as pernas; braços recuam e depois sobem, pés se recolhem no ar. Na chegada, alinhar as solas e distribuir impacto igualmente.
+Dash: ciclo visual nominal 25f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Desvio de ombro e flexão controlada do joelho atingido; queda com mão e joelho como primeiro apoio. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~84f em condições ideais): Palma aberta encontra parede ao alcance, cotovelo comprime, pé oposto avança e mão se solta quando o centro de massa estiver sobre os pés. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+VANGUARD — equilíbrio, alternância de lados e transferência limpa de peso. 6+3 ticks.
+01 Soco esquerdo: A1–2 ombro E avança e punho fecha; A3–4 estende direto ao peito; A5–6 trava brevemente o cotovelo sem hiperextensão; R1–3 retrai junto ao tórax enquanto braço D prepara. Pé D mantém apoio.
+02 Soco direito: A1–2 pelve gira discretamente à E; A3–4 punho D segue linha frontal; A5–6 ombro D absorve retorno; R1–3 mão retorna à guarda. Pé E assume carga.
+03 Chute lateral: A1–2 transfere peso para pé D e eleva joelho E; A3–4 estende calcanhar E em arco lateral curto; A5–6 alinha tornozelo; R1–3 recolhe perna e procura novo apoio. Braços contrabalançam.
+04 Soco cruzado: A1–2 ombro D recua e cintura tensiona; A3–4 atravessa a diagonal do tórax; A5–6 dissipa torque; R1–3 punho retorna sem deslocar pés.
+05 Chute frontal: A1–2 joelho D sobe; A3–4 sola empurra alvo; A5–6 limita extensão; R1–3 recolhe e encaixa a passada. Tronco inclina pouco para trás.
+06 Soco hidráulico: A1–2 pistão E comprime, circuitos pulsam; A3–4 extensão de ombro e cotovelo; A5–6 válvula libera pressão residual; R1–3 retorna punho e normaliza guarda. Maior estabilidade removida, custo superior.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Vanguard: giro firme junto ao peito e conexão limpa / inclinação de 30 graus e troca direta / base estável, mão livre troca células com movimento organizado.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Vanguard — Reversão Mecânica (18f, 0,30s; 8 UE). F1–3 desliza antebraço defensor para fora da linha; F4–7 quadril gira e punho cruzado atinge; F8–12 transfere apoio e chute frontal toca; F13–15 recolhe perna; F16–18 alinha guarda. Pistões alternam carga, núcleo pulsa para braço/perna; dano e impulso divididos. Não repetir o dano da defesa.
+Variações armadas (Lâmina / Fuzil / Canhão): desvio central e corte equilibrado / giro mínimo de ombro e tiro / apoio simétrico e disparo firme. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Vanguard — Calibração geral (216f, 3,6s): 1–30 postura vertical, 31–72 gira cintura E/D em arco pequeno, 73–105 ombros e pistões alinham, 106–140 dedos abrem e fecham em cascata, 141–174 visor varre e núcleo pulsa, 175–196 pé toca chão levemente, 197–216 volta ao idle. Apoio nunca desliza.
+
+F. EMOTE MANUAL — 5 segundos
+VANGUARD — Venha enfrentar: 1–45 gira ombros e realinha base; 46–90 fecha punho D, abre mão E; 91–155 estende mão e curva dedos em gesto de chamar, com articulações individuais; 156–215 repete gesto uma vez e recolhe mão; 216–260 bate punho na própria palma, som metálico sem hitbox; 261–300 retorna à guarda. Se armado, manter arma em encaixe seguro ou gesto com mão livre.
+
+G. FINALIZAÇÃO NORMAL
+21.1. VANGUARD — PROTOCOLO DE DESATIVAÇÃO (240f / 4s)
+1–35: aproxima por passo firme, antebraço E redireciona braço do alvo; cabeça confirma encaixe peitoral; mãos evitam atravessar armadura. 36–75: dois socos alternados contra placa frontal, primeiro E abre folga e segundo D amplia dano; alvo oscila e reposiciona os pés. 76–120: transfere peso à perna E e aplica chute frontal D, alvo perde base, joelho cede se articulado. 121–165: mão E prende borda de placa já danificada, dedos fecham em cascata e tração abre acesso; placa só se desprende se junta permitir. 166–205: núcleo pulsa pelo ombro D, pistão acumula e golpe hidráulico atinge região exposta; commit proposto F188; alvo tem apagamento progressivo dos circuitos. 206–240: mão solta peça, punho D retrai, pistões amortecem, jogador dá passo curto para evitar queda do alvo; retorna à guarda. Se placa não puder abrir, golpe final na estrutura vulnerável visível. Câmera diagonal, aproximação curta no último contato, recuo para mostrar ambos.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Vanguard — Protocolo Colossal (540f / 9s): 1–80 aproxima pata dianteira por rota livre; 81–160 golpeia junta exposta com dois socos coordenados; 161–240 recua da compressão e acompanha abaixamento do peito; 241–330 segura placa já destravada e abre acesso por alavanca limitada; 331–420 canaliza energia pelo braço e atinge conexão do núcleo (commit F400); 421–540 solta, recua da queda e assume guarda. Invokar redistribui peso pelas outras três patas e só colapsa após perda de potência. Efeitos de circuitos se apagando da frente ao dorso.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+02. RAZOR — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+RAZOR
+Atributos: 4,4,10,4,7,6,7. Corrida: 9 m/s; passadas/s: 4,0; recuperação-base: 0,75s.
+Corpo: Estreito, pernas longas, placas aerodinâmicas amarelas.
+Movimentação exclusiva: Passos rápidos, tronco inclinado, placas retraem, rolamento de recuperação.
+Vantagem e desvantagem: Atuadores rápidos; melhor velocidade terrestre, baixa força e resistência.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 24f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Inclinação antecipada da cintura, joelhos alternam rapidamente, placas das canelas retraem antes da extensão.
+Passada de corrida (~15f por passo): Passos curtos, alta frequência; antepé elástico por suspensão, braços próximos ao tronco e cabeça estabilizada. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 17f), pivô, recuo e strafe: Girar em passos curtos, reduzir arco do quadril, usar pé externo como pivô; frenagem com duas pequenas passadas sem derrapar em chão aderente. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~8f; aterrissagem leve ~16f, queda pesada pode exigir mais. Compressão curta e impulsão imediata; recolher joelhos e aterrar com rolamento mecânico apenas se espaço, velocidade e geometria permitirem.
+Dash: ciclo visual nominal 20f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Impacto lateral provoca passo corretivo rápido; queda pode converter-se em rolagem com placas protegendo ombros. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~45f em condições ideais): Apoiar a mão na parede por poucos ticks, reposicionar pé externo e girar para sair; sem parede, rolar para um joelho e estender rapidamente. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+RAZOR — amplitude compacta, alta frequência e retomada imediata de passos. 5+2 propostos.
+01 Soco rápido: A1–2 punho E sobe a partir da cintura; A3–4 disparo curto com pouca rotação; A5–6 volta parcial; R1–3 servo retrai, mão D já pronta. Blindagem estreita abre folga.
+02 Soco cruzado: A1–2 pivô rápido no pé E; A3–4 punho D cruza em diagonal; A5–6 quadril desacelera; R1–3 recolhe cotovelo sem perder velocidade.
+03 Chute baixo: A1–2 pé D suporta e joelho E recolhe; A3–4 varre próximo ao chão; A5–6 freia arco antes de atingir perna de apoio; R1–3 pé E busca solo.
+04 Soco ascendente: A1–2 centro de massa abaixa discretamente; A3–4 punho D sobe em arco curto; A5–6 tronco estabiliza; R1–3 ombro retorna e perna inicia passo.
+05 Chute giratório: A1–2 pé E pivota; A3–4 calcanhar D cruza arco lateral; A5–6 tronco contrabalança; R1–3 pé D pousa alinhado. Não girar 360 graus instantaneamente.
+06 Chute duplo: A1–2 eleva joelho E e prepara apoio; A3–4 primeiro toque frontal; A5–6 segundo toque curto com perna D se apoio/propulsão permitir; R1–3 aterrissa e retoma ritmo. Dano total distribuído entre contatos; fallback de dois toques com mesma perna.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Razor: giro curto de punho e conexão rápida perto da cintura / célula trocada em arco compacto durante passos rápidos / canhão aproximado ao centro de massa, sem giro ornamental pesado.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Razor — Retaliação Relâmpago (12f, 0,20s; 6 UE). F1–2 deslocamento lateral curto com placas retraídas; F3–5 soco E, F6–7 soco D; F8–10 chute em arco compacto; F11–12 recolhe pé e guarda. Usar giro curto e blend de saída para evitar rotação impossível; prioridade velocidade, baixo impulso.
+Variações armadas (Lâmina / Fuzil / Canhão): deslocamento lateral e corte curto / passo rápido e tiro de lado / recentraliza massa antes de tiro curto. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Razor — Pré-arranque nervoso (180f, 3s): 1–25 inclina tronco, 26–60 alterna peso e passos curtíssimos, 61–95 placas das canelas retraem e atuadores dão microdescarga visual, 96–130 braços assumem pose de corrida, 131–155 simula arrancada sem deslocamento significativo, 156–180 freia e retorna. Sem dash gratuito ou hitbox ativa.
+
+F. EMOTE MANUAL — 5 segundos
+RAZOR — Está muito lento: 1–45 alterna dois passos curtos sem sair do espaço válido; 46–90 gira parcialmente sobre pé de apoio, placas retraem; 91–150 ergue punho e olha visor do pulso; 151–210 inclina cabeça em impaciência e aponta brevemente para o adversário; 211–260 simula postura de arrancada, sem dash de gameplay; 261–300 recupera postura. Movimento curto no espaço, nenhuma vantagem de esquiva.
+
+G. FINALIZAÇÃO NORMAL
+21.2. RAZOR — DESMANTELAMENTO RELÂMPAGO (180f / 3s)
+1–20: baixa centro de massa, placas das canelas retraem e motores aceleram. 21–45: dash lateral curto respeita obstáculos, pé externo planta e tronco mantém foco. 46–75: quatro contatos compactos alternando punhos e chute baixo contra articulações alcançáveis; alvo tenta sustentar peso, cada impacto gera reação localizada. 76–105: passo em arco ao redor do alvo somente se houver espaço, pivô de quadril e chute traseiro; variante compacta gira parcialmente no próprio eixo. 106–145: prepara e executa chute giratório contra blindagem central; commit F130, alvo perde energia e cai na direção do impulso. 146–180: perna recolhe, Razor desliza/freia com atrito real e volta à guarda. Rastro discreto nos membros, nada de clones causadores de dano. Câmera acompanha arco sem atravessar alvo; não girar de forma desorientadora.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Razor — Circuito de Ruptura (480f / 8s): 1–65 analisa flanco livre; 66–145 dash em arco curto entre regiões acessíveis, sem atravessar patas; 146–230 três contatos rápidos nas conexões das pernas/flanco, com paradas de apoio visíveis; 231–315 acompanha abaixamento do tronco e alcança duto exposto; 316–390 chute curto rompe conexão central (commit F370); 391–480 afasta-se por rota livre. Invokar tenta corrigir apoio, cauda reage, brilho de conexões desaparece em sequência. Não exigir escalada se rig não permitir.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+03. BASTION — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+BASTION
+Atributos: 10,8,2,10,4,4,4. Corrida: 3,5 m/s; passadas/s: 1,4; recuperação-base: 2,4s.
+Corpo: Largo, robusto, blindagem verde, pés grandes com âncoras.
+Movimentação exclusiva: Passos pesados, compressão profunda, levanta com dois braços.
+Vantagem e desvantagem: Ancoragem; melhor defesa e estabilidade, baixa aceleração.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 48f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Transferir peso lentamente para a perna plantada, ampliar base, liberar âncoras antes de andar.
+Passada de corrida (~43f por passo): Sola larga assenta em estágios, joelho e pistões comprimem profundamente; tronco mantém massa central. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 40f), pivô, recuo e strafe: Recuar sem cruzar pernas; giros usam vários passos pequenos e torque progressivo. Frenagem usa compressão dos amortecedores, âncoras apenas quando imóvel e permitido. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~20f; aterrissagem leve ~35f, queda pesada pode exigir mais. Pré-compressão profunda, salto baixo e pesado; na queda, pés separados e pistões absorvem em estágios; não gerar onda de dano automática.
+Dash: ciclo visual nominal 34f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Resiste com base ampla; se cair, apoia ambos antebraços e joelho; levantar é esforço pesado. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~144f em condições ideais): Usar duas mãos se parede resistente estiver ao alcance, transferir carga aos pés; se apoio frágil, abandoná-lo e usar chão. Não apoiar todo peso em objeto leve. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+BASTION — golpes curtos, baixo centro de massa, grande transferência de impulso. 7+4 propostos.
+01 Soco frontal: A1–2 base alarga, antebraço D alinha; A3–4 punho empurra em linha curta; A5–6 pistão absorve reação; R1–3 retorno lento à guarda sem fixar jogador no solo.
+02 Soco lateral: A1–2 ombro E abre placa; A3–4 punho E varre horizontalmente; A5–6 cintura limita giro; R1–3 placa volta à folga normal.
+03 Chute baixo: A1–2 transfere peso para perna D; A3–4 sola E desloca alvo rente ao chão; A5–6 tornozelo trava; R1–3 pé E pousa com compressão.
+04 Soco de impacto: A1–2 antebraço D pressuriza, tronco avança; A3–4 golpe curto pesado; A5–6 suspensão amortece reação; R1–3 retração robusta com som de servo.
+05 Chute frontal: A1–2 joelho D sobe pouco; A3–4 sola larga empurra alvo; A5–6 pé permanece orientado; R1–3 volta ao solo e divide carga.
+06 Soco duplo: A1–2 ambos ombros alinham; A3–4 mãos avançam juntas em linhas paralelas; A5–6 amortecedores absorvem retorno; R1–3 mãos recolhem alternadamente. Um único orçamento de dano, sem bônus duplicado.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Bastion: empunhadura presa junto ao antebraço reforçado / trava empurrada com polegar, carregador sustentado por palma larga / base ampla, antebraço suporta massa, compressão visível dos joelhos.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Bastion — Muralha Reversa (24f, 0,40s; 10 UE). F1–5 solas ampliam apoio e pistões travam funcionalmente; F6–11 ombro avança em contato real; F12–18 soco pesado curto; F19–24 libera ancoragem e retoma passo. Blindagem protege articulações, impacto transmitido ao solo. Ancoragem não é invulnerabilidade.
+Variações armadas (Lâmina / Fuzil / Canhão): placa do antebraço intercepta e corte pesado / base ampliada e coronha estabilizada / ancoragem funcional e canhão firme. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Bastion — Ancoragem defensiva (240f, 4s): 1–40 amplia base, 41–80 âncoras descem onde material permite, 81–125 antebraços sobem em guarda, 126–165 placas frontais e ombros encaixam, 166–205 libera travas e recolhe âncoras, 206–240 retorna. Não habilitar defesa real em idle; em solo frágil apenas teste visual de apoio.
+
+F. EMOTE MANUAL — 5 segundos
+BASTION — Tente me derrubar: 1–45 amplia base; 46–90 testa âncoras visualmente, sem bônus defensivo; 91–145 bate punho contra o próprio peito; 146–190 segundo toque, placas vibram e assentam; 191–250 abre braços e convida o golpe; 251–300 recolhe âncoras e retorna. Sem guarda automática durante emote.
+
+G. FINALIZAÇÃO NORMAL
+21.3. BASTION — SENTENÇA DE AÇO (300f / 5s)
+1–45: aproxima com passos pesados e intercepta braços inimigos com antebraços largos, sem agarrar partes inexistentes. 46–90: aumenta base e libera âncoras apenas em piso que suporte carga; placas frontais se encaixam. 91–145: desloca centro de massa e empurra alvo para baixo com pressão hidráulica; alvo flexiona joelhos ou perde apoio. 146–195: ombrada curta derruba inimigo leve; se alvo pesado, aplica força localizada sem levantamento. 196–255: prepara braço e executa impacto vertical na blindagem central; commit F230, placas/partes danificadas cedem conforme material. 256–300: punho retrai, âncoras recolhem, suspensão volta à altura neutra, Bastion assume guarda. Som grave, partículas de piso no contato, tremor ajustável. Câmera baixa lateral sem ocultar membros.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Bastion — Queda do Colosso (660f / 11s): 1–100 aproxima pata dianteira vulnerável, amplia base; 101–200 ancora onde suporte permite e encosta antebraços na junta; 201–310 pressiona trava exposta por pistões, sem sustentar toda a massa do boss; 311–420 aplica soco pesado à conexão e desvia da pata cedendo; 421–520 golpeia terminal vulnerável quando peito baixa (commit F500); 521–660 recolhe âncoras e se afasta do volume de queda. Cauda e outras patas corrigem centro de massa até desligamento. Se não houver suporte resistente, variante sem ancoragem.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+04. RAVAGER — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+RAVAGER
+Atributos: 7,10,5,7,4,4,5. Corrida: 5,5 m/s; passadas/s: 2,2; recuperação-base: 1,3s.
+Corpo: Braços enormes, pistões de alta pressão, laranja.
+Movimentação exclusiva: Ritmo explosivo, prepara torque e descarrega, ergue-se com braços.
+Vantagem e desvantagem: Pressão de impacto; maior força, alto consumo e recuperação de golpes lenta.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 32f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Quadril recua brevemente, cilindros pressurizam e descarregam na primeira passada; tronco inclina agressivamente.
+Passada de corrida (~27f por passo): Passadas de impulso forte alternadas com estabilização visível; braços pesados atuam como contrapesos. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 30f), pivô, recuo e strafe: Rotação inicia na pelve, ombro acompanha por inércia; frenagem em arco curto com válvulas descarregando pressão. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~14f; aterrissagem leve ~30f, queda pesada pode exigir mais. Carregar pistões das pernas e usar balanço dos braços; no ar manter punhos próximos do corpo; aterrissar com compressão de pernas e ombros.
+Dash: ciclo visual nominal 27f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Reagir com deslocamento de ombro e passo pesado; ao cair, girar e empurrar o chão com braço funcional. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~78f em condições ideais): Fixar mão em superfície firme, comprimir pistão do braço, posicionar pé e descarregar força sem arrancar parede não destrutível. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+RAVAGER — pistões de alta pressão, força e ritmo explosivo. 7+3 propostos.
+01 Soco hidráulico: A1–2 comprime pistão D; A3–4 extensão potente e curta; A5–6 descarga da válvula; R1–3 retrai haste e estabiliza punho.
+02 Soco cruzado: A1–2 pelve e ombro E acumulam torque; A3–4 golpe diagonal amplo; A5–6 braço oposto compensa; R1–3 reduz pressão gradualmente.
+03 Soco ascendente: A1–2 joelhos comprimem, punho D baixa; A3–4 extensão ascendente sincronizada; A5–6 estabiliza tórax; R1–3 cotovelo volta. Projeção conforme massa real.
+04 Chute pesado: A1–2 perna E carrega peso, joelho D eleva; A3–4 golpe de sola com pressão do quadril; A5–6 absorve reação; R1–3 recolhe e planta pé.
+05 Soco giratório: A1–2 cintura inicia arco, punho E recua; A3–4 braço atravessa linha lateral; A5–6 frenagem do giro; R1–3 reorienta ombro e guarda.
+06 Martelada dupla: A1–2 fecha dois punhos acima da linha do peito; A3–4 descarrega para frente/baixo no alcance real; A5–6 libera pressão e limita curso; R1–3 braços voltam em alturas diferentes. Não obrigar agachamento completo nem parar o deslocamento.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Ravager: pistão aciona trava e giro controlado / mão robusta ejetando célula com curso de dedo curto, encaixe amortecido / ombros e pistões sustentam a abertura longitudinal, sem esmagar célula.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Ravager — Ruptura Hidráulica (22f, 0,37s; 14 UE). F1–5 antebraço redireciona ataque e pistão acumula pressão; F6–9 joelhos comprimem; F10–15 soco ascendente; F16–19 libera pressão e amortece; F20–22 recolhe punho. Inimigo leve pode subir; pesado perde estabilidade; não levantar colossal.
+Variações armadas (Lâmina / Fuzil / Canhão): pistão impulsiona corte / recuo absorvido por cilindro do ombro / compressão hidráulica e disparo sem arremessar a si próprio. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Ravager — Sobrepressão hidráulica (210f, 3,5s): 1–35 dedos fecham, 36–80 pistões comprimem e braços flexionam, 81–110 válvulas liberam pressão visual, 111–145 ombro gira, 146–170 soco curto no ar sem dano, 171–210 libera pressão residual e retorna. Validar espaço do braço; se parede próxima, reduzir amplitude.
+
+F. EMOTE MANUAL — 5 segundos
+RAVAGER — Demonstração de força: 1–45 fecha punhos e comprime cilindros; 46–90 aproxima mãos e bate punhos com faíscas discretas; 91–150 gira ombro e dá soco curto no ar; 151–215 válvulas liberam pressão visual, braços estendem; 216–260 reduz carga e encara o adversário; 261–300 volta à guarda. Válvulas não geram bônus de pressão nem calor gratuito; gesto não causa dano.
+
+G. FINALIZAÇÃO NORMAL
+21.4. RAVAGER — COLAPSO HIDRÁULICO (270f / 4,5s)
+1–40: fecha punhos e pressuriza cilindros dos braços, válvulas laterais indicam carga. 41–80: soco frontal abre/danifica placa do alvo; braço oposto estabiliza. 81–125: comprime pernas e aplica soco ascendente; alvo leve pode subir por impulso físico limitado. 126–175: mão alcança peça resistente do alvo durante descida se massa e trajetória permitirem, sem teletransportar; se não permitir, mantém contato frontal e troca para golpe descendente no chão. 176–230: projeta alvo leve contra solo ou pressiona estrutura pesada vulnerável; martelada dupla com os dois punhos; commit F218. 231–270: libera pressão por válvulas, retrai hastes, limpa linha de queda e reajusta ombros. A massa do alvo determina impulso; não arremessar boss colossal. Câmera aberta no lançamento, foco no impacto final.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Ravager — Ruptura do Reator (600f / 10s): 1–90 aproxima blindagem frontal baixa; 91–180 fecha punhos e pressuriza motores; 181–280 dois impactos alternados contra travas previamente comprometidas; 281–390 placas abertas revelam conexão, mão segura borda acessível, braço oposto pressuriza; 391–480 soco hidráulico final na conexão exposta (commit F460); 481–600 libera pressão e recua. A força abre somente placas permitidas, não arranca o boss do solo. Fallback de golpes locais se não houver encaixe de mão.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+05. SPECTER — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+SPECTER
+Atributos: 4,4,6,6,7,6,9. Corrida: 6 m/s; passadas/s: 2,4; recuperação-base: 1,5s.
+Corpo: Fino, sensores violetas, braços de precisão.
+Movimentação exclusiva: Tronco estabilizado, passos calculados, protege sensores ao levantar.
+Vantagem e desvantagem: Estabilização óptica; precisão, fragilidade em confronto direto.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 33f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Sensores precedem intenção, centro de massa avança discretamente, tronco estabiliza imediatamente.
+Passada de corrida (~25f por passo): Passos calculados, amplitude moderada, pouca oscilação vertical de cabeça, braços com curso mínimo. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 23f), pivô, recuo e strafe: Durante mira, separar eixo óptico da locomoção; pivotar pés antes de exceder limite do pescoço. Frenagem sem oscilar cano ou visor. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~12f; aterrissagem leve ~23f, queda pesada pode exigir mais. Compressão uniforme, cabeça alinhada; braços protegem sensores durante queda; aterrissagem sem giro excessivo.
+Dash: ciclo visual nominal 24f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Cabeça sofre oscilação física antes de lente refocar; ao cair, proteger visor com antebraço e recuperar com a mão livre. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~90f em condições ideais): Detectar superfície com sensores, tocar com dedos e palma, firmar pé antes de elevar; conservar linha de visão e não revelar alvos ocultos. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+SPECTER — mínima oscilação, precisão e seleção de articulações alcançáveis. 6+2 propostos.
+01 Soco direto: A1–2 sensor focaliza, punho D alinha; A3–4 extensão reta curta; A5–6 correção óptica; R1–3 recuo mínimo do braço.
+02 Chute baixo: A1–2 pé E fixa; A3–4 ponta/sola D toca articulação baixa; A5–6 trajetória encerra sem giro amplo; R1–3 retoma passo calculado.
+03 Soco lateral: A1–2 ombro E ajusta eixo; A3–4 arco curto para conexão exposta; A5–6 cotovelo limita curso; R1–3 mão volta à linha central.
+04 Chute preciso: A1–2 identifica altura alcançável, joelho E sobe; A3–4 extensão diagonal curta; A5–6 tornozelo freia; R1–3 pé retorna ao ponto de apoio disponível.
+05 Soco curto: A1–2 punho D fecha próximo ao tórax; A3–4 extensão compacta contra placa; A5–6 amortecimento; R1–3 retorno mínimo.
+06 Chute frontal: A1–2 peso na perna D; A3–4 sola E direciona impulso ao centro de massa inimigo; A5–6 sensor mantém foco; R1–3 perna realinha. Sem dano garantido a componente oculto.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Specter: conexão alinhada pelo sensor, pouco movimento / troca precisa sem desviar cabeça da linha do alvo / lente analisa alinhamento de cilindros e estabiliza punhos.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Specter — Falha Estrutural (15f, 0,25s; 8 UE). F1–3 lente focaliza articulação visível e desvia; F4–7 toque curto contra conexão; F8–11 segundo golpe preciso em componente alcançável; F12–15 ajusta sensores e guarda. Não causar dano localizado garantido sem contato e linha de visão.
+Variações armadas (Lâmina / Fuzil / Canhão): corte preciso em articulação alcançável / alinhamento óptico e tiro preciso / sensores alinham câmara a região vulnerável. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Specter — Leitura e precisão (210f, 3,5s): 1–40 cabeça quase imóvel e lentes reajustam foco, 41–85 sensores varrem dois pontos, 86–125 braço dominante sobe e mão abre, 126–165 visor realiza análise em pequenas rotações, 166–190 mão fecha e tórax corrige eixo, 191–210 volta. Sem revelar inimigos ocultos gratuitamente.
+
+F. EMOTE MANUAL — 5 segundos
+SPECTER — Alvo identificado: 1–45 lentes se alinham; 46–90 visor varre região frontal; 91–155 dois dedos apontam para adversário, mira holográfica decorativa aparece próxima à mão; 156–220 recolhe mão e cruza braços se arma permitir; 221–260 cabeça acompanha o alvo visível; 261–300 holograma apaga e guarda retorna. Não marcar inimigo escondido nem oferecer assistência de mira extra.
+
+G. FINALIZAÇÃO NORMAL
+21.5. SPECTER — FALHA SISTÊMICA (210f / 3,5s)
+1–30: sensores localizam articulações expostas por linha de visão; cabeça inclina com precisão. 31–65: passo lateral evita último movimento do alvo, mão D prepara curso curto. 66–100: golpe preciso em conexão do braço, reação localizada e oscilação de sensor inimigo. 101–135: chute baixo atinge articulação de sustentação, alvo cai ou se inclina conforme rig. 136–175: punho alcança núcleo/terminal vulnerável visível em golpe curto; commit F160, apagamento dos circuitos em cascata. 176–210: retira mão, sensores verificam desativação e recua um passo. Sem mira que atravessa paredes, sem explosão excessiva; sons de relés e falha elétrica. Câmera estável de médio alcance, detalhe breve no ponto atingido.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Specter — Apagamento Central (510f / 8,5s): 1–80 sensor varre dutos visíveis, aproxima pelo flanco; 81–165 dois contatos de precisão em conexões de sustentação; 166–245 acompanha ajuste da pata sem ficar sob seu colisor; 246–340 identifica terminal central exposto e realinha postura; 341–410 golpe curto preciso desativa terminal (commit F390); 411–510 recua mantendo sensores no boss. Reator pulsa irregularmente e circuitos apagam; não causar dano remoto apenas por olhar.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+06. GLACIER — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+GLACIER
+Atributos: 6,4,5,5,7,10,5. Corrida: 5 m/s; passadas/s: 2,0; recuperação-base: 1,7s.
+Corpo: Radiadores dorsais, tubulações ciano, reservatórios.
+Movimentação exclusiva: Ritmo econômico, ventilação independente, recuperação gradual.
+Vantagem e desvantagem: Circuito térmico duplo; combate prolongado, força baixa e radiadores expostos.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 38f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Aumentar torque progressivamente, sem pico artificial; bombas e válvulas respondem à carga real.
+Passada de corrida (~30f por passo): Cadência constante, passos regulares, tórax quase neutro; radiadores preservam folga dos braços. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 28f), pivô, recuo e strafe: Giro gradual, reduzir torque antes de mudar sentido; frenagem hidráulica progressiva, ventilação proporcional a calor. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~15f; aterrissagem leve ~30f, queda pesada pode exigir mais. Compressão econômica, impulso estável; ao cair, evitar apoiar radiadores sobre chão e recolher aletas se houver risco de colisão.
+Dash: ciclo visual nominal 25f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Absorver impactos com amortecedores, proteger tubos; recuperar por joelho e mão sem apertar reservatórios. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~102f em condições ideais): Recolher radiadores do lado próximo da parede, firmar mão, girar quadril e estender pernas lentamente; retomar ventilação quando livre. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+GLACIER — continuidade e eficiência de calor, sem movimentos supérfluos. 6+3 ticks.
+01 Soco esquerdo: A1–2 válvula E ajusta fluxo; A3–4 extensão controlada; A5–6 amortecimento progressivo; R1–3 retorna sem pico térmico.
+02 Soco direito: A1–2 ombro D abre folga; A3–4 golpe frontal com aceleração uniforme; A5–6 desacelera antes do fim de curso; R1–3 fecha folga.
+03 Chute frontal: A1–2 perna D apoia, joelho E recolhe; A3–4 extensão econômica; A5–6 freio hidráulico; R1–3 pé pousa alinhado.
+04 Soco curto: A1–2 mão D parte da guarda; A3–4 curso pequeno do pistão; A5–6 libera pressão; R1–3 retorna com consumo reduzido.
+05 Chute lateral: A1–2 quadril E ajusta; A3–4 sola D descreve arco baixo; A5–6 radiadores mantêm espaço; R1–3 perna recolhe.
+06 Soco cruzado: A1–2 cintura gira e braço E prepara; A3–4 punho cruza; A5–6 bombas ajustam carga real; R1–3 alinhamento final. Não aplicar cura térmica gratuita por acertar.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Glacier: ventilação do emissor conforme temperatura real / duto de refrigeração abre durante troca / radiadores dorsais se expandem e ventilam a câmara enquanto células encaixam; custo térmico real, sem bônus duplicado.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Glacier — Retorno Termodinâmico (20f, 0,33s; 4 UE). F1–4 amortecedores comprimem, válvula regula fluxo; F5–9 soco direto; F10–15 chute controlado; F16–20 recolhe pé e antebraço, ventila conforme calor. Qualquer dissipação adicional deve usar sistema de refrigeração e energia real, sem cura gratuita.
+Variações armadas (Lâmina / Fuzil / Canhão): desvio econômico e ventilação / tiro controlado e dutos ajustados / estabilização térmica dentro da potência real. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Glacier — Resfriamento ativo (240f, 4s): 1–35 reduz brilho dos sistemas não essenciais, 36–80 radiadores se abrem parcialmente, 81–165 bombas e ventoinhas trabalham, braços afastam para liberar espaço, 166–205 válvulas fecham conforme temperatura, 206–240 recolhe aletas e retorna. Dissipação real vem exclusivamente do sistema térmico; sem bônus repetível por idle.
+
+F. EMOTE MANUAL — 5 segundos
+GLACIER — Nem estou aquecido: 1–45 reduz postura ofensiva; 46–90 cruza braços ou apoia mão livre no antebraço; 91–155 abre radiadores, névoa conforme fluido e calor; 156–220 inclina cabeça lentamente; 221–260 radiadores ajustam à necessidade real de refrigeração; 261–300 descruza braços e retoma guarda. A abertura visual não concede multiplicador térmico além da lógica existente.
+
+G. FINALIZAÇÃO NORMAL
+21.6. GLACIER — CHOQUE TERMOMECÂNICO (270f / 4,5s)
+1–40: abre radiadores conforme condições térmicas, ajusta válvulas de fluido e postura. 41–85: dois socos controlados contra blindagem vulnerável, alvo perde estabilidade. 86–130: antebraço fixa contato em placa resistente e estabiliza alvo leve; sem agarramento impossível. 131–185: libera descarga localizada do sistema refrigerante estrutural aprovado (não exige núcleo Cryon); condensação e resposta visual do metal, sem atribuir efeito térmico realista a valores ficcionais. 186–235: chute de impacto contra placa já comprometida; commit F215; alvo desativa. 236–270: válvulas fecham, radiadores retornam conforme calor real e mão solta contato. Se fluido indisponível, variante de dois golpes e chute mecânico sem névoa. Não conceder benefício de combate extra por cinematografia. Câmera lateral com fundo visível; vapor não encobre contato.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Glacier — Colapso Térmico Controlado (630f / 10,5s): 1–90 aguarda abertura térmica existente e aproxima região acessível; 91–190 posiciona mãos/antebraço em placa vulnerável, radiadores ajustam; 191–315 libera refrigerante localizado se disponível, ou usa pressão mecânica se não; 316–430 dois golpes nas travas fragilizadas, alvo abaixa tronco; 431–520 chute/soco contra conexão central (commit F500); 521–630 recua e ajusta ventilação. Efeito depende da estrutura do chassis, não exige Cryon. Não congelar todo o boss magicamente.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+07. AERION — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+AERION
+Atributos: 3,4,9,3,10,6,7. Corrida: 7,5 m/s; passadas/s: 2,8; recuperação-base: 0,85s.
+Corpo: Leve, propulsores azuis nas costas e pernas.
+Movimentação exclusiva: Saltos assistidos, bocais direcionais, frenagem aérea e recuperação por impulso.
+Vantagem e desvantagem: Propulsão vetorial; melhor mobilidade aérea, baixa integridade e estabilidade terrestre.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 27f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Orientar bocais antes do impulso; passada leve com correções vetoriais, sem flutuar sem força real.
+Passada de corrida (~21f por passo): Sola toca brevemente, suspensão absorve, pequenos pulsos de propulsão só quando sistema ativo e energia permite. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 18f), pivô, recuo e strafe: Bocais opostos corrigem guinada; frear reduzindo impulso e utilizando passos; strafe aéreo respeita teto e energia. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~10f; aterrissagem leve ~18f, queda pesada pode exigir mais. Abrir bocais, saltar, corrigir inclinação no ar, frear verticalmente antes do contato e amortecer pés. Fallback sem propulsor.
+Dash: ciclo visual nominal 22f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Queda pode ser amortecida por bocais se houver energia; caso contrário proteger módulos traseiros e usar mão/joelho. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~51f em condições ideais): Se propulsores operacionais, descarregar impulso curto com trajetória livre e apoio real; se falharem, usar palma na parede e perna funcional. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+AERION — propulsão, movimentos verticais e controle angular. 5+3 propostos.
+01 Soco frontal: A1–2 propulsor traseiro ajusta vetor; A3–4 braço E estende; A5–6 bocal compensa reação; R1–3 retrai braço.
+02 Chute ascendente: A1–2 joelho D recolhe, pé E apoia; A3–4 sola D sobe em arco; A5–6 propulsor compensa inclinação; R1–3 pé procura apoio.
+03 Soco ascendente: A1–2 punho D posiciona abaixo do alvo; A3–4 estende em diagonal; A5–6 propulsor limita rotação; R1–3 retorna sem salto obrigatório.
+04 Chute propulsado: A1–2 bocal orienta vetor contrário; A3–4 perna E estende com microimpulso permitido; A5–6 desacelera; R1–3 recalibra. Se energia insuficiente, variante sem propulsão.
+05 Chute giratório: A1–2 pés pivotam ou ajustam no ar; A3–4 perna D cruza arco; A5–6 bocais estabilizam; R1–3 postura volta à direção do deslocamento.
+06 Chute descendente: A1–2 eleva joelho E, apenas se houver altura; A3–4 calcanhar desce; A5–6 freia verticalmente; R1–3 aterrissagem ou retorno aéreo. No chão, variante diagonal sem salto automático alto.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Aerion: bocais compensam giro da lâmina / troca com mão livre e correção vetorial no ar / arma próxima ao eixo corporal, propulsores compensam massa; fallback terrestre se energia insuficiente.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Aerion — Reversão Vetorial (18f, 0,30s; 12 UE). F1–4 bocais laterais orientam e deslocam corpo; F5–8 impulso curto ou passo se sem energia; F9–13 chute propulsado; F14–18 frenagem e ajuste de pés. Se teto baixo ou propulsor danificado, versão terrestre. Não empurrar jogador através de obstáculo.
+Variações armadas (Lâmina / Fuzil / Canhão): corte com correção vetorial / tiro durante deslocamento lateral / tiro com bocal compensando recuo, fallback no chão. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Aerion — Correção vetorial (210f, 3,5s): 1–40 bocais orientam, 41–75 pequeno impulso, 76–120 alivia peso/eleva poucos centímetros se houver energia e espaço, 121–160 corrige inclinação e desce, 161–190 compressão leve de pés, 191–210 recolhe estabilizadores. Proposta: microhover visual sem deslocamento de gameplay relevante, ou custo físico real se elevar colisor; em teto baixo/sem energia, teste de bocais no chão.
+
+F. EMOTE MANUAL — 5 segundos
+AERION — Consegue me alcançar?: 1–45 orienta bocais e abre estabilizadores; 46–90 eleva visualmente o corpo alguns centímetros ou usa impulso real com custo e limites; 91–155 cruza braços enquanto paira; 156–215 gira parcialmente no ar com bocais opostos; 216–260 desce e amortiza; 261–300 recolhe componentes e retorna. Sem salto gratuito, imunidade ou mudança de colisor que permita escapar de golpes; variante terrestre se teto baixo ou pouca energia.
+
+G. FINALIZAÇÃO NORMAL
+21.7. AERION — IMPACTO ESTRATOSFÉRICO (240f / 4s)
+1–30: abre e orienta propulsores, verifica altura e energia. 31–65: chute ascendente aplica impulso a alvo leve. 66–105: salto assistido acompanha trajetória real, sem prender alvo no ar artificialmente; se pesado, o jogador sobe por impulso próprio e alvo permanece apoiado. 106–150: giro aéreo controlado pelos bocais, braços mantêm contrapeso, joelho prepara ataque. 151–200: chute descendente acerta alvo no alcance real; commit F181; impacto no solo apenas se houver contato. 201–240: reduz propulsão, alinha pés, aterrissa com amortecimento e recolhe estabilizadores. Em teto baixo ou propulsor indisponível, variante terrestre de chute ascendente curto, passo e chute diagonal final. Câmera acompanha vertical sem perder piso/alvo.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Aerion — Queda Orbital (600f / 10s): 1–90 verifica espaço, propulsores e energia; 91–190 salto assistido até região dorsal alcançável, usando apoios seguros; 191–300 estabiliza no ar ou em placa resistente, atinge duto superior; 301–410 desce por arco livre até conexão vulnerável; 411–480 chute descendente contra componente exposto (commit F460); 481–600 freia e aterrissa fora do volume de queda. Variante terrestre quando não houver voo disponível: aproxima pata, rompe terminal lateral e finaliza conexão frontal baixa. Não pousar em placa sem suporte real.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+08. ATLAS — FICHA COMPLETA DE ANIMAÇÕES
+============================================================================
+ATLAS
+Atributos: 6,6,7,8,4,6,5. Corrida: 6,5 m/s; passadas/s: 2,3; recuperação-base: 1,2s.
+Corpo: Pernas articuladas adicionais, pés segmentados, garras, detalhes turquesa.
+Movimentação exclusiva: Suspensão adapta amplitude, mãos e pés procuram apoios.
+Vantagem e desvantagem: Suspensão adaptativa; melhor terreno irregular, reserva energética baixa.
+
+A. LOCOMOÇÃO, RITMO E EQUILÍBRIO (detalhamento novo, tempos propostos)
+Arranque (até 34f): F1–aprox. 20% intenção e sensor; 21–55% apoio e torque; 56–100% primeira passada e blend. Sensores testam alturas e atrito; sola segmentada se adapta antes de transferir massa, amplitude varia por terreno.
+Passada de corrida (~26f por passo): Cada segmento da sola toca de acordo com a normal; joelhos e coluna compensam diferença de altura, mãos livres prontas para apoio. Caminhada reduz velocidade e ajusta comprimento do passo; corrida mantém frequência coerente.
+Frenagem (até 24f), pivô, recuo e strafe: Pivô no pé mais firme, usar passos distintos em rampa/escada; frenagem seleciona área com atrito suficiente, sem atravessar destroços. Usar pé plantado até liberação pelo solver; não rodar o root sobre pé fixo sem movimento de apoio.
+Salto: preparação/impulso ~12f; aterrissagem leve ~23f, queda pesada pode exigir mais. Escolher impulso conforme altura e resistência do apoio; preparar cada pé para aterrissagem em alturas diferentes, mão ajuda se necessário.
+Dash: ciclo visual nominal 26f, sem alterar cadência física sem aprovação. Orientar articulações e bocais conforme direção, impulso com sweep, frenagem por atrito/propulsão e passo de apoio. Versão para trás protege peito; lateral usa base e contrapeso; diagonal mistura poses sem deslocamento duplo.
+Impacto e queda: Passo corretivo, contato manual se alcançável; sobre destroços, testar cada apoio e não firmar mão em peça que cede. Reações leves localizadas, médias por passo corretivo, fortes via ragdoll ativo.
+Levantar (~72f em condições ideais): Usar apoio de parede, coluna, degrau ou rocha de acordo com resistência; travar dedos individualmente, deslocar quadril e liberar o contato após estabilizar. Aplicar fases de contato, variantes de bruços/costas/lado, rampa, destroços e danos descritas na matriz.
+Interação: aproximar por passo real, orientar cabeça, abrir dedos, alcançar com IK, confirmar apoio/encaixe e retrair. Priorizar a geometria funcional deste chassis; ao empurrar ou puxar, os pistões e base reagem à massa. Não fazer teletransporte das mãos.
+
+B. COMBO DESARMADO — seis golpes e recuperação localizada
+ATLAS — apoios contextuais e adaptação a superfícies. 6+3 ticks.
+01 Soco diagonal: A1–2 pés segmentados encontram apoio; A3–4 punho E cruza diagonal curta; A5–6 quadril compensa inclinação; R1–3 braço recolhe.
+02 Chute lateral: A1–2 perna D ajusta sola à normal; A3–4 perna E varre arco livre; A5–6 reequilibra; R1–3 procura apoio sem atravessar rocha.
+03 Soco cruzado: A1–2 cintura gira dentro do espaço disponível; A3–4 punho D cruza; A5–6 tronco corrige; R1–3 mão retorna sem perder contato do pé.
+04 Chute baixo: A1–2 detecta altura do chão; A3–4 sola D varre acima de obstáculos baixos; A5–6 freia antes de colisão; R1–3 pé pousa em região válida.
+05 Soco giratório: A1–2 pivô no pé firme; A3–4 braço E atinge em arco; A5–6 coluna compensa; R1–3 pé e tronco realinham.
+06 Chute adaptativo: A1–2 busca apoio de chão ou parede realmente alcançável; A3–4 golpe frontal ou lateral com perna livre; A5–6 apoio manual opcional suporta reação; R1–3 solta apoio e retoma movimento. Sem parede, manter variante terrestre. Não deslocar jogador à força para procurar apoio.
+
+C. ARMAS — postura e recargas individuais
+Executar as três sequências de recarga completas das seções comuns, com a seguinte variação por corpo: Atlas: usa pé segmentado e apoio contextual livre / ajusta inclinação para terreno irregular e conserva a célula presa / pode apoiar coronha em superfície resistente detectada, sem atravessar parede; fallback sem apoio externo.
+Movimentação com espada mantém quadril livre e mão oposta como contrapeso; fuzil separa mira e pernas; canhão aproxima massa ao centro e compensa recuo com a engenharia deste chassis. Aplicar a identidade de locomoção da seção A a cada configuração. Sem recuperação corporal obrigatória entre ataques armados.
+
+D. DEFESA E CONTRA-ATAQUES
+Guarda: braço livre/arma cobre região ameaçada, pé de apoio adapta-se, reação do pistão é proporcional ao impacto; respeitar a estrutura e a especialidade do chassis.
+Atlas — Reversão Adaptativa (16–24f, 0,27–0,40s; 10 UE). F1–4 detecta apoio de pé/mão já alcançável; F5–8 estabiliza quadril e fixa contato; F9–14 soco ou chute diagonal conforme espaço; F15–18 recolhe membro; F19–24 opcionais para soltar apoio e estabilizar terreno irregular. Versão chão livre usa pé segmentado sem buscar parede distante. Contra não deve selecionar superfície que aumente tempo além da oportunidade de entrada.
+Variações armadas (Lâmina / Fuzil / Canhão): corte adaptado ao apoio / coronha estabilizada em postura contextual / apoio de solo/parede se realmente resistente e próximo. Usar fases e regras comuns de defesa perfeita e munição.
+
+E. IDLE LONGO AUTOMÁTICO
+Atlas — Leitura de terreno (240f, 4s): 1–40 sensores olham chão, 41–85 pé avança apenas dentro do apoio livre, 86–125 sola segmentada adapta-se, 126–165 dedos testam aderência; se parede ao alcance, palma toca superfície por IK, 166–205 coluna corrige alinhamento, 206–240 solta apoio e retorna. Se não houver parede, testa pressão de dedos e solas sem gesto de apoio no ar.
+
+F. EMOTE MANUAL — 5 segundos
+ATLAS — Estou esperando: 1–45 detecta apoio próximo; 46–90 aproxima mão/cotovelo de parede ou coluna já alcançável, sem teletransportar; 91–155 fixa contato e relaxa base, cruza pés apenas se equilíbrio permitir; 156–215 vira cabeça para adversário e chama com mão livre; 216–260 desfaz contato e reposiciona pés; 261–300 retorna. Sem parede, agacha com antebraço nos joelhos e faz gesto com mão livre, depois levanta. Apoio destruído exige soltar e recuperar equilíbrio imediatamente.
+
+G. FINALIZAÇÃO NORMAL
+21.8. ATLAS — DOMÍNIO AMBIENTAL (240–300f / 4–5s)
+1–35: sensores classificam chão, parede, coluna, escada ou destroços; escolhe apoio alcançável e resistente. 36–80: golpe lateral desequilibra alvo, pés segmentados buscam apoio. 81–130: guia alvo pela trajetória válida até superfície próxima; se não houver, mantém variante chão livre. 131–190: mão ou pé fixa no apoio; utiliza alavanca para chute diagonal/projeção compatível com massa. 191–240: golpe final na estrutura central vulnerável; commit F215; alvo cai sem atravessar cenário. 241–300 opcionais: solta contato, reposiciona pés e corrige coluna. Variantes: parede resistente = palma e chute lateral; coluna = pivô curto com mão; escada = joelho/pé em degraus diferentes; destroços = testar carga e usar apoio estável; chão livre = base ampla e chute frontal; apoio móvel = fixar em coordenadas locais, soltar se deslocar além do alcance. Se superfície quebrar, trocar imediatamente para variante sem apoio. Câmera privilegia mostrar uso do cenário.
+
+H. FINALIZAÇÃO ESPECIAL CONTRA TITÃ INVOKAR
+Atlas — Ascensão de Desmonte (720f / 12s): 1–100 analisa patas, placas e apoios; 101–230 sobe apenas em sockets/contatos alcançáveis com três pontos de apoio quando possível; 231–350 usa coluna/dorso do boss como superfície móvel, mãos fixadas em coordenadas locais; 351–470 atinge conexão exposta e busca nova base; 471–565 aplica golpe final com alavanca do apoio (commit F540); 566–720 desce/solta por rota segura, amortece e retorna à guarda. Se boss perder apoio ou placa se desprender, replanejar; fallback terrestre se escalada impossível. Não colar jogador à malha sem colisão. Cauda do boss reage ao desequilíbrio, sem atravessar jogador.
+
+I. VALIDAÇÃO INDIVIDUAL
+Reproduzir ações sem VFX e com câmera lateral, frontal e traseira. Verificar articulação, contatos, passagem de placas, curso de pistões, direção dos propulsores, contraste do ritmo e retorno ao controle. Testar os seis golpes do chassis correspondente (48 no catálogo completo), três recargas, quatro contras, idle, emote, duas finalizações e todas as variantes de queda. Registrar animações faltantes e bloqueios de referência antes de avançar.
+
+============================================================================
+09. NÚCLEOS TECNOLÓGICOS — SUBANIMAÇÕES COMPATÍVEIS COM TODOS OS CORPOS
+============================================================================
+Uma habilidade ativa e uma passiva por núcleo. Não trocar o modelo de chassis nem forçar um núcleo específico. Esta seção reflete a reformulação mais recente, que substitui magia e poderes elementais. Os tempos de ativação abaixo são novos guias visuais propostos. Aplicar custos, cooldown, calor, limites e disponibilidade pelo sistema de gameplay, e não pela animação. Uma habilidade não interrompe locomoção exceto quando uma ação exige base física; subpeças respondem em camadas. Usar apenas componentes previstos na arte aprovada ou pedir referência adicional.
+IGNIS — circular vermelho/laranja; Sobrecarga de Atuadores, 10s: +35% força, +20% velocidade de ataque, +25% dano de estabilidade, calor acelerado. Passiva Recuperação Termoenergética recupera pequena parcela de energia do calor residual, limitada à energia disponível e sem ciclo infinito. Entrada 1–8f anéis aceleram; 9–18f válvulas e circuitos alimentam atuadores; 19–30f placas de ventilação abrem. Sustentação: ciclos de pistão e servo respondem ao esforço real; saída 1–20f pressão retorna gradualmente, ventilação continua enquanto quente. Sem lançar fogo.
+CRYON — hexagonal azul/ciano; Resfriamento Forçado, 8s: redução de até 40°C, +150% dissipação e -50% calor das armas durante efeito, com consumo energético; respeitar mínimo operacional. Passiva Eficiência Térmica +35% dissipação e -15% geração. Entrada 1–10f válvulas abrem; 11–22f bombas e turbinas aceleram; 23–36f radiadores expandem e fluxo chega à arma. Sustentação ajusta fluxo por zona; saída 1–30f reduz vazão e fecha apenas quando temperatura permitir. Sem congelar inimigos por magia.
+VOLTRIX — losangular amarelo; Impulso de Alta Frequência, 6s: +40% aceleração, +25% velocidade, três impulsos especiais e redução de intervalo de dash, custo posterior de eficiência. Passiva Recuperação Cinética recupera parte da energia de frenagem/aterrissagem, nunca mais que energia gasta. Entrada 1–8f capacitores acendem em sequência; 9–16f bobinas conduzem descarga; 17–24f bocais se orientam; a cada impulso, ajustar vetor, descarregar, frear e estabilizar; saída 1–18f indicadores caem e circuito retorna ao modo econômico. Não atravessar paredes.
+AEGIRON — cúbico verde; Blindagem Adaptativa, 8s: -40% dano recebido, +80% resistência ao desequilíbrio, -50% projeção, -30% mobilidade. Passiva Absorção de Impacto, distribuição estrutural de força. Entrada 1–8f destravar placas; 9–20f sobrepor armadura; 21–30f ampliar base e ajustar amortecedores; sustentação permite movimento limitado e placas reagem ao impacto; saída 1–24f retira reforço e libera folgas. Não conceder barreira mágica ou invulnerabilidade.
+NEXORIS — piramidal violeta/branco; Inversão de Polaridade: campo eletromagnético de 8m, atração por 2,5s e impulso de repulsão ao final; alto consumo/calor. Passiva Ancoragem Eletromagnética em superfícies metálicas adequadas. Entrada 1–12f três emissores se expandem; 13–30f anéis giram, objetos ferromagnéticos suscetíveis reagem por força limitada; sustentação por 150 ticks na fase de atração; inversão em evento único, anéis mudam sentido e descarga se aplica; saída 1–30f dissipa e recolhe. Boss recebe efeito limitado, não é levantado. Materiais não suscetíveis não são atraídos; não alterar gravidade global. Tecnologia ficcional, não simulação de eletromagnetismo real.
+
+Adaptação da animação do núcleo por chassis: cor do núcleo muda luz dos circuitos, não identidade estrutural. Vanguard distribui fluxo simétrico; Razor prioriza folgas e pernas; Bastion apoios e reforços; Ravager pressão dos braços; Specter precisão dos sensores; Glacier circuito térmico independente; Aerion bocais e estabilizadores; Atlas solas e apoios. Não duplicar bônus entre chassis, núcleo e módulos. Criar dados de habilidade e perfis mecânicos em vez de fabricar 40 clipes integrais redundantes; validar 40 combinações.
+
+11. BOSS DEFINITIVO — TITÃ INVOKAR
+Referência aprovada: folha do quadrúpede mecânico com armadura prata/grafite, núcleo vermelho-alaranjado, garras, cabeça dracônica, cauda segmentada e placas dorsais. Escala visual indicada aproximadamente 6–8 vezes maior que jogador; validar dimensões com folha. Não humanizar nem alterar anatomia. Rig: quatro patas independentes, coluna segmentada, cauda contrapeso, mandíbula articulada, garras, placas dorsais e radiadores. Passadas quadrúpedes com distribuição de peso, contato individual e antecipação de terreno. Corrida com flexão de coluna; salto com impulso traseiro; aterrissagem dianteira amortecida e traseira acompanha. Se uma pata perde apoio, outras compensam e cauda corrige; queda e recuperação respeitam massa e resistência do cenário.
+Fase 1 Contenção: movimentos físicos e investidas, energia limitada, blindagem fechada. Fase 2 Sobrecarga: velocidade e força aumentam, novas áreas de ataque, radiadores abrem. Fase 3 Liberação Total: núcleo exposto, ataques amplos e padrões mais rápidos. Limiares propostos 70% e 35% HP, transições com sinalização e sem dano inevitável. IA usa distância, linha de visão, temperatura, estabilidade e histórico de ataques; não lê entrada futura do jogador. Evitar repetição de ataque e garantir janelas de resposta.
+Ataques da folha, com poses-chave propostas a 60 FPS:
+Investida demolidora: 0–24 baixa cabeça e comprime patas; 25–42 impulso; deslocamento físico até limite; frenagem com garras e cauda. Poeira no contato real.
+Golpe de garras: 0–20 eleva pata, transfere peso; 21–34 varredura; 35–55 recolhe. Arcos luminosos seguem garras, hitbox acompanha trajetória.
+Martelada sísmica: 0–30 ergue dianteiras; 31–45 queda; 46 contato e onda no solo; 47–80 recuperação. Onda respeita altura e obstáculos conforme regra da arena.
+Ondas de impacto: 0–35 núcleo carrega; 36–60 pulsos radiais telegrafados; 61–90 ventila. Cada onda tem identificador de dano.
+Raio do núcleo: 0–50 placas abrem e carga visível; 51–110 emissão direcionada; 111–145 resfriamento. Linha de visão e direção coerentes, sem girar instantaneamente durante emissão.
+Chuva de mísseis: 0–35 compartimentos abrem; 36–65 lançamentos ficcionais; áreas de impacto sinalizadas com antecedência; 66–100 fecha compartimentos. Evitar cobrir toda arena sem rota de fuga.
+Área de supressão: 0–40 emissores ativam e área aparece; 41–100 pulsos; 101–130 desativa. Limites legíveis.
+Pilares de energia: 0–40 marcações no chão; 41–80 pilares emergem; 81–110 dissipação. Posicionamento com rotas seguras.
+Explosão do núcleo: 0–65 carga progressiva, placas abertas; 66 descarga; 67–120 recuperação vulnerável. Ataque de alto calor com aviso inequívoco.
+Rugido de dominância: 0–25 pescoço eleva, mandíbula abre; 26–55 pulso e vibração mecânica; 56–80 retorno. Sem respiração ou voz animal orgânica; usar ressonância metálica.
+Superaquecimento abre radiadores e cria oportunidades. Fase final não elimina regras térmicas. Boss colossal não é deslocado como inimigo leve por Nexoris. Dano de estabilidade pode expor pontos fracos. Efeitos não devem esconder garras, telegráficos ou jogador.
+
+INVOKAR — COMPLEMENTO DE LOCOMOÇÃO E REAÇÕES
+Vigília: cabeça faz varredura, mandíbula mantém fechamento mecânico, garras reposicionam uma pata por vez, cauda compensa. Caminhada: sequência quadrúpede com três apoios sempre que possível; corrida: alternar pares de apoio, flexão segmentada de coluna e cauda contrária ao giro. Giro: cabeça inicia orientação, patas externas dão passos maiores, traseiras realinham; não rodar como plataforma. Frenagem: dianteiras estendem e comprimem, traseiras passam para base estável, cauda reduz momento angular. Salto: 1–30f comprime quatro suspensões, 31–45f estende traseiras, trajetória balística com correção limitada, pré-contato estende dianteiras, contato dianteiro seguido de traseiro, 1–45f pós-contato absorve e retorna. Valores propostos, respeitar massa/colisão. Queda lateral: 1–30f tentar apoio restante e compensar cauda; se falhar, colapso com rigidez das juntas; ao estabilizar, garras firmam, pescoço e tronco giram, traseiras empurram, dianteiras estendem; escolher apoio externo somente se resistente. Nunca levantar sobre parede sem capacidade de carga. Reações localizadas de pata, cauda, mandíbula, placas dorsais e núcleo; desativação apaga luzes em sequência, perde pressão, patas cedem e cauda assenta. Fases: 1 fechada, 2 abre dutos e aumenta frequência, 3 expõe núcleo e trava/destrava placas conforme referência. Nas transições, preservar contatos, antecipar sinais de ameaça e permitir saída segura.
+INVOKAR — Rugido de Superioridade (300f): 1–45 quatro patas fixam e cabeça eleva; 46–90 placas dorsais expandem e reator acelera visualmente; 91–150 mandíbula abre e ressonância industrial grave; 151–210 pata dianteira toca chão, poeira apenas no contato, cauda contrabalança; 211–260 sensores fixam jogador visível; 261–300 mandíbula fecha e placas retornam. Provocação sem dano; distinta do ataque Rugido de Dominância. IA usa apenas em janelas seguras, não como ataque disfarçado. Se interrompido por condição real do boss, retorna por transição adequada.
+
+24. CATÁLOGO DE ANIMAÇÕES, EVENTOS E SUBAÇÕES NECESSÁRIAS
+Para cada chassis, criar um registro de clipes e controladores, mesmo que parte seja procedural. O objetivo é cobertura de ações, não um número artificial de arquivos. Não contar variantes como prontas sem teste visual e físico.
+Locomoção: idle base, idle médio, idle longo exclusivo e retorno/cancelamento; arranque; andar frente/trás/laterais/diagonais; corrida em todas as direções; sprint se disponível; aceleração/frenagem; pivô 90/180; strafe de mira; passo corretivo; subida/descida de rampa/escada; deslizamento com atrito real; salto decolagem/ascensão/ápice/queda/pré-contato/contato/assentamento; salto assistido e duplo quando suportados; dash frente/trás/lateral/diagonal/aéreo; colisão de dash; esquiva; agachar e levantar de agachamento; transpor obstáculo, agarrar borda, escalada e descida; água apenas se área implementada. Ajustar cadência ao ritmo próprio de cada chassis.
+Combate desarmado: postura, seis golpes definidos, seis recuperações locais, entradas/saídas e encadeamentos, interrupção, erro, reação ao contato e variante aérea/terreno quando viável. Não criar combo diferente sem aprovação. Ataques aéreos adaptam os mesmos golpes ao estado e apoio, não flutuam sem física.
+Armas: equipar/desarmar, segurar/guardar em socket, mira superior e inferior, andar/correr com cada arma, cortes alternados, disparo e recuo, alimentação de câmara, falha por calor/munição vazia, recarga e retomada de cada estágio, interrupção, guarda armada e desarmada. 3 armas x 8 chassis = 24 recargas e 24 variações de contra armado; animações de troca devem conservar munição. As três armas precisam de rig independente e referência aprovada.
+Defesa: entrada, sustentação, saída, impacto leve/médio/pesado, defesa perfeita, quebra de guarda, oito contra-ataques desarmados, 24 armados, falha por alcance e alternativa desarmada quando vazia. Não usar mesmo contra para todos com velocidade diferente.
+Reações: contato localizado de frente/costas/lados; recuo, giro, lançamento, queda de costas/bruços/lado; amortecimento em parede, escada, rampa, objeto móvel; queda em canto; deslizamento e assentamento; recuperação por chão, parede, coluna, destroços, braço/perna danificados e propulsão. Implementar pose de proteção para arma durante queda, se possível, sem fazê-la atravessar o chão. Ativar ragdoll híbrido com torque e limites.
+Interação: mão alcança, dedos abrem/fecham, apoiar, empurrar, puxar, arrastar, levantar, largar, terminal, porta, usar manutenção, instalar/remover núcleo, módulos e arma; cancelar contato com superfície quebrada. Respeitar alcance e resistência do cenário. Emote e idle com apoio são versões distintas da interação funcional.
+Expressividade: oito idles longos; oito emotes de 300 ticks; oito finalizações normais; oito finalizações contra Invokar; reação coordenada de cada classe de alvo; câmera/entrada/saída/cancelamento. Invokar tem emote próprio, rig quadrúpede, dez habilidades base, três fases, idle, impacto, queda, recuperação e desativação. Inimigos comuns também recebem animações coerentes com seu rig; ampliar catálogo por classe depois do jogador.
+Sistemas internos: ativação/desligamento, carga/descarga do núcleo, cada uma das cinco habilidades e seus efeitos/passivas, temperatura normal/alerta/crítica/resfriamento, bombas/ventoinhas, pressão baixa, energia baixa, placas danificadas, falha de sensor/propulsor, troca de módulos, reparo, reativação, colapso e destroços. Não depender de um núcleo específico para emotes/finalizações estruturais do chassis.
+Eventos mínimos sugeridos: ACTION_START, FOOT_PLANT, FOOT_RELEASE, HAND_CONTACT, HAND_RELEASE, ATTACK_COMMIT, HIT, HIT_END, GUARD_CONTACT, PARRY_SUCCESS, COUNTER_WINDOW_OPEN/CLOSE, COUNTER_COMMIT, AMMO_SPENT, RELOAD_OPEN, CELL_REMOVED, CELL_INSERTED, RELOAD_SEALED, RELOAD_READY, WEAPON_ATTACH/DETACH, THERMAL_ALERT, MOTOR_LIMIT, EMOTE_THREAT, FINISHER_RESERVE, FINISHER_COMMIT, FINISHER_RELEASE, SHUTDOWN, ACTION_CANCEL, ACTION_END. IDs estáveis e deduplicação por ação/alvo. Eventos de áudio/VFX escutam lógica, não causam dano.
+
+25. BALANCEAMENTO, COMPATIBILIDADE E CRITÉRIOS DE ACEITAÇÃO DA EXPANSÃO
+Atributos de todos os oito chassis continuam distribuídos em 42 pontos. Nenhum corpo superior a todos. Os três estilos armados são diferentes em cadência, alcance, calor e recarga; desarmado é quarto modo de combate, não quarta arma. Agora 8 chassis x 5 núcleos x 4 modos de combate = 160 combinações de configuração de combate (120 combinações armadas + 40 desarmadas), antes de módulos. Se as três armas são transportadas juntas, isso representa combinações de modo ativo, não número de inventários diferentes. Afinidades são sugestões, não restrições. Testar todos os modos por simulação de atributos, e amostras jogáveis por especialidade. Medir dano sustentado incluindo recarga, dano por oportunidade, acerto real, geração térmica, consumo, pressão, sobrevivência, estabilidade e velocidade. Não elevar dano de finalização para tornar chassis superior, pois execução depende de estado crítico comum. Diferenciar coreografia, não recompensa desproporcional.
+Testes obrigatórios:
+01. Executar os 6 golpes de cada chassis parado, andando, correndo, strafe e em terreno inclinado. Verificar continuidade de movimento, contato, recuperação local e ausência de dupla aplicação de dano.
+02. Comparar 30 e 60 FPS: a mesma sequência de inputs produz número igual de golpes, gasto, munição e janelas, dentro da precisão de simulação.
+03. Esgotar cada arma (12/24/4 cargas), confirmar botão RECARREGAR, impedir dano sem carga; testar recarga nas fases de abertura, retirada, inserção e fechamento com defesa, dash, troca, queda e pausa. Nenhuma célula duplicada nem recarga invisível.
+04. Testar defesa normal, pressão 1/2/3/4 ticks antes do impacto, cedo demais, tarde demais e botão sustentado. Confirmar que contra exige ATAQUE manual e termina com a recuperação real inimiga; arma vazia recorre a alternativa válida.
+05. Testar oito contra-ataques contra alvo leve, pesado, distante, próximo de parede e boss. Confirmar que massa e alcance limitam projeção, que não há teletransporte e que dano de estabilidade é coerente.
+06. Deixar cada chassis parado pelo tempo configurado; verificar idle único e cancelamento por todos os comandos. Testar armas equipadas, dano, calor, terreno irregular, parede e teto baixo.
+07. Executar emotes por 300 ticks, medir recarga e evento de ameaça único; cancelar antes/depois do evento. Confirmar ausência de dano, invulnerabilidade, munição ou cura grátis. Testar inimigos fora de percepção e multiplayer sem efeitos compulsórios.
+08. Testar cada finalização com alvo válido/inválido, peso alto, espaço apertado, membro danificado, apoio móvel, parede quebrada, interrupção antes/depois do commit e câmera próxima a obstáculos. Confirmar destruição única, reserva liberada e ausência de softlock.
+09. Testar as oito finalizações do Invokar em arena, confirmar elegibilidade por fase crítica, pontos de apoio, proporção, rota de escape e volume real de queda. Não aprovar coreografia sem referência visual suficiente.
+10. Verificar todas as subpeças: pistões sempre conectados, engrenagens sem rotação arbitrária, placas sem atravessar articulações, dedos sem penetrar objetos, pés sem deslizar em apoio, propulsores alinhados à força e circuitos correspondendo ao núcleo equipado.
+11. Validar HUD em paisagem, multitoque simultâneo, áreas seguras e estados ATAQUE/RECARREGAR/CONTRA-ATAQUE/FINALIZAR; sem hotbar, sem botão de disparo e sem adicionar botões desnecessários. Emote discreto separado de ataque/defesa.
+12. Testar desempenho com jogador, boss, objetos físicos e inimigos; reduzir LOD/partículas antes de sacrificar resposta e contatos. Não declarar FPS ou qualidade AAA sem medição.
+
+26. ORDEM DE EXECUÇÃO PARA CLAUDE — UM CHASSIS POR VEZ
+A. Inspecionar projeto existente e referências, manter backup, revisar conflitos v2/v3. Implementar primeiro infraestrutura de animação, contatos, relógio fixo, estado de ação, eventos de dano e munição. Não substituir engine funcional sem motivo. Se ainda não existe projeto, confirmar engine/plataforma conforme guia base.
+B. Solicitar a arte aprovada do Vanguard (frente, costas, 3/4, T quando necessário) e construir/validar rig modular. Se referência ainda não estiver disponível, permitir somente protótipo explícito. Trabalhar locomação, queda, recuperação, combate desarmado e armed/reload, parry e contra, idle longo, emote, finalização normal e variantes de ambiente, uma etapa por vez. Testar e solicitar aprovação. Não avançar ao próximo chassis antes de validação do atual; finalização contra boss pode ser preparada como dados e validada somente quando rig do Invokar existir.
+C. Repetir individualmente para Razor, Bastion, Ravager, Specter, Glacier, Aerion e Atlas. Pedir a imagem específica gerada no Gemini apenas quando necessária; não exigir todas de uma vez. Não gerar artes definitivas dos robôs. Pedir referências separadas de arma, núcleo, peças, efeito, HUD e cenário quando entrar na área correspondente. Se faltar uma vista, dizer qual e por quê. Não usar imagens com nome/atributo divergente como referência definitiva.
+D. Integrar o Invokar conforme folha aprovada, rig quadrúpede, ataques/fases e provocações; testar escala, estabilidade, temperatura e oito finalizações contra ele. Integrar inimigos comuns por classe e animações próprias.
+E. Polir e testar interações, multiplayer se aprovado, desempenho e balanceamento. Entregar código/arquivos completos segundo capacidade real, com instruções de execução, changelog, lista de testes efetivamente executados, bugs e referências faltantes. Não alegar que conceitos foram implementados se existem apenas tabelas ou placeholders.
+
+ENTREGA E CRITÉRIO FINAL: para cada personagem, fornecer registro de clipes/ações, durações, regiões afetadas, eventos, referências, cobertura de testes e lista do que ainda falta. Animações não podem ser declaradas prontas só por existirem como nomes em código. Manter movimento durante socos e disparos, controlar apoio durante chutes, recarga coerente, contra manual, física contextual e características reconhecíveis de cada chassis. Objetivo AAA é meta de qualidade e não garantia de execução. O documento complementa o V3, não substitui sistemas de jogo não relacionados à animação.

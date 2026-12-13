@@ -205,10 +205,15 @@ export class MechAnimator {
           const st = u < duty ? u / duty : 1;
           const roll = g.footRoll * (0.25 + 0.45 * Math.min(sf, 1));
           f.heel = damp(f.heel, wantMove ? smooth((st - 0.55) / 0.45) * roll : 0, 18, dt);
+          // calcanhar → sola: a ponta desce sob carga logo após o contato
+          f.pitch = damp(f.pitch, 0, 15, dt);
         }
       }
     }
-    if (!this.moving) this._idleSteps(dt, S);
+    if (!this.moving) {
+      for (const f of Object.values(feet)) if (f.planted) { f.pitch = damp(f.pitch, 0, 15, dt); f.heel = damp(f.heel, 0, 12, dt); }
+      this._idleSteps(dt, S);
+    }
     // passos corretivos solicitados (equilíbrio)
     if (S.correctiveStep && !this.moving) { this._forceStep(S.correctiveStep, S); S.correctiveStep = null; }
   }
@@ -244,23 +249,33 @@ export class MechAnimator {
   }
   _swingPose(f, t, sf) {
     const g = this.ch.gait;
-    const e = smoother(t);
+    // o pé descola primeiro (joelho sobe), avança alto e só então desce para o contato
+    const e = smoother(clamp((t - 0.06) / 0.86, 0, 1));
     f.pos.lerpVectors(f.from, f.to, e);
     const climb = Math.max(0, f.to.y - f.from.y);
-    const arc = Math.pow(Math.max(0, 4 * t * (1 - t)), 0.85);
-    f.pos.y = lerp(f.from.y, f.to.y, smooth(t * 1.25)) + (f.lift * (0.55 + 0.45 * Math.min(sf, 1)) + climb * 0.9) * arc;
+    const arc = Math.sin(Math.PI * Math.pow(t, 0.8)); // pico em ~42% do balanço
+    f.pos.y = lerp(f.from.y, f.to.y, smooth(t * 1.25)) + (f.lift * (0.55 + 0.45 * Math.min(sf, 1)) + climb * 0.9) * Math.max(0, arc);
+    // arco lateral para fora: o pé em balanço contorna o tornozelo de apoio (chassis largo)
+    if (!f.idleStep) {
+      const out = Math.max(0, arc) * (g.swingOut ?? 0.035) * (1 - Math.min(sf, 1) * 0.4) * f.s;
+      f.pos.x += Math.cos(f.toYaw) * out; f.pos.z -= Math.sin(f.toYaw) * out;
+    }
     f.yaw = f.fromYaw + angleDiff(f.fromYaw, f.toYaw) * e;
     f.normal.lerp(f.toNormal, e).normalize();
-    // inclinação do pé: saída na ponta, balanço, contato (calcanhar / sola / ponta conforme chassis)
-    const contactPitch = g.contact === 'heel' ? -0.22 : g.contact === 'toe' ? 0.18 : 0.0;
+    // inclinação do pé: saída na ponta (calcanhar alto), ponta sobe no meio do balanço para não arrastar,
+    // contato conforme o chassis (calcanhar / sola / ponta)
+    const contactPitch = g.contact === 'heel' ? -0.24 : g.contact === 'toe' ? 0.18 : 0.0;
     const startH = f.startHeel ?? 0.4;
-    f.heel = lerp(startH, 0, smooth(t * 2)) * (1 - t) + Math.sin(Math.PI * t) * 0.12;
-    f.pitch = lerp(0, contactPitch * Math.min(1, sf + 0.3), smooth((t - 0.55) / 0.45));
+    f.heel = lerp(startH, 0, smooth(t * 2.2)) * (1 - t);
+    f.pitch = lerp(0, contactPitch * Math.min(1, sf + 0.35), smooth((t - 0.38) / 0.5)) - Math.sin(Math.PI * t) * 0.1 * (g.contact === 'toe' ? 0 : 1);
   }
   _plant(f, S, sf) {
     f.swing = false; f.idleStep = false; f.planted = true; f.pos.copy(f.to); f.yaw = f.toYaw; f.normal.copy(f.toNormal);
-    f.heel = 0; f.pitch = 0; f.local.copy(f.pos); if (f.collider) f.collider.toLocal(f.pos, f.local);
+    f.heel = 0; f.pitch = f.idleStep ? 0 : clamp(f.pitch, -0.35, 0.25); f.local.copy(f.pos); if (f.collider) f.collider.toLocal(f.pos, f.local);
     f.lastStepT = this.time;
+    // peso do passo: o tronco recebe um tranco curto no contato (rolagem para o lado do apoio)
+    const kk = 0.35 + Math.min(sf, 1.2) * 0.5;
+    this.servo.chest.impulse(_v[0].set(0.5 * kk, 0, -0.35 * kk * f.s));
     // compressão hidráulica no contato (dependente de massa e velocidade)
     const k = this.ch.gait.crouch * (0.4 + Math.min(sf, 1.2));
     this.land.impulse(-k * 9);
@@ -332,8 +347,17 @@ export class MechAnimator {
     const lp = this.lean.x.x, lr = this.lean.x.z;
     // altura da pelve: flexão de repouso + agachamento por velocidade + oscilação + compressão de contato/aterrissagem
     const ph = this.phase * Math.PI * 2;
+    // ciclo de caminhada amarrado aos pés reais: apoio (0..1, pico no meio do apoio) e afastamento frente/trás
+    const G = this._gaitShape(dt, S, yaw);
+    const runK = smooth((Math.min(sf, 1.2) - 0.55) / 0.5);
     let bob = 0;
-    if (this.moving) bob = -g.bob * (0.5 + 0.5 * Math.cos(ph * 2 - 0.6)) * (0.4 + Math.min(sf, 1.2));
+    if (this.moving || G.w > 0.01) {
+      // andando: pelve mais baixa no duplo apoio (carga), sobe ao passar por cima da perna de apoio;
+      // correndo: mais baixa no meio do apoio (compressão), como antes
+      const walkBob = -g.bob * (1 - Math.max(G.sL, G.sR)) * 1.15;
+      const runBob = -g.bob * (0.5 + 0.5 * Math.cos(ph * 2 - 0.6)) * (0.4 + Math.min(sf, 1.2));
+      bob = lerp(walkBob, runBob, runK) * G.w;
+    }
     let crouch = this.restKnee * d.legLen + g.crouch * Math.min(sf, 1.2) * d.legLen * 0.5;
     if (S.jump && S.jump.phase === 'prep') crouch += smooth(S.jump.t / S.jump.prep) * d.legLen * 0.22 * (this.ch.jump.land);
     if (S.defending) crouch += d.legLen * 0.08 * this.defW.x;
@@ -347,8 +371,12 @@ export class MechAnimator {
       targetY = d.pelvisY - d.legLen * 0.05;
     }
     // balanço lateral sobre o pé de apoio e torção do quadril com a passada
-    const sway = this.moving ? Math.sin(ph) * 0.035 * (1 - Math.min(sf, 1) * 0.5) : 0;
-    const twist = this.moving ? Math.sin(ph) * g.twist * (0.4 + Math.min(sf, 1)) : 0;
+    // transferência de peso: pelve desloca sobre o pé de apoio (menos na corrida); quadril do lado em balanço
+    // cai um pouco; quadril avança junto com a perna da frente (torção) e o peito contra-gira
+    const swayAmp = (g.sway ?? d.hipW * 0.26) * (1 - Math.min(sf, 1) * 0.55);
+    const sway = (G.sL - G.sR) * swayAmp * G.w;
+    const twist = -clamp(G.stride, -1, 1) * g.twist * (0.7 + 0.6 * Math.min(sf, 1)) * G.w;
+    const hipRoll = (G.sL - G.sR) * (g.hipRoll ?? 0.05) * (1 - runK * 0.5) * G.w;
     // microcorreções de servo em repouso: ajustes breves, sem tremor contínuo
     this.microT -= dt;
     if (this.microT <= 0) { this.microT = 1.8 + this.r() * 3.2; this.micro.set((this.r() - 0.5) * 0.04, (this.r() - 0.5) * 0.015, (this.r() - 0.5) * 0.03); if (!this.moving) this.events.push({ type: 'servo', strength: 0.25 }); }
@@ -371,7 +399,7 @@ export class MechAnimator {
     pel.position.set(this.pelvisShift.x.x, Math.max(this.pelvisH.x, targetY - 0.25), (S.actionShift || 0) * d.legLen - lp * 0.06);
     if (grounded) pel.position.y = Math.min(pel.position.y, targetY + 0.02);
     const pYaw = twist * 0.6 + (S.actionPelvisYaw || 0);
-    _q[0].setFromEuler(new THREE.Euler(lp * 0.3 + this.micro.y, pYaw, lr * 0.35 + sway * 0.6, 'YXZ'));
+    _q[0].setFromEuler(new THREE.Euler(lp * 0.3 + this.micro.y + bob * 0.6, pYaw, lr * 0.35 + hipRoll, 'YXZ'));
     pel.quaternion.copy(_q[0]);
     pel.updateWorldMatrix(false, false);
 
@@ -384,9 +412,10 @@ export class MechAnimator {
       aimPitch = clamp(Math.asin(clamp(aim.y, -1, 1)), -0.8, 0.9) * aw;
     }
     const act = S.actionSpine || [0, 0, 0];
-    const totalYaw = -pYaw + aimYaw - twist * 0.25 + act[1];
-    const totalPitch = lp * 0.7 - aimPitch * 0.45 + act[0] + this.micro.x;
-    const totalRoll = lr * 0.65 + act[2] - sway * 0.4;
+    // contra-rotação do peito (ombros opostos ao quadril) e nivelamento dos ombros
+    const totalYaw = -pYaw + aimYaw - twist * 0.35 * (1 - aw * 0.8) + act[1];
+    const totalPitch = lp * 0.7 - aimPitch * 0.45 + act[0] + this.micro.x - bob * 0.9;
+    const totalRoll = lr * 0.65 + act[2] - hipRoll * 1.1;
     const dist = [['spine1', 0.3], ['spine2', 0.3], ['chest', 0.4]];
     for (const [n, w] of dist) {
       _q[1].setFromEuler(new THREE.Euler(totalPitch * w, totalYaw * w, totalRoll * w, 'YXZ'));
@@ -396,6 +425,21 @@ export class MechAnimator {
     // impulso de impacto no tórax já entra via servo (hit())
     // cabeça/sensores: estabiliza no mundo, varredura mecânica em repouso
     this._head(dt, S, aimYaw, aimPitch, aw);
+  }
+  // forma do ciclo: apoio de cada pé (seno sobre a janela de apoio) e diferença frente/trás entre os pés
+  _gaitShape(dt, S, yaw) {
+    const G = this._G || (this._G = { sL: 0, sR: 0, stride: 0, w: 0 });
+    G.w = damp(G.w, this.moving && S.grounded && S.mode !== 'dash' ? 1 : 0, 5, dt);
+    if (this.moving) {
+      const duty = this.duty, sup = (u) => (u < duty ? Math.sin(Math.PI * u / duty) : 0);
+      G.sL = sup(this.phase); G.sR = sup((this.phase + 0.5) % 1);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), L = this.feet.L.pos, R = this.feet.R.pos;
+      const diff = ((L.x - R.x) * fx + (L.z - R.z) * fz) / (this.d.legLen * 1.1);
+      G.stride = damp(G.stride, diff, 14, dt);
+    } else {
+      G.sL = damp(G.sL, 0, 6, dt); G.sR = damp(G.sR, 0, 6, dt); G.stride = damp(G.stride, 0, 6, dt);
+    }
+    return G;
   }
   _head(dt, S, aimYaw, aimPitch, aw) {
     const b = this.rig.bones, L = this.look;
@@ -653,10 +697,11 @@ export class MechAnimator {
     const b = this.rig.bones, g = this.ch.gait, s = side === 'L' ? 1 : -1;
     this['_ikInit' + side] = false; this._pinned[side] = false;
     const sf = Math.min(this.sf || 0, 1.2);
-    const ph = this.phase * Math.PI * 2 + (side === 'L' ? Math.PI : 0);
-    const swing = this.moving ? Math.sin(ph) * g.armSwing * (0.35 + sf) : 0;
+    // braço oposto à perna: direito avança junto com o pé esquerdo (diferença real entre os pés)
+    const G = this._G || { stride: 0, w: 0 };
+    const swing = clamp(G.stride * s * -1, -1, 1) * g.armSwing * (0.45 + sf) * 1.15 * G.w;
     const air = !S.grounded ? 0.5 : 0;
-    _q[1].setFromEuler(new THREE.Euler(-swing - air * 0.6, 0, (0.12 + air * 0.5 + sf * 0.05) * s, 'XYZ'));
+    _q[1].setFromEuler(new THREE.Euler(-swing - air * 0.6, 0, ((g.armOut ?? 0.12) + air * 0.5 + sf * 0.05) * s, 'XYZ'));
     const qu = this.servo['upperArm_' + side].step(dt, _q[1]);
     b['upperArm_' + side].quaternion.copy(qu); b['upperArm_' + side].updateWorldMatrix(false, false);
     const flex = -(0.22 + sf * 0.75 + Math.max(0, swing) * 0.4 + air * 0.4);

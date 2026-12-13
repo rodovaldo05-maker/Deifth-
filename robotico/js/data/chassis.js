@@ -40,11 +40,11 @@ export const CHASSIS = [
     mass: 1850,
     colors: C(0xdfe2e6, 0xc3121f, 0x2a2c31, 0xff6a12),
     model: 'vanguard', // modelo dedicado peça por peça (js/mech/models/vanguard.js)
-    dims: { height: 2.55, hip: 1.40, hipW: 0.185, shoulderW: 0.36, thigh: 0.62, shin: 0.61, ankle: 0.17, foot: 0.36, upperArm: 0.37, foreArm: 0.36, hand: 0.19, spine: [0.10, 0.10, 0.08], chestH: 0.38, neck: 0.10, head: 0.30 },
+    dims: { height: 2.55, hip: 1.40, hipW: 0.21, shoulderW: 0.42, thigh: 0.62, shin: 0.61, ankle: 0.17, foot: 0.36, upperArm: 0.37, foreArm: 0.36, hand: 0.19, spine: [0.10, 0.10, 0.08], chestH: 0.38, neck: 0.10, head: 0.30 },
     bulk: { torso: 1.0, chestD: 1.0, thigh: 1.0, shin: 1.0, upperArm: 1.0, foreArm: 1.05, shoulder: 1.15, foot: 1.0, sides: 6 },
     head: 'vanguard',
     extras: ['backCore', 'shoulderEmblem', 'hipSkirt', 'kneeGuards', 'earDiscs'],
-    gait: { walkFrac: 0.42, accel: 15, decel: 19, turnRate: 400, stance: 0.5, lift: 0.17, bob: 0.035, crouch: 0.05, lean: 0.9, armSwing: 0.55, servoHz: 7.0, servoZeta: 0.72, twist: 0.12, contact: 'heel', footRoll: 1 },
+    gait: { walkFrac: 0.42, accel: 15, decel: 19, turnRate: 400, stance: 0.5, lift: 0.17, bob: 0.035, crouch: 0.05, lean: 0.9, armSwing: 0.55, servoHz: 7.0, servoZeta: 0.72, twist: 0.12, contact: 'heel', footRoll: 1, armOut: 0.2, sway: 0.055, hipRoll: 0.06, swingOut: 0.04 },
     jump: { prep: 6, height: 2.2, tuck: 0.6, land: 1.0 },
     dash: { dist: 6.0, cost: 14, heat: 6, pressure: 12 },
     recoverStyle: 'handKnee',

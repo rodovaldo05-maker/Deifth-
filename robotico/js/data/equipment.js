@@ -3,7 +3,7 @@ import { F } from '../core/math.js';
 
 export const CORES = [
   {
-    id: 'ignis', name: 'IGNIS', shape: 'circle', color: 0xff5a14, color2: 0xffb030,
+    id: 'ignis', name: 'IGNIS', shape: 'circle', color: 0xff4a12, color2: 0xffc860,
     desc: 'Circular vermelho/laranja, oito câmaras e anéis.',
     ability: { name: 'Sobrecarga Absoluta', cost: 35, cooldown: 30, duration: 10, heatPerSec: 2.5,
       dmg: 0.35, atkSpeed: 0.20, move: 0.10 },
@@ -12,7 +12,7 @@ export const CORES = [
     anim: 'Placas abrem, anéis aceleram, circuitos pulsam, ventilação aumenta.',
   },
   {
-    id: 'cryon', name: 'CRYON', shape: 'hex', color: 0x38d8ff, color2: 0xbaf4ff,
+    id: 'cryon', name: 'CRYON', shape: 'hex', color: 0x4cc4ff, color2: 0xe6f8ff,
     desc: 'Hexagonal azul/ciano, seis câmaras e cristal.',
     ability: { name: 'Zero Térmico', cost: 25, cooldown: 25, cool: 35, radius: 6, slow: 0.35, slowDur: 5 },
     passive: { name: 'Circulação Criogênica', text: '+35% de dissipação e −15% de geração de calor.' },
@@ -20,7 +20,7 @@ export const CORES = [
     anim: 'Bombas aceleram, válvulas abrem, descarga fria e condensação.',
   },
   {
-    id: 'voltrix', name: 'VOLTRIX', shape: 'diamond', color: 0xffe040, color2: 0xfff6a0,
+    id: 'voltrix', name: 'VOLTRIX', shape: 'diamond', color: 0x9a4dff, color2: 0xe8deff,
     desc: 'Losangular amarelo, quatro condutores.',
     ability: { name: 'Pulso Relâmpago', cost: 30, cooldown: 22, charges: 3, window: 4, dist: 5, heatPerDash: 4, dmg: 60 },
     passive: { name: 'Motores de Alta Frequência', text: '−25% no custo do dash comum e −20% no intervalo.' },
@@ -28,7 +28,7 @@ export const CORES = [
     anim: 'Condutores expandem e pernas recebem pulsos elétricos.',
   },
   {
-    id: 'aegiron', name: 'AEGIRON', shape: 'cube', color: 0x3cff7a, color2: 0xb0ffc8,
+    id: 'aegiron', name: 'AEGIRON', shape: 'cube', color: 0x5cff2a, color2: 0xffe04a,
     desc: 'Cúbico verde, placas encaixáveis.',
     ability: { name: 'Fortaleza Mecânica', cost: 35, cooldown: 30, duration: 8, reduction: 0.45, stab: 0.80, barrier: 0.25, slow: 0.35 },
     passive: { name: 'Estrutura Adaptativa', text: '−15% de dano de impacto e +25% de estabilidade.' },
@@ -36,7 +36,7 @@ export const CORES = [
     anim: 'Placas travam e emissores projetam barreira.',
   },
   {
-    id: 'nexoris', name: 'NEXORIS', shape: 'pyramid', color: 0xb070ff, color2: 0xf0e6ff,
+    id: 'nexoris', name: 'NEXORIS', shape: 'pyramid', color: 0x22f0c8, color2: 0xd8fff4,
     desc: 'Piramidal violeta/branco, centro suspenso.',
     ability: { name: 'Colapso Gravitacional', cost: 40, cooldown: 35, radius: 8, pull: 2.5, heat: 15 },
     passive: { name: 'Massa Variável', text: 'Massa efetiva −15% em salto/dash e +25% na defesa.' },

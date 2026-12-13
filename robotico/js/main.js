@@ -343,13 +343,13 @@ class Game {
     if (cc.id === 'ignis' && cc.active > 0 && Math.random() < dts * 20) V.embers(_v[2], col, 2, 0.25, 1.6);
     if (cc.id === 'voltrix' && cc.window > 0 && Math.random() < dts * 9) {
       const b = a.rig.bones; const s = Math.random() < 0.5 ? '_L' : '_R';
-      if (b['thigh' + s] && b['foot' + s]) V.lightning(b['thigh' + s].getWorldPosition(_v[3]), b['foot' + s].getWorldPosition(_v[4]), 0xfff06a, 0.07, 7, 0.12);
+      if (b['thigh' + s] && b['foot' + s]) V.lightning(b['thigh' + s].getWorldPosition(_v[3]), b['foot' + s].getWorldPosition(_v[4]), 0xc89cff, 0.07, 7, 0.12);
     }
     // barreira do Aegiron: casca hexagonal translúcida (opacidade segue a barreira restante)
     if (cc.id === 'aegiron' && cc.active > 0) {
       if (!this._aegis) {
-        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 2), new THREE.MeshBasicMaterial({ color: 0x3cff7a, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-        const s2 = new THREE.Mesh(new THREE.SphereGeometry(1.7, 24, 16), new THREE.MeshBasicMaterial({ color: 0x3cff7a, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 2), new THREE.MeshBasicMaterial({ color: 0x5cff2a, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(1.7, 24, 16), new THREE.MeshBasicMaterial({ color: 0x5cff2a, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
         m.add(s2); this.arena.scene.add(m); this._aegis = m;
       }
       const k = cc.barrierMax ? cc.barrier / cc.barrierMax : 0;
@@ -364,9 +364,9 @@ class Game {
         const u = Math.random() * 2 - 1, th = Math.random() * 6.283, r = 2.5 + Math.random() * 4.5, s = Math.sqrt(1 - u * u);
         const p = _v[3].set(f.center.x + s * Math.cos(th) * r, f.center.y + u * r * 0.6, f.center.z + s * Math.sin(th) * r);
         const vel = _v[4].subVectors(f.center, p).multiplyScalar(1.6);
-        V.add.emit(p, vel, Math.random() < 0.3 ? 0xffffff : 0xb070ff, 0.18, 0.55, { drag: 0.2 });
+        V.add.emit(p, vel, Math.random() < 0.3 ? 0xffffff : 0x22f0c8, 0.18, 0.55, { drag: 0.2 });
       }
-      if (!this._field) { this._field = V.sprite(f.center, 0xb070ff, 2.5, f.dur + 0.4, 'glow'); }
+      if (!this._field) { this._field = V.sprite(f.center, 0x22f0c8, 2.5, f.dur + 0.4, 'glow'); }
     } else this._field = null;
   }
 
@@ -384,7 +384,7 @@ class Game {
         case 'fire': if (e.kind === 'canhao') { A.cannon(e.pos); cam.addTrauma(0.35 * this.settings.shake); } else { A.rifle(e.pos); cam.addTrauma(0.04 * this.settings.shake); } break;
         case 'cannonCharge': A.cannonCharge(a.center, 1.1); break;
         case 'heavyCharge': A.charge(a.center, 0.55, 80); break;
-        case 'dash': A.dash(e.pos, e.voltrix); V.dust(e.pos, a.groundMat, 10, 0.6, 0.4); if (e.voltrix) V.lightning(_v[0].copy(e.pos).add(_v[1].set(0, 1.2, 0)), _v[2].copy(e.pos).addScaledVector(e.dir, 4).add(_v[3].set(0, 1.2, 0)), 0xfff06a, 0.15, 10, 0.3); break;
+        case 'dash': A.dash(e.pos, e.voltrix); V.dust(e.pos, a.groundMat, 10, 0.6, 0.4); if (e.voltrix) V.lightning(_v[0].copy(e.pos).add(_v[1].set(0, 1.2, 0)), _v[2].copy(e.pos).addScaledVector(e.dir, 4).add(_v[3].set(0, 1.2, 0)), 0xc89cff, 0.15, 10, 0.3); break;
         case 'jump': A.jump(e.pos); V.dust(e.pos, a.groundMat, 8, 0.5, 0.5); break;
         case 'land': A.step(e.pos, e.mat, 1 + e.strength * 2, mass); V.dust(e.pos, e.mat, Math.round(6 + e.strength * 18), 0.9, 0.5); cam.addTrauma(Math.min(0.4, e.strength * 0.25) * this.settings.shake); if (e.strength > 1) V.ring(e.pos, 0xc8b8a0, 0.3, 2.2 * Math.min(2, e.strength), 0.35); break;
         case 'water': V.splash(e.pos, 22, 1.2); A.impact(e.pos, 'water', 1); break;
@@ -409,7 +409,7 @@ class Game {
           H.denied(e.what); A.ui('deny'); break;
         }
         case 'ability': this._abilityFx(a, e); break;
-        case 'nexorisRelease': V.ring(e.pos, 0xb070ff, 0.5, 8, 0.5); V.ring(e.pos, 0xffffff, 0.2, 5, 0.3); V.light(e.pos, 0xb070ff, 24, 0.35, 20); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 30, 0xd0a0ff, 12); A.explosion(e.pos, 1.4); cam.addTrauma(0.3 * this.settings.shake); break;
+        case 'nexorisRelease': V.ring(e.pos, 0x22f0c8, 0.5, 8, 0.5); V.ring(e.pos, 0xffffff, 0.2, 5, 0.3); V.light(e.pos, 0x22f0c8, 24, 0.35, 20); V.sparksAt(e.pos, _v[0].set(0, 1, 0), 30, 0xd0a0ff, 12); A.explosion(e.pos, 1.4); cam.addTrauma(0.3 * this.settings.shake); break;
         case 'band': if (e.band === 'alerta' || e.band === 'superaquecimento') A.ui('alert'); break;
         case 'critical': if (e.on) { A.ui('critical'); H.warn('crit', 'TEMPERATURA CRÍTICA · AÇÕES BLOQUEADAS', '', 3); } break;
         case 'partBand': if (BAND_MSG[e.band] && (e.band === 'falhas' || e.band === 'desativada' || e.band === 'reduzida')) { H.warn('pb_' + e.group, `${PART_LABELS[e.group]}: ${BAND_MSG[e.band]}`, '', 2.6); if (e.band === 'desativada') A.ui('alert'); } break;
@@ -459,7 +459,7 @@ class Game {
     const g = _v[6].set(p.x, p.y + 0.05, p.z);
     switch (e.core) {
       case 'ignis': V.ring(g, def.color, 0.4, 3.5, 0.45); V.embers(_v[7].copy(p).add(_v[0].set(0, 1.4, 0)), def.color, 24, 0.5, 3); V.light(p, def.color, 16, 0.4, 12); break;
-      case 'cryon': V.ring(g, def.color, 0.5, def.ability.radius, 0.6); V.wall(g, 0xbaf4ff, 0.5, def.ability.radius, 1.2, 0.6); for (let i = 0; i < 8; i++) V.steam(_v[7].copy(p).add(_v[0].set(Math.cos(i) * 0.6, 1.2, Math.sin(i) * 0.6)), _v[1].set(Math.cos(i), 0.3, Math.sin(i)), 1.2, 0xe8f8ff); V.light(p, def.color, 14, 0.5, 14); break;
+      case 'cryon': V.ring(g, def.color, 0.5, def.ability.radius, 0.6); V.wall(g, 0xe6f8ff, 0.5, def.ability.radius, 1.2, 0.6); for (let i = 0; i < 8; i++) V.steam(_v[7].copy(p).add(_v[0].set(Math.cos(i) * 0.6, 1.2, Math.sin(i) * 0.6)), _v[1].set(Math.cos(i), 0.3, Math.sin(i)), 1.2, 0xe8f8ff); V.light(p, def.color, 14, 0.5, 14); break;
       case 'voltrix': for (let i = 0; i < 4; i++) { const ang = i * 1.57; V.lightning(_v[7].copy(p).add(_v[0].set(0, 2.2, 0)), _v[1].copy(p).add(_v[2].set(Math.cos(ang) * 2.2, 0.1, Math.sin(ang) * 2.2)), def.color, 0.18, 10, 0.35); } V.light(p, def.color, 18, 0.25, 12); break;
       case 'aegiron': V.ring(g, def.color, 0.3, 2.4, 0.4); V.light(p, def.color, 12, 0.4, 10); break;
       case 'nexoris': V.light(p, def.color, 14, 0.5, 14); break;
