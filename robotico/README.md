@@ -40,6 +40,13 @@ qualquer área livre gira a câmera, ATAQUE (segurar = carga), INTERAGIR (só ac
 HABILIDADE, DEFESA (segurar), MIRA (alterna), TRAVA. Mover, mirar e atacar ao mesmo tempo (multitoque).
 Os botões podem ser reposicionados em Configurações → Controles → Editar.
 
+## Android (APK)
+
+```bash
+tools/build_apk.sh            # gera android/build/robotico.apk (JDK 17+, Android SDK: platforms;android-34 e build-tools;35.0.0)
+```
+O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dentro do próprio pacote, em `https://robotico.app/`, sem internet. O botão voltar equivale à tecla Esc (pausa e menus). A assinatura usa uma chave de depuração local (`android/debug.keystore`, senha `android`), criada pelo script se não existir e fora do git (`*.keystore` é ignorado). Serve para instalar manualmente, não para publicar na loja. APKs gerados com outra chave exigem desinstalar a versão anterior antes de instalar.
+
 ## O que já existe
 
 - **Vanguard modular** (`js/mech/limbs/`, referência `refs/vanguard_v3/`). Cada membro é um módulo próprio:
