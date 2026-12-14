@@ -59,7 +59,7 @@ if (view === 'weapons') {
   WEAPONS.forEach((def, i) => { const w = buildWeapon(def); w.group.rotation.set(0, Math.PI / 2 - 0.35, 0); w.group.position.set(-0.45, 1.5 - i * 0.45, 0); w.update(0.016, { charge: def.id === 'canhao' ? 0.0 : 0 }); scene.add(w.group); });
   cam.fov = 22; cam.updateProjectionMatrix(); cam.position.set(0.0, 1.35, 4.3); cam.lookAt(0.0, 1.05, 0);
 } else if (view === 'sheet') {
-  const yaws = [0, Math.PI, -0.7, Math.PI / 2];
+  const yaws = q.get('order') === 'ref' ? [0, -0.6, -Math.PI / 2, Math.PI] : [0, Math.PI, -0.7, Math.PI / 2];
   yaws.forEach((y, i) => mk((i - 1.5) * 1.75, y));
   cam.fov = 16; cam.updateProjectionMatrix(); cam.position.set(0, 1.4, 17.5); cam.lookAt(0, 1.27, 0);
 } else {
