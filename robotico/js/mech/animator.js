@@ -167,7 +167,11 @@ export class MechAnimator {
     // "passadas/s" do guia = ciclos completos (esq.+dir.) por segundo na corrida; cadência cai ao andar
     // giro rápido (joystick girando, curva fechada): cadência sobe para os pés acompanharem o corpo
     const turnK = clamp((Math.abs(this.yawRate) - 1.2) / 4, 0, 1); this.turnK = turnK;
-    const fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2)) * (1 + 0.55 * turnK);
+    let fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2)) * (1 + 0.55 * turnK);
+    // passada proporcional à perna: ciclo (esq.+dir.) de no máximo ~1,45 perna andando e ~1,9 correndo;
+    // acima disso a cadência sobe (chassis de perna curta dava passos longos, abria as pernas e afundava)
+    const maxCycle = d.legLen * lerp(1.45, 1.9, smooth((Math.min(sf, 1.2) - 0.45) / 0.55));
+    fr = Math.max(fr, hs / maxCycle);
     const duty = lerp(0.64, 0.4, smooth(sf));
     this.freq = fr; this.duty = duty;
     const swingDur = (1 - duty) / fr, stanceDur = duty / fr;
@@ -309,12 +313,16 @@ export class MechAnimator {
   }
   _swingPose(f, t, sf) {
     const g = this.ch.gait;
-    // o pé descola primeiro (joelho sobe), avança alto e só então desce para o contato
-    const e = smoother(clamp((t - 0.06) / 0.86, 0, 1));
+    // corrida (0 andando → 1 correndo): o calcanhar sobe atrás primeiro (dobra o joelho), a coxa puxa o pé
+    // para a frente alto (joelho conduz) e só então ele desce estendido para o contato; andando, o pé
+    // descola, avança baixo e assenta. Passos curtos de acomodação/retorno não usam o perfil de corrida.
+    const rk = f.idleStep || f.ret ? 0 : smooth((Math.min(sf, 1.2) - 0.5) / 0.55) * (g.runLift ?? 1);
+    const e = smoother(clamp((t - 0.06 - 0.1 * rk) / (0.86 - 0.04 * rk), 0, 1));
     f.pos.lerpVectors(f.from, f.to, e);
     const climb = Math.max(0, f.to.y - f.from.y);
-    const arc = Math.sin(Math.PI * Math.pow(t, 0.8)); // pico em ~42% do balanço
-    f.pos.y = lerp(f.from.y, f.to.y, smooth(t * 1.25)) + (f.lift * (0.55 + 0.45 * Math.min(sf, 1)) + climb * 0.9) * Math.max(0, arc);
+    const arc = Math.sin(Math.PI * Math.pow(t, 0.8 - 0.2 * rk)); // pico em ~42% do balanço (corrida ~33%)
+    const runLift = this.d.legLen * 0.13 * rk;
+    f.pos.y = lerp(f.from.y, f.to.y, smooth(t * 1.25)) + (f.lift * (0.55 + 0.45 * Math.min(sf, 1)) + runLift + climb * 0.9) * Math.max(0, arc);
     // arco lateral para fora: o pé em balanço contorna o tornozelo de apoio (chassis largo)
     if (!f.idleStep && !f.ret) {
       const out = Math.max(0, arc) * (g.swingOut ?? 0.035) * (1 - Math.min(sf, 1) * 0.4) * f.s;
@@ -324,10 +332,13 @@ export class MechAnimator {
     f.normal.lerp(f.toNormal, e).normalize();
     // inclinação do pé: saída na ponta (calcanhar alto), ponta sobe no meio do balanço para não arrastar,
     // contato conforme o chassis (calcanhar / sola / ponta)
-    const contactPitch = g.contact === 'heel' ? -0.24 : g.contact === 'toe' ? 0.18 : 0.0;
+    // andando, sola: leve contato de calcanhar (ponta sobe ~6°) que a carga achata no apoio
+    const contactPitch = g.contact === 'heel' ? -0.24 : g.contact === 'toe' ? 0.18 : -0.1 * (1 - rk);
     const startH = f.startHeel ?? 0.4;
     f.heel = lerp(startH, 0, smooth(t * 2.2)) * (1 - t);
-    f.pitch = lerp(0, contactPitch * Math.min(1, sf + 0.35), smooth((t - 0.38) / 0.5)) - Math.sin(Math.PI * t) * 0.1 * (g.contact === 'toe' ? 0 : 1);
+    // corrida: ponta cai atrás enquanto o calcanhar sobe (início do balanço), depois nivela para o contato
+    const kick = rk * 0.35 * Math.max(0, Math.sin(Math.PI * clamp(t / 0.55, 0, 1)));
+    f.pitch = lerp(0, contactPitch * Math.min(1, sf + 0.35), smooth((t - 0.38) / 0.5)) - Math.sin(Math.PI * t) * 0.1 * (g.contact === 'toe' ? 0 : 1) + kick;
   }
   _plant(f, S, sf) {
     f.swing = false; f.idleStep = false; f.planted = true; f.pos.copy(f.to); f.yaw = f.toYaw; f.normal.copy(f.toNormal);
@@ -394,7 +405,9 @@ export class MechAnimator {
     const fwdV = S.vel.x * sn + S.vel.z * c;
     const grounded = S.grounded && S.mode !== 'air';
     // inclinação: aceleração (antecipação/frenagem) + velocidade + curva (centrípeta)
-    let leanP = clamp(fwdA * 0.018 * g.lean, -0.35, 0.4) + clamp(fwdV / this.ch.run.speed, -0.6, 1) * 0.12 * g.lean;
+    // corrida: tronco projeta à frente além do proporcional à velocidade (postura de corrida)
+    const runLean = smooth((clamp(fwdV / this.ch.run.speed, 0, 1.2) - 0.55) / 0.5) * 0.07 * g.lean;
+    let leanP = clamp(fwdA * 0.018 * g.lean, -0.35, 0.4) + clamp(fwdV / this.ch.run.speed, -0.6, 1) * 0.12 * g.lean + runLean;
     let leanR = clamp(-latA * 0.012 * g.lean + this.yawRate * hs * 0.004 * g.lean, -0.3, 0.3);
     if (S.mode === 'dash' && S.dash) {
       const dd = S.dash.local; // direção do dash no corpo (x esq, z frente)

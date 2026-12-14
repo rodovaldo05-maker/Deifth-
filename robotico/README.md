@@ -72,6 +72,18 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   - pontos de guarda das armas nas costas afastados da mochila; caminho da mão na troca contorna o tronco (`gait.swapOut`).
   - As referências antigas dos outros corpos estão marcadas como obsoletas (o usuário reenvia cada uma na vez do corpo).
   - `tools/playtest.html?ch=razor` e `CH=razor node tools/selfcol_test.mjs` testam o Razor.
+- **Bastion modular** (referência nova `refs/bastion_v2/`: folha frente/3-4/lado/costas). Módulos próprios:
+  - `bastion_torso.js`, `bastion_head.js`, `bastion_arm.js` e `bastion_leg.js` montados por `js/mech/models/bastion.js`;
+  - blindagem verde em blocos largos, placas cinza claro (esterno, frente das coxas, face das ombreiras, panturrilhas), armação grafite, luzes verdes no peito;
+  - torres de ventilação ao lado da cabeça, capuz, mochila com placa octogonal e dois propulsores;
+  - ombreiras em caixa com placa sextavada, manoplas largas, mãos grafite de dedos grossos;
+  - joelhos com disco lateral, canelas largas, pés em bloco grafite com três dedos;
+  - `tools/playtest.html?ch=bastion` e `CH=bastion node tools/selfcol_test.mjs` testam o Bastion.
+- **Caminhada e corrida** (`js/mech/animator.js`, todos os chassis):
+  - passada limitada pelo tamanho da perna (ciclo ≤ ~1,45 perna andando, ~1,9 correndo): a cadência sobe quando a velocidade pediria passos longos demais;
+  - corrida: o calcanhar sobe atrás no início do balanço, o joelho conduz o pé à frente alto e ele desce estendido; ponta do pé cai atrás e nivela para o contato; tronco projeta um pouco mais à frente (`gait.runLift` regula por chassis; Bastion 0,35);
+  - caminhada com sola: contato leve de calcanhar que a carga achata no apoio.
+- **Telas no celular deitado** (`css/style.css`, altura ≤ 480 px): menu inicial e pausa cabem inteiros (título menor, botões compactos, rolagem se faltar espaço) e as abas de configuração ficam em uma linha.
 - **API de membros** (`js/mech/rig.js`), base para troca de membros, finalizações que arrancam peças e dano visual:
   - cada peça sabe seu segmento (`pelve`, `abdomen`, `torax`, `cabeca`, `ombro`, `braco`, `antebraco`, `mao`, `coxa`, `canela`, `pe`);
   - `rig.detachSegment(grupo, segmento)` arranca o segmento e os seguintes da cadeia, devolvendo cópias soltas no mundo;

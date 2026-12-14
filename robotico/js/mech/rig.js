@@ -11,8 +11,9 @@ import { buildCoreEmitter } from './cores3d.js';
 import { V3 } from '../core/math.js';
 import { buildVanguard } from './models/vanguard.js';
 import { buildRazor } from './models/razor.js';
+import { buildBastion } from './models/bastion.js';
 
-const DEDICATED = { vanguard: buildVanguard, razor: buildRazor };
+const DEDICATED = { vanguard: buildVanguard, razor: buildRazor, bastion: buildBastion };
 // grupo de condição (dano por parte) a partir do nome do osso
 export function partGroup(bone) {
   const S = /_R\b|_R_/.test(bone) ? 'R' : 'L';
