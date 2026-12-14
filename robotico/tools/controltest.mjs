@@ -1005,6 +1005,103 @@ if (want('deslizamento')) {
   check('deslizamento: uma vez por entrada; só dispara vindo do topo (não no meio nem subindo do cânion); nova entrada rearma', R.again.trigZ === null && R.again.spawns === 0 && R.midStart.mid === 'idle' && R.midStart.up.state === 'idle' && R.midStart.up.y > -5 && R.midStart.afterRestart === 'idle', { again: { trigZ: R.again.trigZ, spawns: R.again.spawns }, mid: R.midStart });
 }
 
+// ---------- evento do Setor de Manutenção: sobrecarga no piso + disjuntor ----------
+if (want('sobrecarga')) {
+  log('cenário: sobrecarga no Setor de Manutenção');
+  const R = {};
+  // entra no setor e reativa os 2 terminais (objetivo da zona) -> a sobrecarga começa
+  R.start = await T(async () => {
+    const g = window.__game; g.startMode('training'); T.step(5);
+    const a = g.player, S = a.S, M = g.missions;
+    const { ZONE_BY_ID, toWorld } = await import('./js/render/zones.js');
+    const Z = ZONE_BY_ID.manutencao, [x, z] = toWorld(Z, 0, -20);
+    T.ready(1.5, 30, Math.PI); S.pos.set(x, Z.y + 0.02, z); S.vel.set(0, 0, 0); S.yaw = Z.a; g.cam.yaw = Z.a; g.cam.initialized = false; T.step(30);
+    for (const e of g.enemies.filter((e) => e.zone === 'manutencao')) if (e.alive) { e.alive = false; if (e.remove) e.remove(); }
+    window.__ov = []; const o = M.o; if (!o.__ovw) { o.__ovw = true; const f = o.onEvent; o.onEvent = (e) => { if (/^(overload|shock)/.test(e.type)) window.__ov.push(e.type); return f(e); }; M.over.o.onEvent = (e) => o.onEvent(e); }
+    const before = M.over.state;
+    for (const c of M.consoles.filter((c) => c.mission === 'manutencao')) c.it.activate(a);
+    T.step(2);
+    const mk = M.marks.find((k) => k.kind === 'obj');
+    return { before, state: M.over.state, mission: M._state('manutencao').done, tracker: M.tracker(), mark: mk ? [Math.round(mk.x), Math.round(mk.z)] : null, breaker: [Math.round(M.over.breakerPos.x), Math.round(M.over.breakerPos.z)], ev: window.__ov.slice() };
+  });
+  // ciclos: aviso amarelo -> placas vivas; placa do disjuntor nunca eletrifica; padrões variam
+  R.cycles = await T(() => {
+    const g = window.__game, M = g.missions, O = M.over;
+    let tele = 0, live = 0, safeOn = false, maxOn = 0, firstTele = null; const sets = new Set();
+    for (let i = 0; i < 60 * 12; i++) {
+      T.step(1);
+      const vis = O.cells.filter((c) => c.mesh.visible);
+      if (O.phase === 'tele' && vis.length) { tele++; if (firstTele === null) firstTele = i; }
+      if (O.phase === 'live' && vis.length) live++;
+      if (O.cells.some((c) => c.safe && c.on)) safeOn = true;
+      maxOn = Math.max(maxOn, O.cells.filter((c) => c.on).length);
+      sets.add(O.cells.map((c) => (c.on ? 1 : 0)).join(''));
+    }
+    return { tele, live, safeOn, maxOn, patterns: sets.size, cycles: O.cycle, firstTele, shocksWhileAway: O.shocks };
+  });
+  // parado numa placa viva (chão aberto, metade da entrada): leva choque
+  R.shock = await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions, O = M.over;
+    const { ZONE_BY_ID, toWorld } = await import('./js/render/zones.js');
+    const Z = ZONE_BY_ID.manutencao;
+    let k = 0; while (!(O.phase === 'tele' && O.cells.some((c) => c.on && c.j === 0)) && k++ < 900) T.step(1);
+    const c = O.cells.find((c) => c.on && c.j === 0), [x, z] = toWorld(Z, c.lx, c.lz - 2);
+    S.pos.set(x, Z.y + 0.02, z); S.vel.set(0, 0, 0); const hp0 = a.sys.hp, s0 = O.shocks;
+    while (O.phase !== 'gap' && k++ < 1200) T.step(1);
+    return { shocks: O.shocks - s0, hpDrop: Math.round(hp0 - a.sys.hp), heat: +a.sys.temperature.toFixed(1) };
+  });
+  // pulando sobre uma placa viva: choque só quando os pés tocam a placa (bem menos que parado)
+  await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions, O = M.over;
+    const { ZONE_BY_ID, toWorld } = await import('./js/render/zones.js');
+    const Z = ZONE_BY_ID.manutencao;
+    let k = 0; while (!(O.phase === 'tele' && O.pt > 0.55 && O.cells.some((c) => c.on && c.j === 0)) && k++ < 1500) T.step(1);
+    const c = O.cells.find((c) => c.on && c.j === 0), [x, z] = toWorld(Z, c.lx, c.lz - 2);
+    S.pos.set(x, Z.y + 0.02, z); S.vel.set(0, 0, 0); T.step(3);
+    window.__j = { s0: O.shocks, air: 0, liveF: 0, k };
+  });
+  for (let n = 0; n < 6; n++) {
+    await tap('jump');
+    await T(() => { const g = window.__game, O = g.missions.over; for (let i = 0; i < 12; i++) { T.step(1); if (O.phase === 'live') { window.__j.liveF++; if (!g.player.S.grounded) window.__j.air++; } } });
+  }
+  R.jump = await T(() => { const O = window.__game.missions.over; return { shocks: O.shocks - window.__j.s0, liveFrames: window.__j.liveF, airborneLive: window.__j.air, wait: window.__j.k }; });
+  await shot('c_sobrecarga.png');
+  // disjuntor: INTERAGIR de verdade encerra, tela verde, recompensa
+  R.breaker = await T(() => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions, O = M.over, it = O.it;
+    const dx = O.breakerPos.x - it.pos.x, dz = O.breakerPos.z - it.pos.z;
+    S.pos.set(it.pos.x - dx * 0.4, it.pos.y + 0.02, it.pos.z - dz * 0.4); S.vel.set(0, 0, 0); S.yaw = Math.atan2(dx, dz); g.cam.yaw = S.yaw; g.cam.initialized = false; T.step(8);
+    a.sys.hp = a.sys.maxHp * 0.5; a.sys.energy = 10;
+    const tgt = a.interactTarget ? { id: a.interactTarget.id, label: a.interactTarget.label } : null;
+    window.__hpA = a.sys.hp;
+    return { tgt, safeHere: !!(O._cellAt(S.pos) && O._cellAt(S.pos).safe) };
+  });
+  await tap('int'); await T(() => T.step(80));
+  R.breaker.end = await T(() => {
+    const g = window.__game, a = g.player, M = g.missions, O = M.over;
+    return { state: O.state, heal: +((a.sys.hp - window.__hpA) / a.sys.maxHp).toFixed(2), energyFull: Math.abs(a.sys.energy - a.sys.maxEnergy) < 1, green: O.console.screenMat.emissive.getHex() === 0x30ff80, cellsOff: O.cells.every((c) => !c.mesh.visible), avail: O.it.available(a), tracker: M.tracker(), ev: window.__ov.slice(-2) };
+  });
+  // sair do setor no meio do evento encerra sem recompensa; fora do treino não existe; nova entrada rearma
+  R.leave = await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions, O = M.over;
+    O.reset(true); O.start(); T.step(5);
+    S.pos.set(1.5, 0.02, 30); S.vel.set(0, 0, 0); T.step(5);
+    const r = { state: O.state, last: window.__ov[window.__ov.length - 1] };
+    g.missions.reset(false); O.start(); r.disabled = O.state;
+    g.startMode('training'); T.step(3); r.afterRestart = O.state;
+    return r;
+  });
+  await ready();
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.sobrecarga = R;
+  check('sobrecarga: reativar os 2 terminais do setor inicia o evento; HUD em alerta e radar marca o disjuntor', R.start.before === 'idle' && R.start.state === 'active' && R.start.mission && R.start.tracker.alert && R.start.tracker.line === 'SOBRECARGA · SETOR DE MANUTENÇÃO' && R.start.mark + '' === R.start.breaker + '' && R.start.ev.includes('overloadStart'), R.start);
+  check('sobrecarga: placas piscam em amarelo antes de eletrificar; padrões variam; a placa do disjuntor nunca eletrifica', R.cycles.tele > 30 && R.cycles.live > 30 && R.cycles.firstTele >= 80 && !R.cycles.safeOn && R.cycles.patterns >= 4 && R.cycles.cycles >= 3 && R.cycles.maxOn >= 4, R.cycles);
+  check('sobrecarga: pisar numa placa viva dá choque (dano e calor)', R.shock.shocks >= 2 && R.shock.hpDrop > 0, R.shock);
+  check('sobrecarga: pulando sobre a placa viva o choque só pega no contato (menos que parado)', R.jump.liveFrames > 30 && R.jump.airborneLive > 20 && R.jump.shocks < R.shock.shocks, { jump: R.jump, standing: R.shock.shocks });
+  check('sobrecarga: INTERAGIR no disjuntor desliga a rede (tela verde, placas apagadas), repara 10% e enche a energia', R.breaker.tgt && R.breaker.tgt.id === 'obj_disjuntor' && R.breaker.tgt.label === 'DESLIGAR DISJUNTOR' && R.breaker.safeHere && R.breaker.end.state === 'done' && R.breaker.end.green && R.breaker.end.cellsOff && Math.abs(R.breaker.end.heal - 0.1) < 0.02 && R.breaker.end.energyFull && !R.breaker.end.avail && !R.breaker.end.tracker.alert, R.breaker);
+  check('sobrecarga: sair do setor encerra sem recompensa; fora do treino não inicia; nova entrada rearma', R.leave.state === 'done' && R.leave.last === 'overloadEnd' && R.leave.disabled === 'idle' && R.leave.afterRestart === 'idle', R.leave);
+}
+
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------
 if (want('swapbtn')) {
   log('cenário: botão de troca');

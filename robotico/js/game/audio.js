@@ -201,6 +201,13 @@ export class AudioEngine {
     if (core === 'nexoris') this._osc(v.g, t, 2.5, 'sine', 40, 25, AudioEngine.perc(0.3, 0.9, 2.2));
     v.end(t + 2.6);
   }
+  // descarga elétrica (piso eletrificado da oficina): estalo de ruído agudo + zumbido serrilhado
+  zap(pos, strength = 1) {
+    if (!this.ready) return; const v = this._voice('sfx', pos, Math.min(1.2, 0.3 + strength * 0.5), 45, 0.2, 0); if (!v) return; const t = this.ctx.currentTime;
+    this._noise(v.g, t, 0.25 + strength * 0.2, 'highpass', 3200 + Math.random() * 2500, 0.8, AudioEngine.perc(0.002, 0.5, 0.12 + strength * 0.15));
+    this._osc(v.g, t, 0.3 + strength * 0.3, 'sawtooth', 120, 60, AudioEngine.perc(0.005, 0.12, 0.2 + strength * 0.2));
+    v.end(t + 0.8);
+  }
   // ---------- boss ----------
   roar(pos) {
     if (!this.ready) return; const v = this._voice('sfx', pos, 1.6, 200, 0.8); if (!v) return; const t = this.ctx.currentTime;

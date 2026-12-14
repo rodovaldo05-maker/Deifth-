@@ -106,6 +106,11 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   encosta leste cede e rochas caem sobre a rampa (uma em cada três mira a posição prevista do jogador, as outras
   caem à frente); cada queda é anunciada por um anel vermelho no chão 1,25 s antes, esquiva do dash e defesa valem.
   Chegar ao leito do cânion encerra o evento; descer sem ser atingido repara 15% (`js/game/rockfall.js`).
+  Sobrecarga no Setor de Manutenção: reativar os dois terminais devolve a energia de uma vez e o piso do setor
+  (20 placas) eletrifica em padrões — aleatório com a placa do jogador, xadrez alternado e onda de fileiras. Cada
+  placa pisca em amarelo 1 s antes e dá choque (dano e calor) a quem pisa nela enquanto está viva; no ar não há
+  choque. Desligar o disjuntor entre os hangares (INTERAGIR; a placa dele nunca eletrifica) encerra o evento:
+  integridade +10% e energia cheia. Sair do setor isola a rede sem recompensa (`js/game/overload.js`).
 - Vale e relevo: lago turquesa no vale, cachoeiras nas ilhas e nos drenos de metal do platô, névoa nas quedas e
   sobre a água; rochas em estratos sem frestas (`js/render/terrain.js`): agulhas na borda do platô e no vale,
   ilhas em mesa e cordilheira distante em duas camadas (maciços e agulhas altas na névoa).

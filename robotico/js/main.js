@@ -340,7 +340,7 @@ class Game {
       stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     } else {
       pr.trainingKills += S.drones;
-      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ...(this.missions.rock.state !== 'idle' ? [['Deslizamento (rota inferior)', this.missions.rock.state === 'done' ? `${this.missions.rock.hits} impacto(s)` : 'em curso']] : []), ...(this.missions.amb.state !== 'idle' ? [['Emboscada na passarela', this.missions.amb.state === 'done' ? 'repelida' : `${this.missions.amb.n}/${this.missions.amb.total}`]] : []), ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ...(this.missions.over.state !== 'idle' ? [['Sobrecarga na oficina', this.missions.over.state === 'done' ? `${this.missions.over.shocks} choque(s)` : 'em curso']] : []), ...(this.missions.rock.state !== 'idle' ? [['Deslizamento (rota inferior)', this.missions.rock.state === 'done' ? `${this.missions.rock.hits} impacto(s)` : 'em curso']] : []), ...(this.missions.amb.state !== 'idle' ? [['Emboscada na passarela', this.missions.amb.state === 'done' ? 'repelida' : `${this.missions.amb.n}/${this.missions.amb.total}`]] : []), ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     }
     this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
@@ -622,6 +622,23 @@ class Game {
         if (A) A.ui('confirm');
         break;
       }
+      case 'overloadStart': H.warn('overload', 'SOBRECARGA NA REDE · PISO ELETRIFICADO · DESLIGUE O DISJUNTOR', '', 3.6); if (A) { A.ui('critical'); A.zap(e.pos, 1.2); } break;
+      case 'overloadPulse': if (A) A.zap(e.pos, 0.6); break;
+      case 'overloadArc': V.sparksAt(e.pos, _v[0].set(0, 1, 0), 10, 0x8fe0ff, 6); if (Math.random() < 0.35) V.light(e.pos, 0x70d0ff, 8, 0.08, 6); if (A && Math.random() < 0.4) A.zap(e.pos, 0.35); break;
+      case 'shockHit': {
+        const sys = this.player && this.player.sys; if (sys) sys.addHeat(2.5, 'corpo');
+        V.sparksAt(e.pos.clone().setY(e.pos.y + 1), _v[0].set(0, 1, 0), 14, 0xb0ecff, 7); if (A) A.zap(e.pos, 0.8);
+        H.warn('shock', 'CHOQUE · SAIA DA PLACA OU PULE', '', 1.2);
+        break;
+      }
+      case 'overloadDone': {
+        const sys = this.player && this.player.sys;
+        if (sys && !this.player.dead) { sys.hp = Math.min(sys.maxHp, sys.hp + sys.maxHp * 0.1); sys.energy = sys.maxEnergy; }
+        if (this.stats) this.stats.overload = e.shocks;
+        H.warn('overload', 'DISJUNTOR DESLIGADO · SOBRECARGA CONTIDA · INTEGRIDADE +10% · ENERGIA CHEIA', 'ok', 3.4); if (A) { A.ui('confirm'); A.hydraulic(e.pos, 0.8); }
+        break;
+      }
+      case 'overloadEnd': H.warn('overload', 'REDE ISOLADA · SOBRECARGA ABANDONADA', 'info', 2); break;
       case 'rockfallEnd': H.warn('rockfall', 'DESLIZAMENTO CESSOU', 'info', 2); break;
       case 'sectorDone': {
         const pr = this.save.progress; pr.sectorClears = (pr.sectorClears || 0) + 1; this._persist();
