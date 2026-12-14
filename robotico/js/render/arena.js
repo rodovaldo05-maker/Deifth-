@@ -607,7 +607,7 @@ export function buildArena(renderer, o = {}) {
   const setShadowSize = (n) => { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } };
 
   return {
-    scene, world, interactables, props, setDronePanel, zones, dronePanel: dpState, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
+    scene, world, interactables, props, setDronePanel, zones, M, dronePanel: dpState, update, fixedUpdate, followShadow, setShadowSize, sun, station, grass,
     spawn: new V3(0, 0.02, 30), spawnYaw: Math.PI, bossSpawn: new V3(0, 0.02, -14),
     dummySpots: [new V3(-6, 0.02, 8), new V3(0, 0.02, 4), new V3(6, 0.02, 8)],
     droneSpots: [new V3(-14, 4, -6), new V3(14, 4.5, -10), new V3(0, 5, -20)],

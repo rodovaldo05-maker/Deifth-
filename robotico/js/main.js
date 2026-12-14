@@ -83,6 +83,7 @@ class Game {
       spawnDrone: (p, zone, minY) => { const d = new SentinelDrone(this.arena.scene, this.world, p, { minY: minY ?? p.y - 0.6 }); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
       spawnDummy: (p, yaw, zone) => { const d = new TrainingDummy(this.arena.scene, this.world, p, yaw); d.zone = zone; this.enemies.push(d); this.combat.add(d); return d; },
       addEnemy: (e) => { this.enemies.push(e); this.combat.add(e); },
+      hurt: (hit) => (this.player && this.combat ? this.combat.deliver(this.player, hit) : null),
       onEvent: (e) => this._missionEvent(e),
     });
     this.R.onQuality = (p) => { this.vfx && this.vfx.setQuality(p.particles); this.arena && this.arena.setShadowSize(p.shadowMap); };
@@ -339,7 +340,7 @@ class Game {
       stats = [['Tempo', fmtTime(S.t)], ['Integridade do Titã', b ? Math.round(b.hp / b.maxHp * 100) + '%' : '—'], ['Fase alcançada', S.phase], ['Acertos em pontos fracos', S.weak], ['Desestabilizações', S.staggers], ['Superaquecimentos', S.vents], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     } else {
       pr.trainingKills += S.drones;
-      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ...(this.missions.amb.state !== 'idle' ? [['Emboscada na passarela', this.missions.amb.state === 'done' ? 'repelida' : `${this.missions.amb.n}/${this.missions.amb.total}`]] : []), ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
+      stats = [['Tempo', fmtTime(S.t)], ['Zonas asseguradas', `${this.missions.doneCount}/${this.missions.list.length}`], ...(this.missions.rock.state !== 'idle' ? [['Deslizamento (rota inferior)', this.missions.rock.state === 'done' ? `${this.missions.rock.hits} impacto(s)` : 'em curso']] : []), ...(this.missions.amb.state !== 'idle' ? [['Emboscada na passarela', this.missions.amb.state === 'done' ? 'repelida' : `${this.missions.amb.n}/${this.missions.amb.total}`]] : []), ['Drones abatidos', S.drones], ['Alvos derrubados', S.dummies], ['Defesas perfeitas', S.parries || 0], ['Contra-ataques', S.counters || 0], ['Finalizações', S.finishers || 0], ['Dano causado', Math.round(S.dealt)], ['Dano recebido', Math.round(S.taken)]];
     }
     this._persist();
     this.paused = true; this.input.enabled = false; this.touch.setActive(false);
@@ -603,6 +604,25 @@ class Game {
         H.warn('ambush', 'EMBOSCADA REPELIDA · INTEGRIDADE +15%', 'ok', 3); if (A) A.ui('confirm');
         break;
       }
+      case 'rockfallStart': H.warn('rockfall', 'DESLIZAMENTO NA ROTA INFERIOR · DESÇA RÁPIDO', '', 3.4); if (A) { A.ui('critical'); A.impact(e.pos, 'stone', 2.2); } this.cam.addTrauma(0.35 * this.settings.shake); break;
+      case 'rockSpawn': V.dust(e.from, 'stone', 6, 1.2, 0.4); break;
+      case 'rockImpact': {
+        V.dust(e.pos, 'stone', 26, 1.5, 1.3); V.ring(e.pos.clone().setY(e.pos.y + 0.1), 0xcdbb9c, 0.4, 3.4, 0.5);
+        if (A) A.impact(e.pos, 'stone', 1.8);
+        this.cam.addTrauma(Math.max(0, 0.45 * (1 - e.dist / 20)) * this.settings.shake);
+        break;
+      }
+      case 'rockfallDone': {
+        const sys = this.player && this.player.sys;
+        if (this.stats) this.stats.rockfall = e.hits;
+        if (e.hits === 0) {
+          if (sys && !this.player.dead) sys.hp = Math.min(sys.maxHp, sys.hp + sys.maxHp * 0.15);
+          H.warn('rockfall', 'DESLIZAMENTO SUPERADO SEM DANO · INTEGRIDADE +15%', 'ok', 3.2);
+        } else H.warn('rockfall', `DESLIZAMENTO SUPERADO · ${e.hits} IMPACTO${e.hits > 1 ? 'S' : ''}`, 'ok', 3);
+        if (A) A.ui('confirm');
+        break;
+      }
+      case 'rockfallEnd': H.warn('rockfall', 'DESLIZAMENTO CESSOU', 'info', 2); break;
       case 'sectorDone': {
         const pr = this.save.progress; pr.sectorClears = (pr.sectorClears || 0) + 1; this._persist();
         H.warn('sector', 'SETOR DO TITÃ ASSEGURADO · O TITÃ INVOKAR AGUARDA NA ARENA', 'ok', 5); if (A) A.ui('confirm');

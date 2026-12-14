@@ -9,6 +9,7 @@
 // Posições em coordenadas locais da zona (lx lateral, lz radial a partir do centro), convertidas por toWorld.
 import * as THREE from 'three';
 import { V3, uid } from '../core/math.js';
+import { Rockfall, ROCKFALL } from './rockfall.js';
 import { ZONE_BY_ID, toWorld, inZone, onRamp, GATES, LINKS, PLATEAU_R, rampLocal, linkY } from '../render/zones.js';
 
 export const MISSIONS = [
@@ -148,6 +149,8 @@ export class Missions {
   constructor(o) {
     this.o = o; this.enabled = false; this.list = []; this.marks = []; this.zoneT = 0; this.allDone = false;
     this.amb = { state: 'idle', n: 0, total: 0, enemies: [] };
+    // evento da rota inferior (deslizamento de rochas na rampa terraço → cânion)
+    this.rock = new Rockfall({ scene: o.scene, world: o.world, rockMat: o.arena.M ? o.arena.M.rock : new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: 0.95 }), hurt: (hit) => (o.hurt ? o.hurt(hit) : null), onEvent: (e) => o.onEvent(e) });
     // objetos fixos do cenário (consoles e células) são montados uma vez; o estado é refeito em reset()
     const { scene, world, arena } = o;
     this.consoles = []; this.cells = [];
@@ -184,6 +187,7 @@ export class Missions {
   reset(enabled) {
     this.enabled = !!enabled; this.allDone = false; this.zoneT = 0;
     this.amb = { state: 'idle', n: 0, total: 0, enemies: [] };
+    this.rock.reset(this.enabled);
     this.list = MISSIONS.map((M) => ({ id: M.id, def: M, name: ZONE_BY_ID[M.id].name, active: false, done: false, n: 0, total: 0, enemies: [] }));
     for (const c of this.consoles) this._setConsole(c, false);
     for (const c of this.cells) { c.taken = false; c.g.visible = false; }
@@ -269,6 +273,7 @@ export class Missions {
       const m = name && this.list.find((x) => x.name === name);
       if (m && !m.active && !m.done && !player.dead) this._activate(m, player);
     }
+    this.rock.update(dt, player);
     // emboscada: meio do trecho sul da passarela, em cima do tabuleiro
     if (this.amb.state === 'idle' && !player.dead) {
       const L = LINKS.find((l) => l.id === AMBUSH.link), [lx, lz] = rampLocal(L, p.x, p.z);
@@ -312,6 +317,7 @@ export class Missions {
   tracker() {
     if (!this.enabled) return null;
     const head = `OBJETIVOS DO SETOR ${this.doneCount}/${this.list.length}`;
+    if (this.rock.active) return { head, line: ROCKFALL.name, goal: 'ROCHAS CAINDO · DESÇA ATÉ O LEITO DO CÂNION', prog: `FALTAM ${this.rock.left} m · ${this.rock.hits} IMPACTOS`, active: true, alert: true };
     if (this.amb.state === 'active') return { head, line: AMBUSH.name, goal: 'DRONES SUBINDO DO VÃO · ABATA TODOS', prog: `${this.amb.n}/${this.amb.total} ABATIDOS`, active: true, alert: true };
     const a = this.list.find((m) => m.active);
     if (a) return { head, line: a.name, goal: a.def.goal, prog: `${a.n}/${a.total} ${VERB[a.def.kind]}`, active: true };

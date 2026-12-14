@@ -932,6 +932,79 @@ if (want('emboscada')) {
   check('emboscada: não se repete ao cruzar de novo; nova entrada no modo rearma', R.again.state === 'done' && R.again.newDrones === 0 && R.again.afterRestart === 'idle', R.again);
 }
 
+// ---------- evento da rota inferior: deslizamento de rochas na rampa terraço → cânion ----------
+if (want('deslizamento')) {
+  log('cenário: deslizamento na rota inferior');
+  const R = {};
+  // helpers no navegador: eventos do deslizamento e caminhada pela rampa (rumo −z)
+  await T(async () => {
+    const g = window.__game; g.startMode('training'); T.step(5);
+    const M = g.missions, o = M.o, orig = o.onEvent;
+    window.__rf = [];
+    if (!o.__wrapped) { o.__wrapped = true; const f = o.onEvent; o.onEvent = (e) => { if (/^rock/.test(e.type)) window.__rf.push({ type: e.type, hit: e.hit, hits: e.hits, y: e.pos ? +e.pos.y.toFixed(2) : null, x: e.pos ? +e.pos.x.toFixed(1) : null, z: e.pos ? +e.pos.z.toFixed(1) : null }); return f(e); }; M.rock.o.onEvent = (e) => o.onEvent(e); }
+    void orig;
+  });
+  const walkRamp = (z0, y0, frames, stopAt) => T(async ([z0, y0, frames, stopAt]) => {
+    const g = window.__game, a = g.player, S = a.S, I = g.input, M = g.missions;
+    T.ready(45, z0, Math.PI); S.pos.set(45, y0 + 0.02, z0); S.vel.set(0, 0, 0); S.yaw = Math.PI; g.cam.yaw = Math.PI; g.cam.initialized = false; T.step(5);
+    window.__rf.length = 0; const hp0 = a.sys.hp; let trigZ = null, trk = null, rings = 0, f = 0;
+    I.setTouchMove(0, 1, true);
+    for (; f < frames; f++) {
+      g.cam.yaw = Math.PI; T.step(1);
+      if (trigZ === null && M.rock.state === 'active') { trigZ = +S.pos.z.toFixed(1); trk = M.tracker(); }
+      rings = Math.max(rings, M.rock.pool.filter((q) => q.ring.visible).length);
+      if (stopAt === 'done' && M.rock.state === 'done') break;
+    }
+    I.setTouchMove(0, 0, false); T.step(10);
+    const ev = window.__rf.slice();
+    return { trigZ, along: trigZ === null ? null : +(150 - trigZ).toFixed(1), trk, state: M.rock.state, frames: f, rings, impacts: ev.filter((e) => e.type === 'rockImpact'), done: ev.find((e) => e.type === 'rockfallDone') || null,
+      spawns: ev.filter((e) => e.type === 'rockSpawn').length, hits: M.rock.hits, hpDrop: Math.round(hp0 - a.sys.hp), zone: g.arena.zones.zoneAt(S.pos), p: [S.pos.x, S.pos.y, S.pos.z].map((v) => +v.toFixed(1)), dead: !!a.dead };
+  }, [z0, y0, frames, stopAt]);
+  // 1) descendo do terraço: dispara a 12 m, rochas com aviso no chão, termina no leito do cânion
+  R.run = await walkRamp(149, -3, 1500, 'done');
+  await shot('c_deslizamento.png');
+  // 2) parado no meio da rampa durante o evento: as rochas miram o jogador e acertam (dano real)
+  R.stand = await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions;
+    M.rock.reset(true); T.ready(45, 128, Math.PI); S.pos.set(45, -3 - 13 * 22 / 50 + 0.02, 128); S.vel.set(0, 0, 0); T.step(5);
+    window.__rf.length = 0; const hp0 = a.sys.hp; M.rock._start(a);
+    for (let i = 0; i < 240; i++) T.step(1);
+    const ev = window.__rf.filter((e) => e.type === 'rockImpact');
+    return { impacts: ev.length, hitEvents: ev.filter((e) => e.hit).length, hits: M.rock.hits, hpDrop: Math.round(hp0 - a.sys.hp), state: M.rock.state };
+  });
+  // 3) descer sem ser atingido repara 15%
+  R.clean = await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, M = g.missions;
+    M.rock.reset(true); T.ready(45, 128, Math.PI); S.pos.set(45, -3 - 13 * 22 / 50 + 0.02, 128); S.vel.set(0, 0, 0); T.step(5);
+    M.rock._start(a); T.step(2); a.sys.hp = a.sys.maxHp * 0.5; const hpA = a.sys.hp;
+    S.pos.set(45, -15.98, 92); S.vel.set(0, 0, 0); M.rock.next = 99; T.step(6);
+    return { state: M.rock.state, heal: +((a.sys.hp - hpA) / a.sys.maxHp).toFixed(2), tracker: M.tracker() };
+  });
+  // 4) não repete; começar no meio da rampa (sem passar pelo topo) ou subir do cânion não dispara; nova entrada rearma
+  R.again = await walkRamp(149, -3, 300, '');
+  R.midStart = await T(async () => {
+    const g = window.__game, a = g.player, S = a.S, I = g.input, M = g.missions;
+    M.rock.reset(true); T.ready(45, 128, Math.PI); S.pos.set(45, -3 - 13 * 22 / 50 + 0.02, 128); S.vel.set(0, 0, 0); g.cam.yaw = Math.PI; T.step(5);
+    I.setTouchMove(0, 1, true); for (let i = 0; i < 180; i++) { g.cam.yaw = Math.PI; T.step(1); } I.setTouchMove(0, 0, false); T.step(5);
+    const mid = M.rock.state;
+    M.rock.reset(true); T.ready(45, 96, 0); S.pos.set(45, -15.98, 96); S.vel.set(0, 0, 0); g.cam.yaw = 0; T.step(5);
+    I.setTouchMove(0, 1, true); for (let i = 0; i < 600; i++) { g.cam.yaw = 0; T.step(1); } I.setTouchMove(0, 0, false); T.step(5);
+    const up = { state: M.rock.state, z: +S.pos.z.toFixed(1), y: +S.pos.y.toFixed(1) };
+    g.startMode('training'); T.step(3);
+    return { mid, up, afterRestart: M.rock.state };
+  });
+  await ready();
+  for (const [k, v] of Object.entries(R)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.deslizamento = R;
+  const r = R.run;
+  check('deslizamento: dispara ao descer a rampa da rota inferior (12 m do topo); HUD em alerta', r.trigZ !== null && r.along >= 11.5 && r.along <= 15 && r.trk && r.trk.alert && r.trk.line === 'DESLIZAMENTO · ROTA INFERIOR' && /FALTAM/.test(r.trk.prog), r);
+  check('deslizamento: rochas caem em sequência com anel de aviso no chão, sobre a rampa', r.spawns >= 4 && r.impacts.length >= 3 && r.rings >= 1 && r.impacts.every((e) => Math.abs(e.x - 45) < 5.5 && e.z > 92 && e.z < 152 && e.y < -2.5 && e.y > -16.5), { spawns: r.spawns, rings: r.rings, impacts: r.impacts });
+  check('deslizamento: termina ao chegar ao leito do cânion', r.state === 'done' && r.done && /CÂNION/.test(r.zone || '') && !r.dead, { state: r.state, done: r.done, zone: r.zone, p: r.p });
+  check('deslizamento: parado na rampa, as rochas miram o jogador e causam dano', R.stand.impacts >= 3 && R.stand.hits >= 1 && R.stand.hitEvents === R.stand.hits && R.stand.hpDrop > 0, R.stand);
+  check('deslizamento: descer sem ser atingido repara 15% e o HUD sai do alerta', R.clean.state === 'done' && Math.abs(R.clean.heal - 0.15) < 0.02 && !R.clean.tracker.alert, R.clean);
+  check('deslizamento: uma vez por entrada; só dispara vindo do topo (não no meio nem subindo do cânion); nova entrada rearma', R.again.trigZ === null && R.again.spawns === 0 && R.midStart.mid === 'idle' && R.midStart.up.state === 'idle' && R.midStart.up.y > -5 && R.midStart.afterRestart === 'idle', { again: { trigZ: R.again.trigZ, spawns: R.again.spawns }, mid: R.midStart });
+}
+
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------
 if (want('swapbtn')) {
   log('cenário: botão de troca');

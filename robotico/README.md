@@ -102,6 +102,10 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   Emboscada na passarela: uma vez por entrada no treino, no meio do trecho sul, 4 drones sobem do vão dos dois
   lados (à frente e atrás) e chegam atirando; o HUD mostra a emboscada em vermelho e repeli-la repara 15%.
   A guarda invisível dos corrimãos (1–4 m) segura o robô mas não bloqueia visão, mira nem projéteis.
+  Deslizamento na rota inferior: uma vez por entrada no treino, ao descer a rampa do terraço para o cânion, a
+  encosta leste cede e rochas caem sobre a rampa (uma em cada três mira a posição prevista do jogador, as outras
+  caem à frente); cada queda é anunciada por um anel vermelho no chão 1,25 s antes, esquiva do dash e defesa valem.
+  Chegar ao leito do cânion encerra o evento; descer sem ser atingido repara 15% (`js/game/rockfall.js`).
 - Vale e relevo: lago turquesa no vale, cachoeiras nas ilhas e nos drenos de metal do platô, névoa nas quedas e
   sobre a água; rochas em estratos sem frestas (`js/render/terrain.js`): agulhas na borda do platô e no vale,
   ilhas em mesa e cordilheira distante em duas camadas (maciços e agulhas altas na névoa).

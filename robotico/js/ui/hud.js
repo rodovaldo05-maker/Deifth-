@@ -357,7 +357,8 @@ export class HUD {
   // ===== eventos =====
   warn(id, text, kind = '', dur = 1.6) {
     let w = this.warnMap.get(id);
-    if (!w) { const ic = WARN_ICO.find(([re]) => re.test(id)); w = { el: el('div', 'warn ' + kind, `${ic ? `<img src="${ICO(ic[1])}" alt="">` : ICON.warn}<span></span>`), t: 0 }; this.E.warns.appendChild(w.el); this.warnMap.set(id, w); while (this.warnMap.size > 3) { const [k0, w0] = this.warnMap.entries().next().value; w0.el.remove(); this.warnMap.delete(k0); } }
+    if (!w) { const ic = WARN_ICO.find(([re]) => re.test(id)); w = { el: el('div', 'warn ' + kind, `${ic ? `<img src="${ICO(ic[1])}" alt="">` : ICON.warn}<span></span>`), t: 0, kind }; this.E.warns.appendChild(w.el); this.warnMap.set(id, w); while (this.warnMap.size > 3) { const [k0, w0] = this.warnMap.entries().next().value; w0.el.remove(); this.warnMap.delete(k0); } }
+    if (w.kind !== kind) { w.kind = kind; w.el.className = 'warn ' + kind; }   // mesmo aviso pode mudar de alerta para concluído
     w.el.querySelector('span').textContent = text; w.t = dur; w.persist = false;
   }
   _state(id, on, text, kind) { const w = this.warnMap.get(id); if (on) { this.warn(id, text, kind, 0.3); this.warnMap.get(id).persist = true; } else if (w && w.persist) w.t = 0; }
