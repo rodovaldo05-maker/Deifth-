@@ -1202,6 +1202,51 @@ if (want('movimento')) {
   check('movimento: golpes médios cambaleiam sem derrubar; golpe pesado ainda derruba', M.medium.rag === 0 && M.medium.stag >= 1 && M.heavy.rag > 0, { medium: M.medium, heavy: M.heavy });
 }
 
+// ---------- giro de 180° no lugar: tronco/cabeça antes, quadril e pés depois; toque curto só gira ----------
+if (want('giro180')) {
+  log('cenário: giro 180');
+  const G = {};
+  const turn = (spec) => T((spec) => {
+    const g = window.__game, a = g.player, S = a.S, I = g.input, an = a.anim, b = a.rig.bones, V = S.pos.constructor, Qc = a.rig.root.quaternion.constructor;
+    const yawOf = (bone) => { const d = new V(0, 0, 1).applyQuaternion(bone.getWorldQuaternion(new Qc())); return Math.atan2(d.x, d.z); };
+    const ad = (x, y) => { let d = y - x; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+    T.ready(0, 30, Math.PI); g.cam.yaw = Math.PI;
+    // olhar ocioso fixo (o sorteio depende do histórico): testa os dois lados
+    if (spec.ty != null) { an.look.t = 0; an.look.next = 1e9; an.look.ty = spec.ty; }
+    T.step(30);
+    const p0 = S.pos.clone(), y0 = S.yaw; let firstRoot = -1, firstChest = -1, leadAtRoot = 0, headAhead = 0, steps = 0, moveEarly = 0; const prev = { L: false, R: false };
+    for (let f = 0; f < spec.n; f++) {
+      I.setTouchMove(spec.x, spec.y, f < spec.hold); if (f >= spec.hold) I.setTouchMove(0, 0, false);
+      T.step(1);
+      const root = Math.abs(ad(y0, S.yaw)), chest = Math.abs(ad(y0, yawOf(b.chest))), head = Math.abs(ad(y0, yawOf(b.head)));
+      if (firstChest < 0 && chest > 0.05) firstChest = f;
+      if (firstRoot < 0 && root > 0.05) { firstRoot = f; leadAtRoot = chest - root; }
+      if (firstRoot < 0 && f > 2) headAhead = Math.max(headAhead, head - chest);
+      for (const k of ['L', 'R']) { const sw = an.feet[k].swing; if (sw && !prev[k]) steps++; prev[k] = sw; }
+      if (f === spec.early) moveEarly = Math.hypot(S.pos.x - p0.x, S.pos.z - p0.z);
+    }
+    I.setTouchMove(0, 0, false); T.step(20);
+    const d = Math.hypot(S.pos.x - p0.x, S.pos.z - p0.z);
+    const D = 180 / Math.PI;
+    return { moved: +d.toFixed(2), yaw: +(Math.abs(ad(y0, S.yaw)) * D).toFixed(1), firstChest, firstRoot, leadAtRoot: +(leadAtRoot * D).toFixed(0), headAhead: +(headAhead * D).toFixed(0), steps, moveEarly: +moveEarly.toFixed(2), mode: S.mode, chestOff: +(Math.abs(ad(S.yaw, yawOf(b.chest))) * D).toFixed(1) };
+  }, spec);
+  await ready(); G.tap180 = await turn({ x: 0, y: -1, hold: 6, n: 80, ang: Math.PI, early: 30, ty: -0.55 });
+  await ready(); G.tap180b = await turn({ x: 0, y: -1, hold: 12, n: 80, ang: Math.PI, early: 30, ty: 0.55 });
+  await ready(); G.tap90 = await turn({ x: 1, y: 0, hold: 6, n: 60, ang: Math.PI / 2, early: 20 });
+  await ready(); G.hold180 = await turn({ x: 0, y: -1, hold: 80, n: 90, ang: Math.PI, early: 26 });
+  await ready(); G.fwd = await turn({ x: 0, y: 1, hold: 30, n: 30, ang: 0, early: 12 });
+  await ready();
+  for (const [k, v] of Object.entries(G)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.giro180 = G;
+  check('giro 180: toque curto para trás só gira (não anda) e termina de costas', [G.tap180, G.tap180b].every((r) => r.moved < 0.15 && Math.abs(r.yaw - 180) < 4 && r.mode === 'ground'), { a: G.tap180, b: G.tap180b });
+  check('giro 180: tronco vira antes do quadril (antecipação >= 30° quando o quadril começa)', G.tap180.firstChest >= 0 && G.tap180.firstChest < G.tap180.firstRoot && G.tap180.leadAtRoot >= 30, G.tap180);
+  check('giro 180: cabeça/sensores à frente do tronco na antecipação', G.tap180.headAhead >= 10 && G.tap180b.headAhead >= 10, [G.tap180.headAhead, G.tap180b.headAhead]);
+  check('giro 180: pés reposicionam com passos (não gira o modelo sobre pés fixos) e tronco realinha', G.tap180.steps >= 2 && G.tap180.chestOff < 8, { steps: G.tap180.steps, chestOff: G.tap180.chestOff });
+  check('giro 90: toque curto para o lado só gira', G.tap90.moved < 0.15 && Math.abs(G.tap90.yaw - 90) < 4, G.tap90);
+  check('giro 180: segurando, gira primeiro e depois anda', G.hold180.moveEarly < 0.3 && G.hold180.moved > 2 && Math.abs(G.hold180.yaw - 180) < 4, G.hold180);
+  check('giro: comando para frente anda na hora (sem atraso de giro)', G.fwd.moveEarly > 0.25 && G.fwd.moved > 1, G.fwd);
+}
+
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------
 if (want('swapbtn')) {
   log('cenário: botão de troca');

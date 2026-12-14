@@ -21,6 +21,11 @@ import { CoreController } from './cores.js';
 import { newHitId } from './combat.js';
 // impacto leve (tiro de drone 14, choque 10): acumula desequilíbrio, mas sozinho não derruba
 const LIGHT_STAB = 18;
+// giro no lugar (guia: cabeça/sensores e tronco orientam primeiro, depois quadril e pés reposicionam).
+// minAngle: desvio mínimo do comando para girar parado em vez de sair andando; lead: só o tronco gira;
+// hold: tempo segurando o joystick para começar a andar (toque curto apenas gira); walkAngle: já de frente o
+// bastante para sair andando no fim do giro
+const PIVOT = { minAngle: 50 * DEG, lead: 0.15, hold: 0.22, walkAngle: 40 * DEG, still: 0.8 };
 
 const UPV = new V3(0, 1, 0);
 const _v = Array.from({ length: 18 }, () => new V3());
@@ -86,7 +91,7 @@ export class MechActor {
     // estado do animador (S)
     this.S = {
       pos: (o.spawn || new V3()).clone(), vel: new V3(), yaw: o.yaw || 0, grounded: true, mode: 'ground',
-      moveMag: 0, moveDir: new V3(0, 0, 1), jump: null, dash: null, defending: false, braceFeet: false, stagger: 0,
+      moveMag: 0, moveDir: new V3(0, 0, 1), jump: null, dash: null, defending: false, braceFeet: false, stagger: 0, torsoLead: 0, turnYaw: null, pivot: null,
       aiming: false, locked: false, aimDir: new V3(0, 0, 1), action: null, actionSpine: null, actionPelvis: 0, actionPelvisYaw: 0, actionShift: 0,
       landImpact: 0, recoil: 0, charge: 0, weapon: null, airTuck: 0.5, preContact: 0, correctiveStep: null, headLook: 0,
       unarmed: false, guard: false, strike: null, strikeTail: null, actionSway: 0,
@@ -251,6 +256,32 @@ export class MechActor {
     else if (act && (act.kind === 'counter' || act.counter) && act.target.alive) faceYaw = yawFromDir(_v[9].subVectors(act.target.lockPoint || act.target.center, S.pos).setY(0));   // contra: alvo reservado
     else if (strafe) faceYaw = yawFromDir(aimDir);
     else if (mag > 0) faceYaw = yawFromDir(wish);
+    // ---- giro no lugar: tronco antes, pernas depois; toque curto só gira ----
+    this.holdT = mag > 0 ? (this.holdT || 0) + dt : 0;
+    const hsp = Math.hypot(S.vel.x, S.vel.z);
+    const pivotOk = S.grounded && S.mode === 'ground' && !act && !strafe && !this.dash && !this.jump && this.stagger < 0.3 && !this.boot;
+    let P = this.pivot;
+    if (P && !pivotOk) P = this.pivot = null;
+    const wantYaw = mag > 0 ? yawFromDir(wish) : null;
+    if (pivotOk && wantYaw != null) {
+      const off = Math.abs(angleDiff(S.yaw, wantYaw));
+      if (!P && hsp < PIVOT.still && off > PIVOT.minAngle) { P = this.pivot = { yaw: wantYaw, t: 0, off0: off, dir: Math.sign(angleDiff(S.yaw, wantYaw)) || 1 }; this.events.push({ type: 'servo', strength: 0.45 }); }
+      else if (P) P.yaw = wantYaw;   // segue o joystick durante o giro
+    }
+    S.torsoLead = 0; S.turnYaw = null;
+    if (P) {
+      P.t += dt;
+      const off = Math.abs(angleDiff(S.yaw, P.yaw));
+      faceYaw = P.t < PIVOT.lead ? S.yaw : P.yaw;           // 1) só tronco/cabeça; 2) quadril e pés
+      S.torsoLead = 1; S.turnYaw = P.yaw;
+      // anda só com o comando mantido e o corpo quase de frente; senão gira no lugar
+      if (!(mag > 0 && this.holdT >= PIVOT.hold && off < PIVOT.walkAngle && P.t >= PIVOT.lead)) moveScale = 0;
+      if (P.t >= PIVOT.lead && off < 2 * DEG) { this.pivot = null; S.torsoLead = 0.6; }
+    } else if (wantYaw != null && !strafe && Math.abs(angleDiff(S.yaw, wantYaw)) > 60 * DEG) {
+      // inversão em movimento: o tronco antecipa o giro enquanto o quadril freia e vira
+      S.torsoLead = 1; S.turnYaw = wantYaw;
+    }
+    S.pivot = this.pivot ? (this.pivot.t < PIVOT.lead ? 'lead' : 'turn') : null;
     const turnRate = g.turnRate * DEG * (S.grounded ? 1 : 0.45) * (act && (act.kind === 'counter' || act.counter || act.kind === 'finisher') ? 1.8 : act && act.kind === 'blade' ? 0.6 : 1);
     S.yaw = moveTowardsAngle(S.yaw, faceYaw, turnRate * dt);
     // velocidade alvo: virar antes de acelerar em direção oposta (sem rotação instantânea do modelo)
@@ -295,7 +326,7 @@ export class MechActor {
     S.moveMag = mag * moveScale;
     S.moveDir.copy(mag > 0 ? wish : this.forward(_v[6]));
     // antecipação: cabeça/tronco orientam antes do giro (sem mira)
-    if (!S.aiming && !S.locked && !S.action) { if (mag > 0) S.aimDir.copy(wish).setY(0).normalize(); else this.forward(S.aimDir); }
+    if (!S.aiming && !S.locked && !S.action) { if (S.turnYaw != null) S.aimDir.set(Math.sin(S.turnYaw), 0, Math.cos(S.turnYaw)); else if (mag > 0) S.aimDir.copy(wish).setY(0).normalize(); else this.forward(S.aimDir); }
     else S.aimDir.copy(aimDir);
     if (S.aiming || S.locked) S.aimDir.copy(aimDir);
     if (act && act.kind === 'finisher') S.aimDir.subVectors(act.target.center, this.rig.bones.chest.getWorldPosition(_v[9])).normalize();

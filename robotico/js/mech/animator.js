@@ -39,6 +39,7 @@ export class MechAnimator {
     this.pelvisShift = new Spring3(new V3(), 3.5, 0.7);
     this.recoil = new Spring(0, 7, 0.45);
     this.aimW = new Spring(0, 5, 0.9);
+    this.torsoW = new Spring(0, 3.2, 0.95);   // antecipação do tronco no giro (lidera quadril e pés)
     this.defW = new Spring(0, 6, 0.85);
     this.handR = new Spring3(new V3(), 14, 0.9); this.handL = new Spring3(new V3(), 12, 0.9);
     this.servo = {};
@@ -475,9 +476,15 @@ export class MechAnimator {
       aimYaw = clamp(angleDiff(yaw, ay), -1.15, 1.15) * aw;
       aimPitch = clamp(Math.asin(clamp(aim.y, -1, 1)), -0.8, 0.9) * aw;
     }
+    // giro: o tronco vira primeiro na direção do comando (até ~57°), o quadril e os pés vêm depois
+    const tl = this.torsoW.step(dt, S.torsoLead || 0);
+    let leadYaw = 0;
+    if (S.turnYaw != null) this._turnYaw = S.turnYaw;   // ao terminar, o tronco volta suave (sem estalo)
+    if (tl > 0.002 && this._turnYaw != null && !S.aiming && !S.locked) leadYaw = clamp(angleDiff(yaw, this._turnYaw), -1.0, 1.0) * clamp(tl, 0, 1) * (1 - aw);
+    this.leadYaw = leadYaw;
     const act = S.actionSpine || [0, 0, 0];
     // contra-rotação do peito (ombros opostos ao quadril) e nivelamento dos ombros
-    const totalYaw = -pYaw + aimYaw - twist * 0.35 * (1 - aw * 0.8) + act[1];
+    const totalYaw = -pYaw + aimYaw + leadYaw - twist * 0.35 * (1 - aw * 0.8) + act[1];
     const totalPitch = lp * 0.7 - aimPitch * 0.45 + act[0] + this.micro.x - bob * 0.9;
     const totalRoll = lr * 0.65 + act[2] - hipRoll * 1.1;
     const dist = [['spine1', 0.3], ['spine2', 0.3], ['chest', 0.4]];
@@ -509,13 +516,23 @@ export class MechAnimator {
     const b = this.rig.bones, L = this.look;
     L.t += dt;
     if (L.t > L.next) { L.t = 0; L.next = 1.2 + this.r() * 2.6; L.ty = (this.r() - 0.5) * 1.1; L.tp = (this.r() - 0.5) * 0.35; if (!S.aiming) this.events.push({ type: 'servo', strength: 0.2, head: true }); }
-    const idle = !this.moving && !S.aiming && !S.locked && !S.action;
+    // olhar ocioso aleatório fica suspenso durante o giro com antecipação (a cabeça mira o destino)
+    const idle = !this.moving && !S.aiming && !S.locked && !S.action && this.torsoW.x < 0.05 && S.turnYaw == null;
     let hy = idle ? L.ty : 0, hp = idle ? L.tp : 0;
     if (S.aimDir && (S.aiming || S.locked || S.action)) { hy = aimYaw * 0.5; hp = -aimPitch * 0.5; }
     if (S.headLook !== undefined) hp += S.headLook;
     if (S.headYaw) hy += S.headYaw;
     // giro: cabeça e sensores orientam primeiro (antecipam o tronco e o reposicionamento dos pés)
-    if (!S.aiming && !S.locked) hy += clamp(this.yawRate * 0.11, -0.45, 0.45);
+    if (!S.aiming && !S.locked) {
+      // no giro com antecipação a cabeça mira o destino (à frente do tronco, sem passar do alvo)
+      const tl = clamp(this.torsoW.x, 0, 1);
+      let rest = 0;
+      if (this._turnYaw != null && tl > 0.002) {
+        const cf = _v[12].set(0, 0, 1).applyQuaternion(b.chest.getWorldQuaternion(_q[2]));
+        rest = clamp(angleDiff(Math.atan2(cf.x, cf.z), this._turnYaw), -0.8, 0.8) * tl;
+      }
+      hy += clamp(this.yawRate * 0.11, -0.45, 0.45) * (1 - tl) + rest;
+    }
     // compensa oscilação do corpo (estabilização)
     hp -= this.lean.x.x * 0.5;
     const chestQ = b.chest.getWorldQuaternion(_q[2]);
