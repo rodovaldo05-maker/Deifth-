@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Núcleos — vitrine</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>html,body{margin:0;background:#0b0c0f;overflow:hidden;font:12px sans-serif;color:#ccc}canvas{display:block}#l{position:fixed;left:0;right:0;bottom:8px;display:flex;justify-content:space-around;letter-spacing:.2em;font-weight:700}</style></head>
+<body><div id="l"></div><script type="module">
+// Vitrine dos 5 núcleos (comparação com as referências). Parâmetros: core=ignis (só um), yaw=0.5, boost=0..1,
+// t=segundos de animação simulados, chest=1 (escala e achatamento do soquete do peito), w, h
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CORES } from '../js/data/equipment.js';
+import { buildCoreModel, buildCoreEmitter } from '../js/mech/cores3d.js';
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1800, H = +q.get('h') || 520;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(1); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a0b0e);
+const pm = new THREE.PMREMGenerator(r), env = new THREE.Scene(); env.background = new THREE.Color(0x1a1c22);
+const box = (c, p, s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(...p); m.scale.set(...s); m.lookAt(0, 0, 0); env.add(m); };
+box(0xffffff, [3, 5, 4], [4, 3, 1]); box(0xffe0c0, [-5, 2, 2], [2, 5, 1]); box(0x9fb4ff, [5, 1.5, -3], [2, 4, 1]);
+scene.environment = pm.fromScene(env, 0.02).texture; scene.environmentIntensity = 0.8;
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x201810, 0.6));
+const key = new THREE.DirectionalLight(0xfff4ea, 2.4); key.position.set(3, 5, 6); scene.add(key);
+const fill = new THREE.DirectionalLight(0xbfd0ff, 0.8); fill.position.set(-4, 1, 3); scene.add(fill);
+const ids = q.get('core') ? [q.get('core')] : CORES.map((c) => c.id);
+const yaw = +(q.get('yaw') ?? 0.35), boost = +(q.get('boost') || 0), tsim = +(q.get('t') || 1.2), chest = q.get('chest') === '1';
+const list = [];
+ids.forEach((id, i) => {
+  const core = CORES.find((c) => c.id === id);
+  const m = chest ? buildCoreEmitter(core, 1) : buildCoreModel(core);
+  const g = new THREE.Group(); g.add(m.group); if (chest) g.scale.setScalar(1 / 0.088);
+  g.position.x = (i - (ids.length - 1) / 2) * 2.7; g.rotation.y = yaw; g.rotation.x = -0.12; scene.add(g);
+  list.push(m); document.getElementById('l').insertAdjacentHTML('beforeend', `<span>${core.name}</span>`);
+});
+for (let k = 0; k < Math.round(tsim * 60); k++) for (const m of list) m.update(1 / 60, 1, boost);
+const cam = new THREE.PerspectiveCamera(ids.length > 1 ? 20 : 26, W / H, 0.1, 100);
+cam.position.set(0, 0.5, ids.length > 1 ? 15.5 : 6.5); cam.lookAt(0, 0, 0);
+const comp = new EffectComposer(r); comp.addPass(new RenderPass(scene, cam));
+comp.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.6, 0.5, 0.82)); comp.addPass(new OutputPass());
+comp.render();
+window.__info = { tris: r.info.render.triangles, calls: r.info.render.calls };
+window.__ready = true;
+</script></body></html>
