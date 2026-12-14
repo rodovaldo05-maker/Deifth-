@@ -518,8 +518,10 @@ export class MechActor {
     const fwd = _v[9].set(Math.sin(yaw), 0, Math.cos(yaw)), right = _v[10].set(-Math.cos(yaw), 0, Math.sin(yaw));
     const c = b.chest.getWorldPosition(_v[11]);
     const back = (target.x - c.x) * fwd.x + (target.z - c.z) * fwd.z < -0.05;
-    if (back) return b.upperArm_R.getWorldPosition(out).addScaledVector(right, 0.32).addScaledVector(fwd, -0.04).setY(out.y + 0.14);
-    return out.copy(target).addScaledVector(right, 0.22).setY(target.y + 0.08);
+    // folga lateral do caminho da mão (chassi volumoso precisa contornar mais o tronco: gait.swapOut)
+    const so = this.ch.gait.swapOut ?? 0;
+    if (back) return b.upperArm_R.getWorldPosition(out).addScaledVector(right, 0.32 + so).addScaledVector(fwd, -0.04).setY(out.y + 0.14 + so * 0.5);
+    return out.copy(target).addScaledVector(right, 0.22 + so).setY(target.y + 0.08);
   }
   _socketWorld(w, out) {
     const st = STOW[w.def.id]; const s = this.rig.sockets[st.socket] || this.rig.sockets.stowBack;

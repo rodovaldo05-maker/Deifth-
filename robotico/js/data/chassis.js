@@ -60,11 +60,11 @@ export const CHASSIS = [
     ref: 'ref_razor_v2', mass: 1250,
     colors: C(0xc9ccd1, 0xd6a21e, 0x2b2d31, 0xffd23a),
     model: 'razor', // modelo dedicado peça por peça (js/mech/models/razor.js, ref_razor_v2)
-    dims: { height: 2.62, hip: 1.42, hipW: 0.215, shoulderW: 0.40, thigh: 0.64, shin: 0.64, ankle: 0.14, foot: 0.36, upperArm: 0.36, foreArm: 0.37, hand: 0.18, spine: [0.09, 0.09, 0.08], chestH: 0.36, neck: 0.09, head: 0.28 },
+    dims: { height: 2.62, hip: 1.42, hipW: 0.27, shoulderW: 0.43, thigh: 0.64, shin: 0.64, ankle: 0.14, foot: 0.4, upperArm: 0.36, foreArm: 0.37, hand: 0.2, spine: [0.09, 0.09, 0.08], chestH: 0.36, neck: 0.09, head: 0.28 },
     bulk: { torso: 0.82, chestD: 0.85, thigh: 0.8, shin: 0.78, upperArm: 0.82, foreArm: 0.85, shoulder: 0.95, foot: 0.85, sides: 5 },
     head: 'razor',
     extras: ['hipBlades', 'aeroPlates', 'shoulderFins', 'calfFins'],
-    gait: { walkFrac: 0.38, accel: 24, decel: 22, turnRate: 560, stance: 0.42, lift: 0.22, bob: 0.03, crouch: 0.07, lean: 1.6, armSwing: 0.7, servoHz: 10.0, servoZeta: 0.68, twist: 0.16, contact: 'toe', footRoll: 1.2 },
+    gait: { walkFrac: 0.38, accel: 24, decel: 22, turnRate: 560, stance: 0.42, lift: 0.22, bob: 0.03, crouch: 0.07, lean: 1.6, armSwing: 0.7, servoHz: 10.0, servoZeta: 0.68, twist: 0.16, contact: 'toe', footRoll: 1.2, armOut: 0.24, swapOut: 0.12 },
     jump: { prep: 4, height: 2.5, tuck: 0.9, land: 0.8 },
     dash: { dist: 7.0, cost: 12, heat: 5, pressure: 10 },
     recoverStyle: 'roll',

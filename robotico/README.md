@@ -67,7 +67,9 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   - peito com duas lâmpadas amarelas e sensor central (núcleo);
   - ombreiras com asas varridas para trás;
   - mochila com dois propulsores que acendem no dash e no salto, e aletas dorsais em V;
-  - coxas e canelas robustas, faixa amarela em V nas canelas.
+  - coxas e canelas robustas, faixa amarela em V nas canelas;
+  - volume medido contra a folha: coxas ~1,5×, canelas ~1,6×, pés ~1,4×, manoplas ~1,2× (`rig.bulk`), saias, tassets, ombreiras e joelheiras ampliadas, base das pernas mais larga (hipW 0,27);
+  - pontos de guarda das armas nas costas afastados da mochila; caminho da mão na troca contorna o tronco (`gait.swapOut`).
   - As referências antigas dos outros corpos estão marcadas como obsoletas (o usuário reenvia cada uma na vez do corpo).
   - `tools/playtest.html?ch=razor` e `CH=razor node tools/selfcol_test.mjs` testam o Razor.
 - **API de membros** (`js/mech/rig.js`), base para troca de membros, finalizações que arrancam peças e dano visual:
