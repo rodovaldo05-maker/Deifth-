@@ -131,7 +131,13 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 - **HUD** conforme `refs/hud_batalha.webp`: HP, ENERGIA e TEMPERATURA (valor + texto de alerta) no canto superior esquerdo,
   pressão e condição das peças, armas 1–3 + TROCA, botões e radar no canto superior direito, mira, travamento,
   números de dano, avisos (energia/calor/pressão/recarga/sem alvo), barras dos inimigos. Sem botão de disparo separado e sem hotbar.
-- **Controles de toque** multitoque com área livre de câmera, dash por gesto, vibração, áreas seguras e reposicionamento salvo.
+- **Controles de toque** multitoque com área livre de câmera, vibração, áreas seguras e reposicionamento salvo. O dash
+  fica no botão; o gesto no joystick é opcional e vem desligado (quando ligado, exige o polegar parado no centro por
+  140 ms antes do empurrão, para que tocar e empurrar para andar nunca dispare dash; saves antigos são migrados).
+- **Firmeza da locomoção**: girando o joystick ou mudando de direção bruscamente, o pé que fica fora do alcance da
+  perna é o próximo a dar passo (cadência sobe em giro rápido) e a pelve cede no máximo 20% da perna — o corpo não
+  desaba. Impactos leves (tiro de drone, choque do piso) acumulam desequilíbrio só até 90 e nunca derrubam; depois de
+  um cambaleio há 1 s de firmeza contra novos cambaleios leves; o equilíbrio recupera 40/s após 0,35 s sem impacto.
 - **Menus**: título, hangar (chassis, atributos e derivados, 5 núcleos, ordem das armas, módulos com orçamento 6 pontos/3 módulos),
   configurações (Gráficos, Controles, Câmera, Áudio, Acessibilidade, Dados), pausa, equipamento, manutenção
   (abrir placas → remover → instalar → soldar → testar → reiniciar), resultados, referências e créditos.
@@ -191,7 +197,8 @@ node tools/smoke.mjs /tmp/robotico_smoke --touch
 node tools/bosstest.mjs /tmp/robotico_boss
 # controles e animação no jogo completo com toques reais (CDP multitoque) e teclado: trava de mira + joystick
 # (frente/lados/trás, encostado no alvo, drone acima), pernas após dash (botão, gesto, travado, no ar, seguidos),
-# ações em movimento, empurrar a pilha de caixas e resolução adaptativa. ONLY=lock,dash,actions,props,quality
+# ações em movimento, empurrar a pilha de caixas, movimentação (giro do joystick, tocar para andar sem dash, rajada de
+# impactos leves) e resolução adaptativa. ONLY=lock,dash,actions,props,movimento,quality
 node tools/controltest.mjs /tmp/robotico_controles
 # validação de animações sem efeitos (cenário neutro, câmera side|front|back|q34, roteiros repetíveis):
 #   tools/animview.html?clip=andar|correr|arranque_frenagem|giro_90|giro_180|strafe_mira|recuo_mira|diagonal|salto|dash_4|defesa|idle&cam=side

@@ -77,7 +77,7 @@ export class TouchControls {
     if (p.el && p.id !== 'look') p.el.classList.remove('down');
     if (this.editing) { if (p.drag) this._saveLayout(p); return; }
     const I = this.input;
-    if (p.id === 'joy') { I.setTouchMove(0, 0, false); const k = this.hud.C.joy.querySelector('.knob'); k.style.transform = ''; this.hud.C.joy.classList.remove('run'); this._jprev = null; }
+    if (p.id === 'joy') { I.setTouchMove(0, 0, false); const k = this.hud.C.joy.querySelector('.knob'); k.style.transform = ''; this.hud.C.joy.classList.remove('run'); this._jrest = null; this._jc = null; }
     else if (p.id === 'atk') I.setTouchHeld('attack', false);
     else if (p.id === 'def') I.setTouchHeld('defend', false);
     else if (p.id === 'aim' && (p.ts || performance.now()) - p.t0 > 450 && Math.hypot(p.x - p.x0, p.y - p.y0) > 30) { this.aimToggle = false; I.setTouchHeld('aim', false); } // segurar+arrastar = mira momentânea
@@ -91,11 +91,15 @@ export class TouchControls {
     if (mag < 0.12) { x = 0; y = 0; } else { const k = (mag - 0.12) / 0.88 / mag; x *= k; y *= k; }
     this.input.setTouchMove(x, y, true);
     this.hud.C.joy.classList.toggle('run', mag > 0.9);
-    // gesto de dash: empurrão rápido do centro até a borda (janela de 150 ms entre os eventos de toque)
+    // gesto de dash (opcional, desligado por padrão): o polegar precisa ficar parado no centro por 140 ms e
+    // então empurrar até a borda em menos de 110 ms. Tocar e já empurrar para andar nunca dispara dash.
     const now = p.ts || performance.now();
     if (this.settings.dashGesture) {
-      if (!this._jprev || mag < 0.3) this._jprev = { t: now, m: mag };
-      else if (mag > 0.97 && this._jprev.m < 0.3 + 1e-6 && now - this._jprev.t < 150) { this.input.dashDir = { x, y }; this.input.press('dash'); this._jprev = { t: now, m: 1 }; this._vib(15); }
+      if (mag < 0.25) { if (this._jrest == null) this._jrest = now; this._jc = { t: now, rest: now - this._jrest }; }
+      else {
+        this._jrest = null;
+        if (mag > 0.97 && this._jc && this._jc.rest >= 140 && now - this._jc.t < 110) { this.input.dashDir = { x, y }; this.input.press('dash'); this._jc = null; this._vib(15); }
+      }
     }
   }
   // ===== edição de layout =====

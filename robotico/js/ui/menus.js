@@ -25,7 +25,7 @@ const SETTINGS_TABS = [
   ['CONTROLES', [
     ['sensitivity', 'Sensibilidade da câmera', 'range', [0.3, 2.5, 0.05], (v) => v.toFixed(2)],
     ['invertY', 'Inverter eixo vertical', 'tog'], ['aimAssist', 'Assistência de mira', 'tog'], ['parryAssist', 'Janela ampliada da defesa perfeita (solo)', 'tog'],
-    ['dashGesture', 'Dash por gesto no joystick', 'tog'], ['dashButton', 'Botão de dash', 'tog'], ['haptics', 'Vibração ao tocar', 'tog'],
+    ['dashGesture', 'Dash por gesto (segurar no centro e empurrar)', 'tog'], ['dashButton', 'Botão de dash', 'tog'], ['haptics', 'Vibração ao tocar', 'tog'],
     ['buttonScale', 'Tamanho dos botões', 'range', [0.7, 1.4, 0.05], (v) => Math.round(v * 100) + '%'],
     ['buttonOpacity', 'Opacidade dos botões', 'range', [0.35, 1, 0.05], (v) => Math.round(v * 100) + '%'],
     ['hudScale', 'Escala do HUD', 'range', [0.7, 1.3, 0.05], (v) => Math.round(v * 100) + '%'],

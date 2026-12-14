@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS = {
   fps: 60,                  // 60 | 30
   shadows: true, bloom: true, haze: true, aa: true, grass: true, particles: 1.0,
   sensitivity: 1.0, invertY: false, aimAssist: true, parryAssist: false,
-  dashButton: true, dashGesture: true,
+  dashButton: true, dashGesture: false, ctrlV: 0,   // gesto de dash desligado por padrão (tocar e empurrar disparava dash)
   buttonScale: 1.0, buttonOpacity: 0.95, hudScale: 1.0,
   camDistance: 1.0, shake: 0.7, fov: 62, cineCam: true,
   master: 0.8, sfx: 0.9, machine: 0.8, ui: 0.7,

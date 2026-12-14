@@ -43,6 +43,9 @@ class Game {
   constructor() {
     this.save = loadSave();
     this.settings = this.save.settings;
+    // controles v1: o gesto de dash (centro→borda rápido / toque duplo no teclado) vinha ligado e disparava ao
+    // tocar no joystick para andar; desliga em saves antigos (o jogador pode religar nas configurações)
+    if ((this.settings.ctrlV | 0) < 1) { this.settings.dashGesture = false; this.settings.ctrlV = 1; }
     if (this.settings.layoutV !== LAYOUT_V) { this.settings.layout = null; this.settings.layoutV = LAYOUT_V; }   // arranjo da folha 18
     this.isTouch = Q.get('touch') === '1' || (Q.get('touch') !== '0' && (matchMedia('(pointer: coarse)').matches || isMobile()));
     this.settings.pointerLock = !this.isTouch && !Q.get('test');

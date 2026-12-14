@@ -19,6 +19,8 @@ import { PERFECT, parryable, COUNTER_RANGE, REVERSAO, REVERSAO_ESP, BLADE_COUNTE
 import { InternalSystems, PART_GROUPS, conditionBand } from './systems.js';
 import { CoreController } from './cores.js';
 import { newHitId } from './combat.js';
+// impacto leve (tiro de drone 14, choque 10): acumula desequilíbrio, mas sozinho não derruba
+const LIGHT_STAB = 18;
 
 const UPV = new V3(0, 1, 0);
 const _v = Array.from({ length: 18 }, () => new V3());
@@ -100,7 +102,7 @@ export class MechActor {
     this.dash = null; this.dashCd = 0; this.airDashUsed = false;
     this.jump = null; this.landT = 1; this.airT = 0; this.peakVy = 0;
     this.raise = 0; this.raiseHold = 0; this.cannon = null;
-    this.balance = 0; this.balanceT = 0; this.stagger = 0; this.armorT = 0;
+    this.balance = 0; this.balanceT = 0; this.stagger = 0; this.armorT = 0; this.poiseT = 0;
     this.hitMemo = new Map();
     this.lock = null; this.lockAcq = 0;
     this.slow = 0; this.slowT = 0;
@@ -145,7 +147,9 @@ export class MechActor {
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     this.coreCtl.tick(dt, ctx);
     // balanço: recupera após breve intervalo
-    this.balanceT += dt; if (this.balanceT > 0.5) this.balance = Math.max(0, this.balance - 30 * dt * this.sys.stabilityMul);
+    // equilíbrio volta rápido: 0,35 s sem impacto e os giroscópios recuperam 40/s
+    this.balanceT += dt; if (this.balanceT > 0.35) this.balance = Math.max(0, this.balance - 40 * dt * this.sys.stabilityMul);
+    this.poiseT = Math.max(0, this.poiseT - dt);
     this.stagger = Math.max(0, this.stagger - dt * 2.2); S.stagger = this.stagger;
 
     if (S.mode === 'ragdoll') this._ragdollTick(dt);
@@ -1226,13 +1230,18 @@ export class MechActor {
     // equilíbrio: leve -> reação localizada; médio -> desloca tronco/passo corretivo; pesado -> queda
     let st = (hit.stab || 0) / sys.stabilityMul / this.coreCtl.stabResist() / (1 + (this.mods.stability || 0) * 0);
     if (S.defending) st *= 0.45 * this.coreCtl.defendStabMul();
-    this.balance += st; this.balanceT = 0;
+    // impactos leves acumulam só até 90 (cambaleiam, mas não empilham até a queda)
+    this.balance = st < LIGHT_STAB ? Math.max(this.balance, Math.min(90, this.balance + st)) : this.balance + st; this.balanceT = 0;
     const hd = _v[2].copy(dir); hd.y = 0; if (hd.lengthSq() < 1e-4) this.forward(hd).negate(); hd.normalize();
     if (S.mode === 'ragdoll' || S.mode === 'recover') {
       if (S.mode === 'ragdoll') this.rd.applyImpulse(hit.point, hd.clone().multiplyScalar(2 + st * 0.05), 0.8);
-    } else if ((this.balance >= 100 || st >= 70 || hit.launch) && this.armorT <= 0) {
+    } else if ((st >= 70 || hit.launch || (this.balance >= 110 && st >= LIGHT_STAB)) && this.armorT <= 0) {
+      // queda: golpe pesado, lançamento ou acúmulo terminado por um golpe médio (impactos leves sozinhos,
+      // como tiros de drone e choques do piso, nunca derrubam)
       this._knockdown(hd, st, hit);
-    } else if (this.balance > 55 || st >= 28) {
+    } else if (st >= 28 || (this.balance > 70 && this.poiseT <= 0)) {
+      // cambaleio; janela de firmeza de 1 s depois dele: impactos leves não emendam outro cambaleio
+      this.poiseT = 1.0;
       this.anim.hit(hd, 0.9, S.yaw);
       S.correctiveStep = hd.clone().multiplyScalar(0.5);
       S.vel.addScaledVector(hd, Math.min(6, st * 0.08) * this.coreCtl.knockMul());
@@ -1313,7 +1322,7 @@ export class MechActor {
     for (const e of this.sys.drainEvents()) this._sysEvent(e);
     this.dead = false; this.alive = true; this.shutdown = null; this.cannon = null; this.S.charge = 0;
     if (this.act) this._endAction(true);
-    this.lock = null; this.lockAcq = 0; this.balance = 0; this.stagger = 0; this.combatT = 0;
+    this.lock = null; this.lockAcq = 0; this.balance = 0; this.stagger = 0; this.poiseT = 0; this.combatT = 0;
     this.boot = { t: 0, dur: 3.0 }; this._setPower(0);
   }
   dispose() {

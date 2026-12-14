@@ -223,15 +223,18 @@ if (want('dash')) {
   await dashCase('dash botão', async () => { await tap('dash'); });
   await dashCase('dash gesto', async () => {
     await releaseAll();
+    // gesto opcional (desligado por padrão): polegar parado no centro >= 140 ms e então empurrão até a borda
     await T(([jx, jy, r]) => new Promise((res) => {
-      const g = window.__game, el = g.hud.C.joy, id = 77;
+      const g = window.__game, el = g.hud.C.joy, id = 77; g.settings.dashGesture = true;
       const ev = (t, x, y) => new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: true });
       // na mesma tarefa: no navegador de teste (renderização por software) um setTimeout de 30 ms leva ~300 ms
       el.dispatchEvent(ev('pointerdown', jx, jy));
+      const t0 = performance.now(); while (performance.now() - t0 < 170) { /* polegar parado no centro */ }
+      window.dispatchEvent(ev('pointermove', jx + 1, jy));
       window.dispatchEvent(ev('pointermove', jx, jy - r * 0.6));
       window.dispatchEvent(ev('pointermove', jx, jy - r * 1.3)); res();
     }), [joy.x, joy.y, R]);
-    S.gestureDash = await T(() => ({ pressed: !!window.__game.input.edges.has('dash'), dir: window.__game.input.dashDir }));
+    S.gestureDash = await T(() => { const g = window.__game; g.settings.dashGesture = false; return { pressed: !!g.input.edges.has('dash'), dir: g.input.dashDir }; });
   });
   await dashCase('dash travado', async () => { await tap('lock'); await T(() => T.step(30)); await tap('dash'); }, 70);
   await tap('lock'); await T(() => T.step(2));
@@ -1100,6 +1103,101 @@ if (want('sobrecarga')) {
   check('sobrecarga: pulando sobre a placa viva o choque só pega no contato (menos que parado)', R.jump.liveFrames > 30 && R.jump.airborneLive > 20 && R.jump.shocks < R.shock.shocks, { jump: R.jump, standing: R.shock.shocks });
   check('sobrecarga: INTERAGIR no disjuntor desliga a rede (tela verde, placas apagadas), repara 10% e enche a energia', R.breaker.tgt && R.breaker.tgt.id === 'obj_disjuntor' && R.breaker.tgt.label === 'DESLIGAR DISJUNTOR' && R.breaker.safeHere && R.breaker.end.state === 'done' && R.breaker.end.green && R.breaker.end.cellsOff && Math.abs(R.breaker.end.heal - 0.1) < 0.02 && R.breaker.end.energyFull && !R.breaker.end.avail && !R.breaker.end.tracker.alert, R.breaker);
   check('sobrecarga: sair do setor encerra sem recompensa; fora do treino não inicia; nova entrada rearma', R.leave.state === 'done' && R.leave.last === 'overloadEnd' && R.leave.disabled === 'idle' && R.leave.afterRestart === 'idle', R.leave);
+}
+
+// ---------- movimentação: girar o joystick, tocar para andar, perda de controle (relato do usuário) ----------
+if (want('movimento')) {
+  log('cenário: movimentação');
+  const M = {};
+  // giro contínuo do joystick e mudanças bruscas: corpo não pode desabar (pelve/cabeça), sem queda nem dash
+  const spin = (spec) => T((spec) => {
+    const g = window.__game, a = g.player, S = a.S, I = g.input, b = a.rig.bones, tmp = new S.pos.constructor();
+    let headMin = 9, pelMin = 9, rag = 0, dash = 0, air = 0, steps = 0; const prevSw = { L: false, R: false };
+    for (let f = 0; f < spec.n; f++) {
+      let x = 0, y = 0;
+      if (spec.kind === 'giro') { const t = f / 60 * spec.rps * Math.PI * 2; x = Math.sin(t) * spec.m; y = Math.cos(t) * spec.m; }
+      else if (spec.kind === 'zigue') { x = Math.floor(f / 24) % 2 ? 1 : -1; y = 0.3; }
+      else { const k = Math.floor(f / 24) % 2; y = k ? -1 : 1; }
+      I.setTouchMove(x, y, true); T.step(1);
+      b.head.getWorldPosition(tmp); headMin = Math.min(headMin, tmp.y - S.pos.y);
+      b.pelvis.getWorldPosition(tmp); pelMin = Math.min(pelMin, tmp.y - S.pos.y);
+      if (S.mode === 'ragdoll') rag++; if (a.dash) dash++; if (!S.grounded) air++;
+      for (const k of ['L', 'R']) { const sw = a.anim.feet[k].swing; if (sw && !prevSw[k]) steps++; prevSw[k] = sw; }
+    }
+    I.setTouchMove(0, 0, false); T.step(40);
+    b.head.getWorldPosition(tmp);
+    return { headMin: +headMin.toFixed(2), pelMin: +pelMin.toFixed(2), rag, dash, air, steps, rest: +(tmp.y - S.pos.y).toFixed(2), mode: S.mode };
+  }, spec);
+  await ready();
+  M.stand = await T(() => { const a = window.__game.player, t = new a.S.pos.constructor(); a.rig.bones.head.getWorldPosition(t); const h = t.y - a.S.pos.y; a.rig.bones.pelvis.getWorldPosition(t); return { head: +h.toFixed(2), pel: +(t.y - a.S.pos.y).toFixed(2) }; });
+  for (const [k, spec] of Object.entries({ giro05: { kind: 'giro', rps: 0.5, m: 1, n: 360 }, giro1: { kind: 'giro', rps: 1, m: 1, n: 360 }, giro1m6: { kind: 'giro', rps: 1, m: 0.6, n: 360 }, giro2: { kind: 'giro', rps: 2, m: 1, n: 360 }, zigue: { kind: 'zigue', n: 360 }, vaivem: { kind: 'vaivem', n: 360 } })) {
+    await ready(); M[k] = await spin(spec);
+  }
+  // giro com o dedo de verdade no joystick (toques reais), 1 volta por segundo
+  await ready();
+  await down(1, joy.x, joy.y);
+  M.giroToque = await (async () => {
+    let headMin = 9, rag = 0, dash = 0;
+    for (let f = 0; f < 120; f++) {
+      const t = f / 60 * Math.PI * 2; await move(1, joy.x + Math.sin(t) * R * 1.2, joy.y - Math.cos(t) * R * 1.2);
+      const r = await T(() => { T.step(1); const a = window.__game.player, t = new a.S.pos.constructor(); a.rig.bones.head.getWorldPosition(t); return [t.y - a.S.pos.y, a.S.mode === 'ragdoll', !!a.dash]; });
+      headMin = Math.min(headMin, r[0]); if (r[1]) rag++; if (r[2]) dash++;
+    }
+    return { headMin: +headMin.toFixed(2), rag, dash };
+  })();
+  await up(1);
+  // tocar e já empurrar para andar (o que o jogador faz): padrão sem dash; com o gesto ligado, só com pausa no centro
+  const flick = (opts) => T(([jx, jy, r, opts]) => {
+    const g = window.__game, el = g.hud.C.joy, id = 78; g.input.clear(); g.settings.dashGesture = opts.gesture;
+    const ev = (t, x, y) => new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: true });
+    el.dispatchEvent(ev('pointerdown', jx, jy));
+    window.dispatchEvent(ev('pointermove', jx, jy - r * 0.4));
+    window.dispatchEvent(ev('pointermove', jx, jy - r * 1.3));
+    const pressed = g.input.edges.has('dash');
+    window.dispatchEvent(ev('pointerup', jx, jy - r * 1.3));
+    g.settings.dashGesture = false; g.input.clear();
+    return { pressed, gesture: opts.gesture };
+  }, [joy.x, joy.y, R, opts]);
+  await ready();
+  M.defaults = await T(async () => { const m = await import('./js/core/save.js'); return { dashGesture: m.DEFAULT_SETTINGS.dashGesture, live: window.__game.settings.dashGesture, ctrlV: window.__game.settings.ctrlV }; });
+  M.tapPush = await flick({ gesture: false });
+  M.tapPushGesture = await flick({ gesture: true });
+  // andar com toques reais: tocar no joystick e empurrar, várias vezes
+  M.walkTaps = [];
+  for (let i = 0; i < 4; i++) {
+    await down(1, joy.x, joy.y); await move(1, joy.x + (i % 2 ? R : 0), joy.y - R * 1.2);
+    M.walkTaps.push(await T(() => { const a = window.__game.player; let d = 0; for (let k = 0; k < 30; k++) { T.step(1); if (a.dash) d++; } return d; }));
+    await up(1); await T(() => T.step(20));
+  }
+  // perda de controle: rajada de impactos leves (tiro de drone) não derruba; golpes médios cambaleiam sem emendar
+  const barrage = (spec) => T((spec) => {
+    const g = window.__game, a = g.player, S = a.S, V = S.pos.constructor;
+    let rag = 0, stag = 0, prevSt = 0, maxBal = 0;
+    for (let i = 0; i < spec.hits; i++) {
+      a.sys.hp = a.sys.maxHp || 1000;
+      g.combat.deliver(a, { damage: 1, stab: spec.stab, dir: new V(0, 0, 1), point: a.center.clone(), kind: 'drone', team: 'enemy', hitId: 'mov' + spec.stab + '_' + i + '_' + Math.random() });
+      for (let k = 0; k < spec.every; k++) { T.step(1); if (S.mode === 'ragdoll') rag++; if (a.stagger > prevSt + 0.3) stag++; prevSt = a.stagger; maxBal = Math.max(maxBal, a.balance); }
+    }
+    T.step(90);
+    return { rag, stag, maxBal: Math.round(maxBal), mode: S.mode, bal: Math.round(a.balance) };
+  }, spec);
+  await ready(); M.light = await barrage({ stab: 14, hits: 14, every: 12 });
+  await ready(); M.shock = await barrage({ stab: 10, hits: 12, every: 18 });
+  await ready(); M.medium = await barrage({ stab: 30, hits: 2, every: 40 });
+  await ready(); M.heavy = await barrage({ stab: 75, hits: 1, every: 30 });
+  await ready();
+  for (const [k, v] of Object.entries(M)) log(`  ${k}: ${JSON.stringify(v)}`);
+  Rz.scenarios.movimento = M;
+  const spins = ['giro05', 'giro1', 'giro1m6', 'giro2', 'zigue', 'vaivem'];
+  check('movimento: girar o joystick não derruba nem dá dash (6 padrões)', spins.every((k) => M[k].rag === 0 && M[k].dash === 0 && M[k].air === 0 && M[k].mode === 'ground'), spins.map((k) => [k, M[k].rag, M[k].dash, M[k].air]));
+  check('movimento: corpo não desaba girando (cabeça > 82% e pelve > 75% da altura em pé)', spins.every((k) => M[k].headMin > M.stand.head * 0.82 && M[k].pelMin > M.stand.pel * 0.75), { stand: M.stand, min: spins.map((k) => [k, M[k].headMin, M[k].pelMin]) });
+  check('movimento: pés acompanham o giro (passos) e o robô volta à altura normal ao soltar', spins.every((k) => M[k].steps >= 6 && Math.abs(M[k].rest - M.stand.head) < 0.12), spins.map((k) => [k, M[k].steps, M[k].rest]));
+  check('movimento: giro com toque real no joystick sem queda, sem dash e sem desabar', M.giroToque.rag === 0 && M.giroToque.dash === 0 && M.giroToque.headMin > M.stand.head * 0.82, M.giroToque);
+  check('movimento: gesto de dash desligado por padrão (e em saves antigos)', M.defaults.dashGesture === false && M.defaults.live === false && M.defaults.ctrlV >= 1, M.defaults);
+  check('movimento: tocar e empurrar o joystick rápido não dá dash (padrão e com gesto ligado sem pausa)', !M.tapPush.pressed && !M.tapPushGesture.pressed, { a: M.tapPush, b: M.tapPushGesture });
+  check('movimento: tocar para andar com o dedo real nunca dispara dash', M.walkTaps.every((d) => d === 0), M.walkTaps);
+  check('movimento: rajada de tiros leves e choques não derruba (no máximo 2 cambaleios)', M.light.rag === 0 && M.shock.rag === 0 && M.light.stag <= 2 && M.shock.stag <= 2, { light: M.light, shock: M.shock });
+  check('movimento: golpes médios cambaleiam sem derrubar; golpe pesado ainda derruba', M.medium.rag === 0 && M.medium.stag >= 1 && M.heavy.rag > 0, { medium: M.medium, heavy: M.heavy });
 }
 
 // ---------- botão de toque TROCA DE ARMAS (folha 18: linha de baixo do grupo direito) ----------

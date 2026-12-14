@@ -164,7 +164,9 @@ export class MechAnimator {
     this.blockT = S.moveMag > 0.15 && hs < 0.4 ? (this.blockT || 0) + dt : 0;
     const wantMove = (hs > 0.3 || (S.moveMag > 0.15 && this.blockT < 0.25)) && !S.braceFeet;
     // "passadas/s" do guia = ciclos completos (esq.+dir.) por segundo na corrida; cadência cai ao andar
-    const fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2));
+    // giro rápido (joystick girando, curva fechada): cadência sobe para os pés acompanharem o corpo
+    const turnK = clamp((Math.abs(this.yawRate) - 1.2) / 4, 0, 1); this.turnK = turnK;
+    const fr = this.ch.run.steps * (0.3 + 0.7 * Math.pow(Math.min(sf, 1.2), 1.2)) * (1 + 0.55 * turnK);
     const duty = lerp(0.64, 0.4, smooth(sf));
     this.freq = fr; this.duty = duty;
     const swingDur = (1 - duty) / fr, stanceDur = duty / fr;
@@ -192,6 +194,15 @@ export class MechAnimator {
         if (k > 0.15) { this.land.impulse(-k * g.crouch * 14); this.events.push({ type: 'hydraulic', strength: 0.3 + k * 0.6 }); }
       } else this.phase = (this.phase + fr * dt) % 1;
       if (wantMove) this.stopV = hs; // velocidade de referência para a frenagem
+    }
+    // pé plantado fora do alcance da perna (ficou para trás numa curva/giro): ressincroniza o ciclo para que
+    // ele seja o próximo a dar o passo, em vez de a pelve afundar até o chão para alcançá-lo
+    const rf = this._reachFoot; this._reachFoot = null;
+    if (rf && this.moving && !kickSide && rf.planted && !rf.idleStep) {
+      const o = rf.s > 0 ? feet.R : feet.L;
+      if (o.planted && !o.swing) { const off = rf.s > 0 ? 0 : 0.5; this.phase = (duty - off + 1.0001) % 1; rf.skipSwing = false; }
+      // o outro pé ainda no ar: acelera o fim do balanço dele para liberar o passo
+      else if (o.swing && !o.idleStep) this.phase = (this.phase + fr * dt * 1.5) % 1;
     }
     for (const f of Object.values(feet)) {
       const off = f.s > 0 ? 0 : 0.5;
@@ -273,7 +284,8 @@ export class MechAnimator {
     const pred = _v[4].copy(S.pos).addScaledVector(S.vel, remaining);
     const yawP = S.yaw + clamp(this.yawRate * remaining, -0.6, 0.6);
     const tgt = this._idealFoot(pred, yawP, f.s, _v[5]);
-    if (wantMove) tgt.addScaledVector(_v[6].set(S.vel.x, 0, S.vel.z), stanceDur * 0.5);
+    // antecipação do apoio: menor em giro rápido (a direção da velocidade muda antes do passo terminar)
+    if (wantMove) tgt.addScaledVector(_v[6].set(S.vel.x, 0, S.vel.z), stanceDur * 0.5 * (1 - 0.6 * (this.turnK || 0)));
     // sem cruzar pernas: mantém separação lateral mínima em relação ao outro pé
     const other = f.s > 0 ? this.feet.R : this.feet.L;
     const left = _v[7].set(Math.cos(yawP), 0, -Math.sin(yawP));
@@ -429,6 +441,7 @@ export class MechAnimator {
     if (this.microT <= 0) { this.microT = 1.8 + this.r() * 3.2; this.micro.set((this.r() - 0.5) * 0.04, (this.r() - 0.5) * 0.015, (this.r() - 0.5) * 0.03); if (!this.moving) this.events.push({ type: 'servo', strength: 0.25 }); }
     this.pelvisShift.step(dt, _v[1].set(sway + (S.actionSway || 0) * d.legLen, 0, 0));
     // limite de alcance: pelve nunca alta demais para os pés plantados
+    const baseY = targetY; let reachF = null, reachY = targetY;
     if (grounded) {
       const L = (d.thigh + d.shin) * 0.985;
       for (const f of Object.values(this.feet)) {
@@ -438,8 +451,11 @@ export class MechAnimator {
         const dx = hip.x - _v[2].x, dz = hip.z - _v[2].z;
         const hz2 = dx * dx + dz * dz;
         const maxHipY = _v[2].y + Math.sqrt(Math.max(0.01, L * L - hz2)) - S.pos.y + d.pelvisUp;
-        if (maxHipY < targetY) targetY = maxHipY;
+        if (maxHipY < reachY) { reachY = maxHipY; reachF = f; }
       }
+      // pé longe demais: pede passo; a pelve cede só um pouco (nunca dobra o corpo até o chão)
+      if (reachF && reachF.planted && baseY - reachY > d.legLen * 0.03) this._reachFoot = reachF;
+      targetY = Math.max(reachY, baseY - d.legLen * 0.2);
     }
     this.pelvisH.step(dt, targetY);
     // pelve
