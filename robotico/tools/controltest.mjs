@@ -1185,6 +1185,8 @@ if (want('movimento')) {
   await ready(); M.shock = await barrage({ stab: 10, hits: 12, every: 18 });
   await ready(); M.medium = await barrage({ stab: 30, hits: 2, every: 40 });
   await ready(); M.heavy = await barrage({ stab: 75, hits: 1, every: 30 });
+  // espera levantar da queda antes do próximo cenário (ready não tira do ragdoll/recuperação)
+  M.heavyUp = await T(() => { const S = window.__game.player.S; let n = 0; while (S.mode !== 'ground' && n < 900) { T.step(1); n++; } return { n, mode: S.mode }; });
   await ready();
   for (const [k, v] of Object.entries(M)) log(`  ${k}: ${JSON.stringify(v)}`);
   Rz.scenarios.movimento = M;
