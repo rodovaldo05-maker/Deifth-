@@ -26,7 +26,7 @@ R.setScene(arena.scene);
 const combat = new Combat(world);
 const loadout = { weapons: (q.get('w') || 'lamina,fuzil,canhao').split(','), modules: ['criorradiador', 'capacitor'] };
 const sp = q.get('pos') ? new THREE.Vector3(...q.get('pos').split(',').map(Number)) : arena.spawn;
-const actor = new MechActor({ ch: CHASSIS_BY_ID.vanguard, core: CORE_BY_ID[q.get('core') || 'ignis'], loadout, world, scene: arena.scene, settings, spawn: sp, yaw: +(q.get('yaw') ?? Math.PI) });
+const actor = new MechActor({ ch: CHASSIS_BY_ID[q.get('ch') || 'vanguard'], core: CORE_BY_ID[q.get('core') || 'ignis'], loadout, world, scene: arena.scene, settings, spawn: sp, yaw: +(q.get('yaw') ?? Math.PI) });
 if (q.get('noboot')) actor.boot = null;
 if (q.get('selfcol') === '0') actor.anim.selfCol.enabled = false;
 if (q.get('measure')) actor.anim.selfCol.measure = true;

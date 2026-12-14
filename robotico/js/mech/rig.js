@@ -10,8 +10,9 @@ import { Piston, MidPlate, DrivenPlate, GearPair, Fan, Louvers, Thruster, Spring
 import { buildCoreEmitter } from './cores3d.js';
 import { V3 } from '../core/math.js';
 import { buildVanguard } from './models/vanguard.js';
+import { buildRazor } from './models/razor.js';
 
-const DEDICATED = { vanguard: buildVanguard };
+const DEDICATED = { vanguard: buildVanguard, razor: buildRazor };
 // grupo de condição (dano por parte) a partir do nome do osso
 export function partGroup(bone) {
   const S = /_R\b|_R_/.test(bone) ? 'R' : 'L';

@@ -61,6 +61,15 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
   - o chassi ficou mais largo;
   - cores das folhas v3: armação preta em placas hexagonais (material `hex`), placas brancas, vermelho e faixas laranja emissivas;
   - o esquema de cores é aplicado por regras de nome (`rig.repaint`) e o volume por segmento (`rig.bulk`), para reaproveitar os membros nos próximos chassis.
+- **Razor modular** (referência nova `refs/razor_v2/`: imagem 3/4 e folha frente/3-4/lado/costas). Módulos próprios:
+  - `razor_torso.js`, `razor_head.js`, `razor_arm.js` e `razor_leg.js` montados por `js/mech/models/razor.js`;
+  - armadura prata em placas angulares com frisos amarelos, armação grafite;
+  - peito com duas lâmpadas amarelas e sensor central (núcleo);
+  - ombreiras com asas varridas para trás;
+  - mochila com dois propulsores que acendem no dash e no salto, e aletas dorsais em V;
+  - coxas e canelas robustas, faixa amarela em V nas canelas.
+  - As referências antigas dos outros corpos estão marcadas como obsoletas (o usuário reenvia cada uma na vez do corpo).
+  - `tools/playtest.html?ch=razor` e `CH=razor node tools/selfcol_test.mjs` testam o Razor.
 - **API de membros** (`js/mech/rig.js`), base para troca de membros, finalizações que arrancam peças e dano visual:
   - cada peça sabe seu segmento (`pelve`, `abdomen`, `torax`, `cabeca`, `ombro`, `braco`, `antebraco`, `mao`, `coxa`, `canela`, `pe`);
   - `rig.detachSegment(grupo, segmento)` arranca o segmento e os seguintes da cadeia, devolvendo cópias soltas no mundo;
@@ -134,6 +143,10 @@ O APK é uma WebView em tela cheia (paisagem, imersiva) que serve o jogo de dent
 - **Controles de toque** multitoque com área livre de câmera, vibração, áreas seguras e reposicionamento salvo. O dash
   fica no botão; o gesto no joystick é opcional e vem desligado (quando ligado, exige o polegar parado no centro por
   140 ms antes do empurrão, para que tocar e empurrar para andar nunca dispare dash; saves antigos são migrados).
+- **Giro no lugar (90°/180°)**: parado, um comando a mais de 50° da frente gira em duas fases — por 0,15 s só
+  cabeça/sensores e tronco viram (tronco até ~57°, cabeça à frente dele), depois quadril e pés reposicionam com
+  passos. Toque curto no joystick apenas gira; segurando (0,22 s) o robô gira e depois sai andando. Comando para
+  a frente anda na hora. Em inversão correndo, o tronco também antecipa o giro enquanto o quadril freia.
 - **Firmeza da locomoção**: girando o joystick ou mudando de direção bruscamente, o pé que fica fora do alcance da
   perna é o próximo a dar passo (cadência sobe em giro rápido) e a pelve cede no máximo 20% da perna — o corpo não
   desaba. Impactos leves (tiro de drone, choque do piso) acumulam desequilíbrio só até 90 e nunca derrubam; depois de
@@ -198,7 +211,7 @@ node tools/bosstest.mjs /tmp/robotico_boss
 # controles e animação no jogo completo com toques reais (CDP multitoque) e teclado: trava de mira + joystick
 # (frente/lados/trás, encostado no alvo, drone acima), pernas após dash (botão, gesto, travado, no ar, seguidos),
 # ações em movimento, empurrar a pilha de caixas, movimentação (giro do joystick, tocar para andar sem dash, rajada de
-# impactos leves) e resolução adaptativa. ONLY=lock,dash,actions,props,movimento,quality
+# impactos leves), giro 180 no lugar e resolução adaptativa. ONLY=lock,dash,actions,props,movimento,giro180,quality
 node tools/controltest.mjs /tmp/robotico_controles
 # validação de animações sem efeitos (cenário neutro, câmera side|front|back|q34, roteiros repetíveis):
 #   tools/animview.html?clip=andar|correr|arranque_frenagem|giro_90|giro_180|strafe_mira|recuo_mira|diagonal|salto|dash_4|defesa|idle&cam=side

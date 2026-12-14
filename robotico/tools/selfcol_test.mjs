@@ -1,7 +1,7 @@
 // Teste de autocolisão: roda uma sequência com todas as ações (corrida, giro, salto, dash, combo, pesado,
 // defesa, troca, mira/tiro com fuzil e canhão, habilidade, queda/ragdoll e recuperação) e mede a maior
 // interpenetração entre cápsulas de segmentos não adjacentes, com a correção ligada e desligada.
-// Uso: node tools/selfcol_test.mjs [selfcol=1|0]
+// Uso: node tools/selfcol_test.mjs [selfcol=1|0]   (CH=razor para outro chassi)
 import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -32,7 +32,7 @@ const errs = [];
 page.on('pageerror', (e) => errs.push(e.message + '\n' + e.stack));
 page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await page.addInitScript(`window.__fixedFrames = 6; window.__script = ${JSON.stringify(script)};`);
-await page.goto(`http://localhost:${port}/tools/playtest.html?noboot=1&grass=0&q=baixo&measure=1&selfcol=${on ? 1 : 0}&pos=0,0.02,20`);
+await page.goto(`http://localhost:${port}/tools/playtest.html?noboot=1&grass=0&q=baixo&measure=1&selfcol=${on ? 1 : 0}&pos=0,0.02,20${process.env.CH ? '&ch=' + process.env.CH : ''}`);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 });
 // sequência animada até 28 s de simulação
 for (let t0 = Date.now(); ;) {
